@@ -128,12 +128,17 @@ make gen          # oapi-codegen + web API types
 make check        # the quality bar
 make test         # unit tests (SQLite repository suite included)
 make test-int     # MariaDB integration tests (Docker)
-make build        # bin/cactustrade with the web app embedded
+make build        # bin/cactustrade with the web app embedded (build number: scripts/build-number.sh)
 make build-in-container   # the same, needing only Docker
 make run          # standalone: SQLite in ./data, TLS self-signed, https://localhost:8443
 ./deploy.sh --install|--upgrade|--version|--status|--backup-now|--uninstall|--delete-uninstall \
             --dockerdesktop|--podman|--k3s|--k8s [--ssh-access user@host] [--yes]
 ```
+
+**Build number (owner, 2026-11-28):** every new version built gets a higher build number. It
+is the commit count (`scripts/build-number.sh`), so commit before building or deploying a new
+version; a build from uncommitted changes is labelled `<next>-local`, and `deploy.sh --upgrade`
+refuses a build number lower than the running one.
 
 ## 7. Never
 - Log secrets, API keys, session tokens or passwords — log IDs. Secrets are write-only.

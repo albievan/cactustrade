@@ -6,7 +6,7 @@ SHELL := /usr/bin/env bash
 GO_PKGS   := ./...
 COVER_MIN := 80
 VERSION   := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo dev)
-BUILD     := $(shell git rev-list --count HEAD 2>/dev/null || echo 0)
+BUILD     := $(shell scripts/build-number.sh)
 LDFLAGS   := -s -w -X main.version=$(VERSION) -X main.build=$(BUILD)
 
 DOCKER     ?= docker

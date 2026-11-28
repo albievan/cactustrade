@@ -174,7 +174,7 @@ schema_head() {
 upgrade() {
   command -v git >/dev/null || die "--upgrade needs git"
   git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || die "--upgrade needs the git checkout cactusTrade is installed from"
-  local branch remote target old running run_line run_schema new_version new_build
+  local branch remote target old running run_line run_schema new_version new_build run_build
   local old_head new_head changes count backup_out backup_name answer
   branch="$(git -C "$ROOT" symbolic-ref --quiet --short HEAD)" || die "this checkout is not on a branch; check out main first (nothing was changed)"
   git -C "$ROOT" diff --quiet HEAD -- || die "tracked files have uncommitted changes; commit or stash them first (nothing was changed)"
@@ -202,6 +202,12 @@ upgrade() {
   if [[ "$old" == "$target" && "$run_line" == "$(tr -d '[:space:]' <"$ROOT/VERSION") (build $(git -C "$ROOT" rev-list --count HEAD))" ]]; then
     ok "already the newest version: $run_line"
     return 0
+  fi
+  # Every new version has a higher build number (the commit count; a "-local" build counts as
+  # its number): never install a lower one over the running build.
+  run_build="$(printf '%s\n' "$run_line" | sed -n 's/.*(build \([0-9][0-9]*\).*/\1/p')"
+  if [[ "$run_build" =~ ^[0-9]+$ && "$new_build" -lt "$run_build" ]]; then
+    die "build ${new_build} is older than the running build ${run_build} (nothing was changed)"
   fi
   old_head="$(schema_head "$old")" new_head="$(schema_head "$target")"
   [[ "$run_schema" =~ ^[0-9]+$ ]] && old_head="$run_schema"
@@ -268,7 +274,7 @@ load_env
 
 export CACTUSTRADE_VERSION CACTUSTRADE_BUILD
 CACTUSTRADE_VERSION="$(tr -d '[:space:]' <"$ROOT/VERSION" 2>/dev/null || echo dev)"
-CACTUSTRADE_BUILD="${CACTUSTRADE_BUILD:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)}"
+CACTUSTRADE_BUILD="${CACTUSTRADE_BUILD:-$("$ROOT/scripts/build-number.sh" "$ROOT")}"
 
 image_tag() {
   local v
