@@ -446,6 +446,27 @@ func (e EventSeverity) Valid() bool {
 	}
 }
 
+// Defines values for ExchangeUse.
+const (
+	ExchangeUsePractice ExchangeUse = "practice"
+	ExchangeUseTrades   ExchangeUse = "trades"
+	ExchangeUseView     ExchangeUse = "view"
+)
+
+// Valid indicates whether the value is a known member of the ExchangeUse enum.
+func (e ExchangeUse) Valid() bool {
+	switch e {
+	case ExchangeUsePractice:
+		return true
+	case ExchangeUseTrades:
+		return true
+	case ExchangeUseView:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GateCheckName.
 const (
 	ArmingUser       GateCheckName = "arming_user"
@@ -1802,6 +1823,21 @@ type BlockedInstrument struct {
 	Symbol       string    `json:"symbol"`
 }
 
+// BrokerCandidate defines model for BrokerCandidate.
+type BrokerCandidate struct {
+	Api string `json:"api"`
+
+	// Checked date the facts were checked (YYYY-MM-DD)
+	Checked  string `json:"checked"`
+	Demo     string `json:"demo"`
+	Exchange string `json:"exchange"`
+	Fit      string `json:"fit"`
+	Name     string `json:"name"`
+	Shares   string `json:"shares"`
+	Url      string `json:"url"`
+	Who      string `json:"who"`
+}
+
 // BrokerCheck defines model for BrokerCheck.
 type BrokerCheck struct {
 	// AvailableCashCents US dollars in cents (the eToro account currency is USD)
@@ -2195,6 +2231,43 @@ type EvidenceRule struct {
 	MaxAgeDays int `json:"maxAgeDays"`
 	MinDays    int `json:"minDays"`
 	WindowDays int `json:"windowDays"`
+}
+
+// ExchangeInfo defines model for ExchangeInfo.
+type ExchangeInfo struct {
+	Code     string `json:"code"`
+	Country  string `json:"country"`
+	Currency string `json:"currency"`
+
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	Market    Market             `json:"market"`
+	Name      string             `json:"name"`
+	Note      string             `json:"note"`
+	Platforms []ExchangePlatform `json:"platforms"`
+
+	// Tradable the agent can trade it through at least one platform
+	Tradable bool `json:"tradable"`
+}
+
+// ExchangePlatform defines model for ExchangePlatform.
+type ExchangePlatform struct {
+	Note string `json:"note"`
+
+	// Platform eToro (traded), Trading 212 (practice accounts traded, real accounts view-only), Saxo or Tiger Brokers (view-only)
+	Platform Platform `json:"platform"`
+
+	// Use trades = the agent trades it (real only behind the gate); practice = practice accounts only; view = holdings shown, never traded
+	Use ExchangeUse `json:"use"`
+}
+
+// ExchangeUse trades = the agent trades it (real only behind the gate); practice = practice accounts only; view = holdings shown, never traded
+type ExchangeUse string
+
+// ExchangesGuide defines model for ExchangesGuide.
+type ExchangesGuide struct {
+	Brokers   []BrokerCandidate `json:"brokers"`
+	Exchanges []ExchangeInfo    `json:"exchanges"`
+	Platforms []PlatformGuide   `json:"platforms"`
 }
 
 // FlattenTime defines model for FlattenTime.
@@ -3194,6 +3267,23 @@ type PasswordResetRequest struct {
 
 // Platform eToro (traded), Trading 212 (practice accounts traded, real accounts view-only), Saxo or Tiger Brokers (view-only)
 type Platform string
+
+// PlatformGuide defines model for PlatformGuide.
+type PlatformGuide struct {
+	// Account the broker account to open
+	Account string `json:"account"`
+	Docs    string `json:"docs"`
+
+	// Key the API key cactusTrade needs and where it is entered
+	Key   string `json:"key"`
+	Label string `json:"label"`
+
+	// Platform eToro (traded), Trading 212 (practice accounts traded, real accounts view-only), Saxo or Tiger Brokers (view-only)
+	Platform Platform `json:"platform"`
+
+	// Use trades = the agent trades it (real only behind the gate); practice = practice accounts only; view = holdings shown, never traded
+	Use ExchangeUse `json:"use"`
+}
 
 // PlatformInfo defines model for PlatformInfo.
 type PlatformInfo struct {
@@ -4758,6 +4848,9 @@ type ServerInterface interface {
 	// MarkEventsSeen Mark every event as seen by the caller
 	// (POST /api/v1/events/seen)
 	MarkEventsSeen(w http.ResponseWriter, r *http.Request)
+	// GetExchanges The exchanges, what cactusTrade does on each through each platform, the account each platform needs, and brokers for exchanges not traded yet (viewer)
+	// (GET /api/v1/exchanges)
+	GetExchanges(w http.ResponseWriter, r *http.Request)
 	// GetHistoryDaily The account's figures per risk day (22:00 UTC) over the last days risk days, today included (viewer)
 	// (GET /api/v1/history/daily)
 	GetHistoryDaily(w http.ResponseWriter, r *http.Request, params GetHistoryDailyParams)
@@ -6478,6 +6571,20 @@ func (siw *ServerInterfaceWrapper) MarkEventsSeen(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MarkEventsSeen(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetExchanges operation middleware
+func (siw *ServerInterfaceWrapper) GetExchanges(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetExchanges(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8454,6 +8561,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/broker/test", wrapper.TestBrokerConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/broker/portfolio", wrapper.GetPortfolio)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/market/status", wrapper.GetMarketStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/exchanges", wrapper.GetExchanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/instruments/search", wrapper.SearchInstruments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist", wrapper.ListWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist", wrapper.AddToWatchlist)

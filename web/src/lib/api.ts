@@ -16,6 +16,8 @@ export type Problem = components["schemas"]["Problem"];
 export type BrokerCheck = components["schemas"]["BrokerCheck"];
 export type Portfolio = components["schemas"]["Portfolio"];
 export type MarketSession = components["schemas"]["MarketSession"];
+export type ExchangesGuide = components["schemas"]["ExchangesGuide"];
+export type ExchangeUse = components["schemas"]["ExchangeUse"];
 export type Instrument = components["schemas"]["Instrument"];
 export type WatchItem = components["schemas"]["WatchItem"];
 export type Quote = components["schemas"]["Quote"];
@@ -245,6 +247,7 @@ export const api = {
   testBroker: () => request<BrokerCheck>("POST", "/api/v1/broker/test"),
   portfolio: () => request<Portfolio>("GET", "/api/v1/broker/portfolio"),
   marketStatus: () => request<MarketSession[]>("GET", "/api/v1/market/status"),
+  exchanges: () => request<ExchangesGuide>("GET", "/api/v1/exchanges"),
   searchInstruments: (q: string) => request<Instrument[]>("GET", `/api/v1/instruments/search?q=${encodeURIComponent(q)}`),
   watchlist: () => request<WatchItem[]>("GET", "/api/v1/watchlist"),
   addToWatchlist: (instrumentId: number) => request<WatchItem>("POST", "/api/v1/watchlist", { instrumentId }),

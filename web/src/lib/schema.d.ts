@@ -864,6 +864,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exchanges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The exchanges, what cactusTrade does on each through each platform, the account each platform needs, and brokers for exchanges not traded yet (viewer) */
+        get: operations["getExchanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/instruments/search": {
         parameters: {
             query?: never;
@@ -2871,6 +2888,54 @@ export interface components {
             /** Format: date-time */
             closes?: string;
             note?: string;
+        };
+        /**
+         * @description trades = the agent trades it (real only behind the gate); practice = practice accounts only; view = holdings shown, never traded
+         * @enum {string}
+         */
+        ExchangeUse: "trades" | "practice" | "view";
+        ExchangePlatform: {
+            platform: components["schemas"]["Platform"];
+            use: components["schemas"]["ExchangeUse"];
+            note: string;
+        };
+        ExchangeInfo: {
+            code: string;
+            name: string;
+            country: string;
+            currency: string;
+            market: components["schemas"]["Market"];
+            /** @description the agent can trade it through at least one platform */
+            tradable: boolean;
+            platforms: components["schemas"]["ExchangePlatform"][];
+            note: string;
+        };
+        PlatformGuide: {
+            platform: components["schemas"]["Platform"];
+            label: string;
+            use: components["schemas"]["ExchangeUse"];
+            /** @description the broker account to open */
+            account: string;
+            /** @description the API key cactusTrade needs and where it is entered */
+            key: string;
+            docs: string;
+        };
+        BrokerCandidate: {
+            exchange: string;
+            name: string;
+            shares: string;
+            api: string;
+            demo: string;
+            who: string;
+            fit: string;
+            url: string;
+            /** @description date the facts were checked (YYYY-MM-DD) */
+            checked: string;
+        };
+        ExchangesGuide: {
+            exchanges: components["schemas"]["ExchangeInfo"][];
+            platforms: components["schemas"]["PlatformGuide"][];
+            brokers: components["schemas"]["BrokerCandidate"][];
         };
         Instrument: {
             /** Format: int64 */
@@ -6060,6 +6125,27 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getExchanges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The guide */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangesGuide"];
+                };
+            };
+            401: components["responses"]["Problem"];
         };
     };
     searchInstruments: {

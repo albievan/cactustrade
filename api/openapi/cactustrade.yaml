@@ -981,6 +981,18 @@ paths:
                 items: { $ref: "#/components/schemas/MarketSession" }
         "401": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/exchanges:
+    get:
+      tags: [market]
+      operationId: getExchanges
+      summary: The exchanges, what cactusTrade does on each through each platform, the account each platform needs, and brokers for exchanges not traded yet (viewer)
+      responses:
+        "200":
+          description: The guide
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExchangesGuide" }
+        "401": { $ref: "#/components/responses/Problem" }
   /api/v1/instruments/search:
     get:
       tags: [market]
@@ -3208,6 +3220,59 @@ components:
         opens: { type: string, format: date-time }
         closes: { type: string, format: date-time }
         note: { type: string }
+    ExchangeUse:
+      type: string
+      enum: [trades, practice, view]
+      description: trades = the agent trades it (real only behind the gate); practice = practice accounts only; view = holdings shown, never traded
+    ExchangePlatform:
+      type: object
+      required: [platform, use, note]
+      properties:
+        platform: { $ref: "#/components/schemas/Platform" }
+        use: { $ref: "#/components/schemas/ExchangeUse" }
+        note: { type: string }
+    ExchangeInfo:
+      type: object
+      required: [code, name, country, currency, market, tradable, platforms, note]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        country: { type: string }
+        currency: { type: string }
+        market: { $ref: "#/components/schemas/Market" }
+        tradable: { type: boolean, description: the agent can trade it through at least one platform }
+        platforms: { type: array, items: { $ref: "#/components/schemas/ExchangePlatform" } }
+        note: { type: string }
+    PlatformGuide:
+      type: object
+      required: [platform, label, use, account, key, docs]
+      properties:
+        platform: { $ref: "#/components/schemas/Platform" }
+        label: { type: string }
+        use: { $ref: "#/components/schemas/ExchangeUse" }
+        account: { type: string, description: the broker account to open }
+        key: { type: string, description: the API key cactusTrade needs and where it is entered }
+        docs: { type: string }
+    BrokerCandidate:
+      type: object
+      required: [exchange, name, shares, api, demo, who, fit, url, checked]
+      properties:
+        exchange: { type: string }
+        name: { type: string }
+        shares: { type: string }
+        api: { type: string }
+        demo: { type: string }
+        who: { type: string }
+        fit: { type: string }
+        url: { type: string }
+        checked: { type: string, description: date the facts were checked (YYYY-MM-DD) }
+    ExchangesGuide:
+      type: object
+      required: [exchanges, platforms, brokers]
+      properties:
+        exchanges: { type: array, items: { $ref: "#/components/schemas/ExchangeInfo" } }
+        platforms: { type: array, items: { $ref: "#/components/schemas/PlatformGuide" } }
+        brokers: { type: array, items: { $ref: "#/components/schemas/BrokerCandidate" } }
     Instrument:
       type: object
       required: [instrumentId, symbol, name, type, market]

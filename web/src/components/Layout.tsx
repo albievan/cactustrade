@@ -19,6 +19,7 @@ const sections: { title: string; items: Item[] }[] = [
     { to: "/history", icon: "bi-clock-history", label: "History" },
     { to: "/analysis", icon: "bi-graph-up-arrow", label: "Analysis" },
     { to: "/risk", icon: "bi-shield-check", label: "Risk limits" },
+    { to: "/exchanges", icon: "bi-bank", label: "Exchanges" },
   ] },
   { title: "Research", items: [
     { to: "/themes", icon: "bi-stars", label: "Themes" },

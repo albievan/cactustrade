@@ -162,3 +162,40 @@ func (s *Server) ListWatchlistQuotes(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// GetExchanges serves the Exchanges guide (R53).
+func (s *Server) GetExchanges(w http.ResponseWriter, r *http.Request) {
+	g, err := s.svc.Exchanges(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := ExchangesGuide{
+		Exchanges: make([]ExchangeInfo, 0, len(g.Exchanges)),
+		Platforms: make([]PlatformGuide, 0, len(g.Platforms)),
+		Brokers:   make([]BrokerCandidate, 0, len(g.Brokers)),
+	}
+	for _, e := range g.Exchanges {
+		ps := make([]ExchangePlatform, 0, len(e.Platforms))
+		for _, p := range e.Platforms {
+			ps = append(ps, ExchangePlatform{Platform: Platform(p.Platform), Use: ExchangeUse(p.Use), Note: p.Note})
+		}
+		out.Exchanges = append(out.Exchanges, ExchangeInfo{
+			Code: e.Code, Name: e.Name, Country: e.Country, Currency: e.Currency, Market: Market(e.Market),
+			Tradable: e.Tradable(), Platforms: ps, Note: e.Note,
+		})
+	}
+	for _, p := range g.Platforms {
+		out.Platforms = append(out.Platforms, PlatformGuide{
+			Platform: Platform(p.Platform), Label: p.Platform.Label(), Use: ExchangeUse(p.Use),
+			Account: p.Account, Key: p.Key, Docs: p.Docs,
+		})
+	}
+	for _, b := range g.Brokers {
+		out.Brokers = append(out.Brokers, BrokerCandidate{
+			Exchange: b.Exchange, Name: b.Name, Shares: b.Shares, Api: b.API, Demo: b.Demo, Who: b.Who,
+			Fit: b.Fit, Url: b.URL, Checked: b.Checked,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

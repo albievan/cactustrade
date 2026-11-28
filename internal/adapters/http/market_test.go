@@ -374,3 +374,29 @@ func TestPlatformWatchlistEndpoints(t *testing.T) {
 		t.Fatalf("unknown list %d", code)
 	}
 }
+
+func TestExchangesEndpoint(t *testing.T) {
+	x, _ := newMarketTC(t)
+	var g struct {
+		Exchanges []map[string]any `json:"exchanges"`
+		Platforms []map[string]any `json:"platforms"`
+		Brokers   []map[string]any `json:"brokers"`
+	}
+	if code := x.getJSON("/api/v1/exchanges", &g); code != 200 {
+		t.Fatalf("exchanges %d", code)
+	}
+	if len(g.Exchanges) != len(domain.ExchangeGuide()) || len(g.Platforms) != len(domain.Platforms) || len(g.Brokers) != len(domain.JSEBrokers()) {
+		t.Fatalf("guide %+v", g)
+	}
+	lse, jse := g.Exchanges[0], g.Exchanges[len(g.Exchanges)-1]
+	if lse["code"] != "LSE" || lse["market"] != "LSE" || lse["tradable"] != true || jse["code"] != "JSE" || jse["market"] != "" || jse["tradable"] != false {
+		t.Fatalf("exchanges %v / %v", lse, jse)
+	}
+	if p := g.Platforms[0]; p["platform"] != "etoro" || p["label"] != "eToro" || p["use"] != "trades" {
+		t.Fatalf("platform %v", p)
+	}
+	x.c.Jar, _ = cookiejar.New(nil) // signed out
+	if code, _, _ := x.do("GET", "/api/v1/exchanges", ""); code != 401 {
+		t.Fatalf("signed out %d", code)
+	}
+}

@@ -12,6 +12,7 @@ import { Accounts } from "./pages/Accounts";
 import { Themes } from "./pages/Themes";
 import { System } from "./pages/System";
 import { RiskLimits } from "./pages/RiskLimits";
+import { Exchanges } from "./pages/Exchanges";
 import { LlmReviewer } from "./pages/LlmReviewer";
 import { ModeProvider } from "./lib/mode";
 import { Account } from "./pages/Account";
@@ -42,6 +43,7 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="risk" element={<RiskLimits />} />
+        <Route path="exchanges" element={<Exchanges />} />
         <Route path="llm" element={<LlmReviewer />} />
         <Route path="email" element={<Email />} />
         <Route path="backups" element={<Backups />} />
