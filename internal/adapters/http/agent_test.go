@@ -290,9 +290,7 @@ func TestAgentRolesAndRealAccounts(t *testing.T) {
 	}
 
 	// a viewer the demo account is shared with (trade access) may look, not act
-	if code, m, _ := x.do("POST", "/api/v1/users", `{"username":"vi","password":"vi long password","role":"viewer"}`, x.csrfHdr()...); code != 201 {
-		t.Fatalf("create viewer %d %v", code, m)
-	}
+	x.createUser("vi", "vi long password", "viewer")
 	if code, m, _ := x.do("PUT", "/api/v1/accounts/"+x.acct+"/shares", `{"username":"vi","access":"trade"}`, x.csrfHdr()...); code != 204 && code != 200 {
 		t.Fatalf("share %d %v", code, m)
 	}

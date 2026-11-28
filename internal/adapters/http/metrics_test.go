@@ -374,9 +374,7 @@ func TestMetricsStalledSupervisorHealth(t *testing.T) {
 
 	// admin only
 	for _, role := range []string{"viewer", "operator"} {
-		if code, mm, _ := m.do("POST", "/api/v1/users", `{"username":"u`+role+`","password":"a long password `+role+`","role":"`+role+`"}`, m.csrfHdr()...); code != 201 {
-			t.Fatalf("create %s %d %v", role, code, mm)
-		}
+		m.createUser("u"+role, "a long password "+role, role)
 	}
 	for _, role := range []string{"viewer", "operator"} {
 		m.c.Jar, _ = cookiejar.New(nil)

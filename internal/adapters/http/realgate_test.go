@@ -218,9 +218,7 @@ func TestRealGateAPIKeys(t *testing.T) {
 		t.Fatalf("disarm with a key %d %s", code, body)
 	}
 	// A viewer cannot disarm, nor arm.
-	if code, m, _ := g.do("POST", "/api/v1/users", `{"username":"vi","password":"vi long password","role":"viewer"}`, g.csrfHdr()...); code != 201 {
-		t.Fatalf("create viewer %d %v", code, m)
-	}
+	g.createUser("vi", "vi long password", "viewer")
 	if code, m, _ := g.do("PUT", "/api/v1/accounts/"+g.real+"/shares", `{"username":"vi","access":"trade"}`, g.csrfHdr()...); code != 204 && code != 200 {
 		t.Fatalf("share %d %v", code, m)
 	}

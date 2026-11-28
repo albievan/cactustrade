@@ -124,7 +124,7 @@ func TestBrokerAndMarketEndpoints(t *testing.T) {
 
 func TestMarketEndpointsNeedRoles(t *testing.T) {
 	x, _ := newMarketTC(t)
-	_, err := x.svc.CreateUser(context.Background(), app.Principal{UserID: "x", Role: domain.RoleAdmin, Via: app.ViaSession, Username: "admin"}, "vera", "vera password 1", domain.RoleViewer)
+	_, err := x.svc.CreateUser(context.Background(), app.Principal{UserID: "x", Role: domain.RoleAdmin, Via: app.ViaSession, Username: "admin"}, app.NewUser{Username: "vera", FirstName: "Test", LastName: "User", Password: "vera password 1", Role: domain.RoleViewer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestAccountEndpoints(t *testing.T) {
 	if code, m, _ := x.do("POST", "/api/v1/accounts/"+realID+"/test", "", csrf...); code != 200 || m["ok"] != true || m["mode"] != "real" || b.LastAccount.ID != realID {
 		t.Fatalf("test %d %v (broker saw %+v)", code, m, b.LastAccount)
 	}
-	if _, err := x.svc.CreateUser(context.Background(), app.Principal{UserID: "x", Role: domain.RoleAdmin, Via: app.ViaSession, Username: "admin"}, "bob", "bob password 12", domain.RoleOperator); err != nil {
+	if _, err := x.svc.CreateUser(context.Background(), app.Principal{UserID: "x", Role: domain.RoleAdmin, Via: app.ViaSession, Username: "admin"}, app.NewUser{Username: "bob", FirstName: "Test", LastName: "User", Password: "bob password 12", Role: domain.RoleOperator}); err != nil {
 		t.Fatal(err)
 	}
 	if code, m, _ := x.do("PUT", "/api/v1/accounts/"+realID+"/shares", `{"username":"bob","access":"view"}`, csrf...); code != 204 {

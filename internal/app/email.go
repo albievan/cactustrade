@@ -245,6 +245,19 @@ func (s *Service) enqueue(ctx context.Context, to, subject, body string) {
 	}
 }
 
+// enqueueLink puts a mail carrying a one-time link in the outbox with Scrub set: its body is
+// blanked once sent or once its link expires unsent (OD47). Unlike enqueue it returns the
+// error, so a caller can tell the admin that an invitation was not queued. Neither logs the
+// body.
+func (s *Service) enqueueLink(ctx context.Context, to, subject, body string) error {
+	now := s.d.Clock.Now().UTC()
+	m := domain.OutboxMail{Mail: domain.Mail{ID: s.d.Random.ID(), To: to, Subject: subject, Body: body}, CreatedAt: now, NextAt: now, Scrub: true}
+	if err := s.d.Store.Outbox().Enqueue(ctx, m); err != nil {
+		return fmt.Errorf("outbox: %w", err)
+	}
+	return nil
+}
+
 // DeliverMail sends the outbox's due mail (called every few seconds by the runner). It
 // returns how many were sent. Without a server nothing is tried and mail waits.
 func (s *Service) DeliverMail(ctx context.Context) (int, error) {
@@ -376,12 +389,21 @@ func (s *Service) SetMyProfile(ctx context.Context, p Principal, pr Profile, cur
 			return Profile{}, domain.Invalid("currentPassword", "is not correct")
 		}
 	}
-	if u.Email != pr.Email {
+	if old := u.Email; old != pr.Email {
 		u.Email, u.UpdatedAt = pr.Email, s.d.Clock.Now().UTC()
 		if err := s.d.Store.Users().Update(ctx, u); err != nil {
 			return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 		}
-		s.audit(ctx, p, "user.email_changed", u.ID, "")
+		// Open reset and invitation links went to the old address: they stop working (OD47),
+		// and the old address is told (OD42).
+		if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
+			return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
+		}
+		s.audit(ctx, p, "user.email_changed", u.ID, "by=self old="+maskedOrNone(old)+" new="+maskedOrNone(pr.Email))
+		if old != "" {
+			subject, body := domain.EmailChangedMail(u, s.displayName(ctx, p), domain.MaskEmail(pr.Email), u.UpdatedAt)
+			s.enqueue(ctx, old, subject, body)
+		}
 	}
 	m := map[string]bool{}
 	for _, c := range domain.NotifyCategories {
@@ -438,7 +460,7 @@ func (s *Service) notify(ctx context.Context, e domain.Event) {
 		}
 	}
 	for _, u := range users {
-		if u.Disabled || u.Email == "" || !s.notifyPrefs(ctx, u.ID)[cat] {
+		if u.Disabled || u.PendingActivation || u.Email == "" || !s.notifyPrefs(ctx, u.ID)[cat] {
 			continue
 		}
 		body := e.Title + "\n"
@@ -462,11 +484,14 @@ func (s *Service) PasswordResetAvailable(ctx context.Context) bool {
 	return msg == ""
 }
 
-// resetBlocker says why password reset by e-mail cannot work (msg "" when it can).
+// resetBlocker says why account e-mails cannot work (msg "" when they can): password reset,
+// username reminders and invitations all need a public address for the link and a mail
+// server that reaches the user (OD45).
 func (s *Service) resetBlocker(ctx context.Context) (what domain.Missing, msg string) {
-	const noServer = "Password reset by e-mail is not set up: an admin must set up a mail server"
+	const noServer = "Account e-mails (password reset, username reminders, invitations) are not set up: an admin must set up a mail server"
 	if s.cfg.PublicURL == "" {
-		return domain.MissingPublicURL, "Password reset by e-mail is not set up: the server's public address (CACTUSTRADE_PUBLIC_URL) is not set"
+		return domain.MissingPublicURL, "Account e-mails (password reset, username reminders, invitations) are not set up: " +
+			"the server's public address (CACTUSTRADE_PUBLIC_URL) is not set"
 	}
 	if s.d.Mailer == nil {
 		return domain.MissingEmailServer, noServer
@@ -476,8 +501,8 @@ func (s *Service) resetBlocker(ctx context.Context) (what domain.Missing, msg st
 	case err != nil || !ok:
 		return domain.MissingEmailServer, noServer
 	case test:
-		return domain.MissingEmailServer, "Password reset by e-mail is off: the only mail server is a test mailbox (Mailpit), " +
-			"which never reaches you; an admin must set up a real mail server (Setup → E-mail)"
+		return domain.MissingEmailServer, "Account e-mails (password reset, username reminders, invitations) are off: " +
+			"the only mail server is a test mailbox (Mailpit), which never reaches you; an admin must set up a real mail server (Setup → E-mail)"
 	}
 	return "", ""
 }
@@ -516,13 +541,18 @@ func (s *Service) RequestPasswordReset(ctx context.Context, username, remoteIP s
 	}
 	link := strings.TrimRight(s.cfg.PublicURL, "/") + "/reset-password#token=" + token
 	subject, body := domain.PasswordResetMail(u, link, domain.PasswordResetTTL)
-	s.enqueue(ctx, u.Email, subject, body)
+	if err := s.enqueueLink(ctx, u.Email, subject, body); err != nil {
+		// The same answer as when it works (no user enumeration); the link is not logged.
+		s.d.Log.ErrorContext(ctx, "reset mail not queued", "user", u.ID, "err", err)
+	}
 	s.audit(ctx, Principal{UserID: u.ID, Username: u.Username, RemoteIP: remoteIP}, "auth.password_reset_requested", u.ID, "")
 	return nil
 }
 
-// ResetPassword sets a new password with a reset link's token; the link is used up, every
-// session of the user ends, and the default-password flag clears.
+// ResetPassword sets a new password with a one-time link's token (a reset or an invitation):
+// the link is used up, every link and session of the user ends, and the default-password
+// flag clears. Either purpose activates an invited user (OD47); an invitation link for a user
+// who is already active is refused as used.
 func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP string) error {
 	if len(token) < domain.PasswordResetMinLength || len(token) > 256 {
 		return domain.Invalid("token", "the link is not valid (ask for a new one)")
@@ -537,6 +567,9 @@ func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP strin
 	if err != nil || u.Disabled {
 		return domain.Invalid("token", "the link is not valid (ask for a new one)")
 	}
+	if r.Purpose == domain.TokenInvite && !u.PendingActivation {
+		return domain.Invalid("token", "the link was already used: the account is active, so sign in (or use \"Forgot password\")")
+	}
 	if err := domain.ValidatePassword(next, u.Username); err != nil {
 		return err
 	}
@@ -546,7 +579,11 @@ func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP strin
 	if u.PasswordHash, err = s.d.Hasher.Hash(next); err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
 	}
-	u.MustChangePassword, u.UpdatedAt = false, now
+	action := "auth.password_reset"
+	if r.Purpose == domain.TokenInvite {
+		action = "auth.activated"
+	}
+	u.MustChangePassword, u.PendingActivation, u.UpdatedAt = false, false, now
 	if err := s.d.Store.Users().Update(ctx, u); err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
 	}
@@ -556,6 +593,53 @@ func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP strin
 	if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
 	}
-	s.audit(ctx, Principal{UserID: u.ID, Username: u.Username, RemoteIP: remoteIP}, "auth.password_reset", u.ID, "")
+	s.audit(ctx, Principal{UserID: u.ID, Username: u.Username, RemoteIP: remoteIP}, action, u.ID, "")
+	return nil
+}
+
+// RequestUsernameReminder e-mails the usernames on an address (OD43, OD44): one mail to that
+// address listing every enabled user on it (invited ones marked not activated yet) with a
+// link to the sign-in page, never a token. It answers the same whether 0, 1 or many users
+// match, and sends at most domain.UsernameReminderPerHour reminders to an address per hour
+// (counted from the outbox, so the limit lasts across restarts and replicas).
+func (s *Service) RequestUsernameReminder(ctx context.Context, email, remoteIP string) error {
+	if what, msg := s.resetBlocker(ctx); msg != "" {
+		// Asked before signing in: nobody here can fix it (CanFix false); an admin can.
+		return domain.MissingSetup(what, msg, fmt.Errorf("username reminders by e-mail are not available: %w", domain.ErrUnavailable))
+	}
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return domain.Invalid("email", "enter your e-mail address")
+	}
+	if err := domain.ValidateEmail("email", email); err != nil {
+		return err
+	}
+	users, err := s.d.Store.Users().ListByEmail(ctx, email)
+	if err != nil {
+		return fmt.Errorf("app.RequestUsernameReminder: %w", err)
+	}
+	var found []domain.User
+	var named []domain.NamedUser
+	for _, u := range users {
+		if !u.Disabled {
+			found, named = append(found, u), append(named, u.Named())
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	n, err := s.d.Store.Outbox().CountTo(ctx, email, domain.UsernameReminderSubject, s.d.Clock.Now().UTC().Add(-time.Hour))
+	if err != nil {
+		return fmt.Errorf("app.RequestUsernameReminder: %w", err)
+	}
+	if n >= domain.UsernameReminderPerHour {
+		return nil
+	}
+	subject, body := domain.UsernameReminderMail(named, strings.TrimRight(s.cfg.PublicURL, "/")+"/")
+	// To the address as stored (it matched without case): the one the users gave.
+	s.enqueue(ctx, found[0].Email, subject, body)
+	for _, u := range found {
+		s.audit(ctx, Principal{RemoteIP: remoteIP}, "auth.username_reminder_sent", u.ID, "")
+	}
 	return nil
 }

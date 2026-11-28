@@ -179,7 +179,7 @@ func (x *liveTC) user(t *testing.T, name string, role domain.Role) *http.Client 
 // userCSRF is user with the session's CSRF token.
 func (x *liveTC) userCSRF(t *testing.T, name string, role domain.Role) (*http.Client, string) {
 	t.Helper()
-	if _, err := x.svc.CreateUser(context.Background(), x.admin, name, "a-long-password-1", role); err != nil {
+	if _, err := x.svc.CreateUser(context.Background(), x.admin, app.NewUser{Username: name, FirstName: "Test", LastName: "User", Password: "a-long-password-1", Role: role}); err != nil {
 		t.Fatal(err)
 	}
 	c := &http.Client{Transport: x.c.Transport}

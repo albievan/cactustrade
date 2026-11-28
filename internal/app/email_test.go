@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -447,6 +448,248 @@ func TestLinkMailsScrubbed(t *testing.T) {
 				if tt.wantGaveUp && m.Count() != 0 {
 					t.Fatalf("a mail without its link was sent: %+v", m.Sent)
 				}
+			}
+		})
+	}
+}
+
+// TestUsernameReminder is R54.5 (OD43, OD44): one mail per address listing every enabled
+// username on it, the same answer whatever matches, at most domain.UsernameReminderPerHour.
+func TestUsernameReminder(t *testing.T) {
+	type person struct {
+		name, email string
+		disabled    bool
+		pending     bool
+	}
+	tests := []struct {
+		name      string
+		people    []person
+		ask       string
+		wantErr   error
+		wantNames []string // listed in the one mail (nil = no mail)
+		wantOut   []string // never listed
+	}{
+		{name: "nobody", people: []person{{name: "vera", email: "vera@example.com"}}, ask: "ghost@example.com"},
+		{name: "one", people: []person{{name: "vera", email: "vera@example.com"}}, ask: " VERA@example.com ", wantNames: []string{"vera"}},
+		{
+			name: "two on one address, a disabled one left out, a pending one marked",
+			people: []person{
+				{name: "vera", email: "Vera@Example.com"},
+				{name: "vera.work", email: "vera@example.com"},
+				{name: "vera.old", email: "vera@example.com", disabled: true},
+				{name: "ivy", email: "vera@example.com", pending: true},
+				{name: "otto", email: "otto@example.com"},
+			},
+			ask: "vera@example.com", wantNames: []string{"vera", "vera.work", "ivy"}, wantOut: []string{"vera.old", "otto"},
+		},
+		{name: "only a disabled user", people: []person{{name: "vera", email: "vera@example.com", disabled: true}}, ask: "vera@example.com"},
+		{name: "malformed", ask: "vera at example", wantErr: domain.ErrInvalid},
+		{name: "empty", ask: "  ", wantErr: domain.ErrInvalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			e, _ := withAccountMail(t)
+			for _, p := range tt.people {
+				u, err := e.svc.CreateUser(ctx, e.admin, NewUser{Username: p.name, FirstName: "First", LastName: "Last", Email: p.email, Password: map[bool]string{false: p.name + " password!"}[p.pending], Role: domain.RoleViewer})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if p.disabled {
+					if _, err := e.svc.UpdateUser(ctx, e.admin, u.ID, UserUpdate{Disabled: bp(true)}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			err := e.svc.RequestUsernameReminder(ctx, tt.ask, "1.2.3.4")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			mails := outboxTo(t, e, strings.TrimSpace(tt.ask), domain.UsernameReminderSubject)
+			if tt.wantNames == nil {
+				if len(mails) != 0 || len(auditFor(t, e, "auth.username_reminder_sent")) != 0 {
+					t.Fatalf("mailed: %+v", mails)
+				}
+				return
+			}
+			if len(mails) != 1 || mails[0].Scrub || strings.Contains(mails[0].Body, "#token=") || !strings.Contains(mails[0].Body, "https://trader.example/\n") {
+				t.Fatalf("reminders = %+v", mails)
+			}
+			for _, n := range tt.wantNames {
+				if !strings.Contains(mails[0].Body, "  - "+n+" (First Last)") {
+					t.Fatalf("%s not listed in %q", n, mails[0].Body)
+				}
+			}
+			for _, n := range tt.wantOut {
+				if strings.Contains(mails[0].Body, "- "+n+" ") {
+					t.Fatalf("%s listed in %q", n, mails[0].Body)
+				}
+			}
+			if strings.Contains(mails[0].Body, "ivy (First Last) — not activated yet") != slices.Contains(tt.wantNames, "ivy") {
+				t.Fatalf("pending mark wrong in %q", mails[0].Body)
+			}
+			sent := auditFor(t, e, "auth.username_reminder_sent")
+			if len(sent) != len(tt.wantNames) {
+				t.Fatalf("audit = %+v", sent)
+			}
+			for _, a := range sent {
+				if strings.Contains(a.Details, "@") || strings.Contains(a.Target, "@") || a.RemoteIP != "1.2.3.4" {
+					t.Fatalf("audit holds the address: %+v", a)
+				}
+			}
+			// the limit: the 2nd and 3rd go, the 4th within the hour is silently dropped
+			for range domain.UsernameReminderPerHour {
+				if err := e.svc.RequestUsernameReminder(ctx, tt.ask, "1.2.3.4"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if n := len(outboxTo(t, e, strings.TrimSpace(tt.ask), domain.UsernameReminderSubject)); n != domain.UsernameReminderPerHour {
+				t.Fatalf("%d reminders in an hour", n)
+			}
+			e.clock.T = e.clock.T.Add(time.Hour + time.Second)
+			if err := e.svc.RequestUsernameReminder(ctx, tt.ask, ""); err != nil {
+				t.Fatal(err)
+			}
+			if n := len(outboxTo(t, e, strings.TrimSpace(tt.ask), domain.UsernameReminderSubject)); n != domain.UsernameReminderPerHour+1 {
+				t.Fatalf("%d reminders after the hour", n)
+			}
+		})
+	}
+}
+
+// TestUsernameReminderMailOff: the same set-up gate and answer as password reset.
+func TestUsernameReminderMailOff(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withMail(t)
+	_ = e.user(t, "vera", domain.RoleViewer)
+	err := e.svc.RequestUsernameReminder(ctx, "vera@example.com", "")
+	var me *domain.MissingError
+	if !errors.Is(err, domain.ErrUnavailable) || !errors.As(err, &me) || me.What != domain.MissingPublicURL || me.CanFix {
+		t.Fatalf("no public address = %v", err)
+	}
+	e.svc.cfg.PublicURL = "https://trader.example"
+	if err := e.svc.RequestUsernameReminder(ctx, "vera@example.com", ""); !errors.As(err, &me) || me.What != domain.MissingEmailServer {
+		t.Fatalf("no server = %v", err)
+	}
+}
+
+// TestActivation is R54.5 (OD47): an invitation link activates once and only an invited
+// user; it expires after domain.InvitationTTL; a reset link activates an invited user too.
+func TestActivation(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withAccountMail(t)
+
+	ivy, tok := invite(t, e, "ivy", "ivy@example.com", domain.RoleViewer)
+	if err := e.svc.ResetPassword(ctx, tok, "ivy password 123", "1.2.3.4"); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := e.store.Users().Get(ctx, ivy.ID); u.PendingActivation || u.PasswordHash == "" {
+		t.Fatalf("after activation = %+v", u)
+	}
+	if a := auditFor(t, e, "auth.activated"); len(a) != 1 || a[0].Target != ivy.ID || len(auditFor(t, e, "auth.password_reset")) != 0 {
+		t.Fatalf("audit = %+v", a)
+	}
+	if _, err := e.svc.Login(ctx, "ivy", "ivy password 123", ""); err != nil {
+		t.Fatalf("login after activation: %v", err)
+	}
+	if err := e.svc.ResetPassword(ctx, tok, "another password 1", ""); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("invitation used twice: %v", err)
+	}
+
+	// an invitation link of a user who is already active (stored outside the app's flows)
+	now := e.clock.T.UTC()
+	stray := strings.Repeat("s", 48)
+	if err := e.store.PasswordResets().Create(ctx, domain.PasswordReset{
+		TokenHash: hashToken(stray), UserID: ivy.ID, Purpose: domain.TokenInvite, CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := e.svc.ResetPassword(ctx, stray, "taken over 12345", "")
+	if ve, ok := errors.AsType[*domain.ValidationError](err); !ok || ve.Field != "token" || !strings.Contains(ve.Reason, "already used") {
+		t.Fatalf("invitation for an active user = %v", err)
+	}
+	if _, err := e.svc.Login(ctx, "ivy", "ivy password 123", ""); err != nil {
+		t.Fatal("the refused link changed the password")
+	}
+
+	// expiry: 72 h + 1 s
+	otto, tok2 := invite(t, e, "otto", "otto@example.com", domain.RoleViewer)
+	e.clock.T = e.clock.T.Add(domain.InvitationTTL + time.Second)
+	if err := e.svc.ResetPassword(ctx, tok2, "otto password 123", ""); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("expired invitation: %v", err)
+	}
+	if u, _ := e.store.Users().Get(ctx, otto.ID); !u.PendingActivation {
+		t.Fatal("an expired invitation activated the user")
+	}
+
+	// "Forgot password" activates an invited user as well
+	if err := e.svc.RequestPasswordReset(ctx, "otto", ""); err != nil {
+		t.Fatal(err)
+	}
+	resets := outboxTo(t, e, "otto@example.com", domain.ResetMailSubject)
+	if len(resets) != 1 || !resets[0].Scrub {
+		t.Fatalf("reset mail = %+v", resets)
+	}
+	if err := e.svc.ResetPassword(ctx, linkToken(resets[0].Body, "/reset-password#token="), "otto password 123", ""); err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := e.store.Users().Get(ctx, otto.ID); u.PendingActivation {
+		t.Fatal("a reset did not activate the invited user")
+	}
+	if a := auditFor(t, e, "auth.password_reset"); len(a) != 1 || a[0].Target != otto.ID {
+		t.Fatalf("audit = %+v", a)
+	}
+}
+
+// TestLinksCancelledBySelfChanges is OD47: changing your own address or password cancels
+// your open links; a changed address is told at the old one (OD42).
+func TestLinksCancelledBySelfChanges(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(e *env, vera Principal) error
+		notice bool // the old address gets EmailChangedMail
+	}{
+		{"e-mail changed", func(e *env, vera Principal) error {
+			_, err := e.svc.SetMyProfile(context.Background(), vera, Profile{Email: "vera@new.example"}, "vera password!")
+			return err
+		}, true},
+		{"e-mail removed", func(e *env, vera Principal) error {
+			_, err := e.svc.SetMyProfile(context.Background(), vera, Profile{}, "vera password!")
+			return err
+		}, true},
+		{"password changed", func(e *env, vera Principal) error {
+			return e.svc.ChangePassword(context.Background(), vera, "vera password!", "vera password 2!")
+		}, false},
+		{"notifications only", func(e *env, vera Principal) error {
+			_, err := e.svc.SetMyProfile(context.Background(), vera, Profile{Email: "vera@example.com", Notify: domain.NotifyPrefs{domain.NotifyAlerts: true}}, "")
+			return err
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			e, _ := withAccountMail(t)
+			vera := e.user(t, "vera", domain.RoleOperator)
+			if _, err := e.svc.SetMyProfile(ctx, vera, Profile{Email: "vera@example.com"}, "vera password!"); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.svc.RequestPasswordReset(ctx, "vera", ""); err != nil {
+				t.Fatal(err)
+			}
+			tok := linkToken(outboxTo(t, e, "vera@example.com", domain.ResetMailSubject)[0].Body, "#token=")
+			if err := tt.change(e, vera); err != nil {
+				t.Fatal(err)
+			}
+			cancelled := tt.name != "notifications only"
+			if _, err := e.store.PasswordResets().Get(ctx, hashToken(tok)); errors.Is(err, domain.ErrNotFound) != cancelled {
+				t.Fatalf("link cancelled = %v, want %v", errors.Is(err, domain.ErrNotFound), cancelled)
+			}
+			notices := outboxTo(t, e, "vera@example.com", domain.EmailChangedSubject)
+			if (len(notices) == 1) != tt.notice || len(notices) > 1 {
+				t.Fatalf("notices = %+v", notices)
+			}
+			if tt.notice && (strings.Contains(notices[0].Body, "vera@new.example") || !strings.Contains(notices[0].Body, "by Test User on")) {
+				t.Fatalf("notice = %q", notices[0].Body)
 			}
 		})
 	}

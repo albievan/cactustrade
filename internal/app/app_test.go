@@ -49,7 +49,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) user(t *testing.T, name string, role domain.Role) Principal {
 	t.Helper()
-	u, err := e.svc.CreateUser(context.Background(), e.admin, name, name+" password!", role)
+	u, err := e.svc.CreateUser(context.Background(), e.admin, nu(name, name+" password!", role))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,14 +279,14 @@ func TestUsersRBACAndLastAdmin(t *testing.T) {
 		if _, err := e.svc.ListUsers(ctx, p); err == nil {
 			t.Errorf("%q listed users", p.Username)
 		}
-		if _, err := e.svc.CreateUser(ctx, p, "zed", "zed password 12", domain.RoleAdmin); err == nil {
+		if _, err := e.svc.CreateUser(ctx, p, nu("zed", "zed password 12", domain.RoleAdmin)); err == nil {
 			t.Errorf("%q created a user", p.Username)
 		}
 	}
-	if _, err := e.svc.CreateUser(ctx, e.admin, "olivia", "another password", domain.RoleViewer); !errors.Is(err, domain.ErrConflict) {
+	if _, err := e.svc.CreateUser(ctx, e.admin, nu("olivia", "another password", domain.RoleViewer)); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("duplicate: %v", err)
 	}
-	if _, err := e.svc.CreateUser(ctx, e.admin, "zed", "zed password 12", domain.Role("god")); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := e.svc.CreateUser(ctx, e.admin, nu("zed", "zed password 12", domain.Role("god"))); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("bad role: %v", err)
 	}
 	us, err := e.svc.ListUsers(ctx, e.admin)
@@ -334,14 +334,14 @@ func TestUsersRBACAndLastAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	// opAdmin is now the only admin: another admin cannot delete it… create one and try
-	ad2, err := e.svc.CreateUser(ctx, opAdmin, "ada", "ada password 123", domain.RoleAdmin)
+	ad2, err := e.svc.CreateUser(ctx, opAdmin, nu("ada", "ada password 123", domain.RoleAdmin))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := e.svc.DeleteUser(ctx, opAdmin, ad2.ID); err != nil {
 		t.Fatalf("deleting a non-last admin: %v", err)
 	}
-	ad3, _ := e.svc.CreateUser(ctx, opAdmin, "ada3", "ada password 123", domain.RoleAdmin)
+	ad3, _ := e.svc.CreateUser(ctx, opAdmin, nu("ada3", "ada password 123", domain.RoleAdmin))
 	p3 := Principal{UserID: ad3.ID, Username: ad3.Username, Role: domain.RoleAdmin, Via: ViaSession}
 	if _, err := e.svc.UpdateUser(ctx, p3, op.UserID, UserUpdate{Disabled: &dis}); err != nil {
 		t.Fatal(err)
@@ -497,4 +497,9 @@ func TestAuditAndStatus(t *testing.T) {
 	if err := e.svc.Ready(ctx); err == nil {
 		t.Fatal("ready while db down")
 	}
+}
+
+// nu is a new user with a password and placeholder names (OD48: names are required).
+func nu(username, password string, role domain.Role) NewUser {
+	return NewUser{Username: username, FirstName: "Test", LastName: "User", Password: password, Role: role}
 }

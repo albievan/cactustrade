@@ -250,7 +250,11 @@ func (s *Server) CreateUser(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	u, err := s.svc.CreateUser(r.Context(), state(r).principal, req.Username, req.Password, domain.Role(req.Role))
+	// The contract has no names nor e-mail yet (R54.6): the app refuses a create without
+	// names (OD48, PLAN C7).
+	u, err := s.svc.CreateUser(r.Context(), state(r).principal, app.NewUser{
+		Username: req.Username, Password: req.Password, Role: domain.Role(req.Role),
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return

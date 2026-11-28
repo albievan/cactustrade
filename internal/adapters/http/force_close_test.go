@@ -168,9 +168,7 @@ func TestForceCloseRolesAndAPIKeys(t *testing.T) {
 		}
 	}
 	// an operator with trade access may kill, never force close
-	if code, m, _ := x.do("POST", "/api/v1/users", `{"username":"op","password":"op long password","role":"operator"}`, x.csrfHdr()...); code != 201 {
-		t.Fatalf("create operator %d %v", code, m)
-	}
+	x.createUser("op", "op long password", "operator")
 	if code, m, _ := x.do("PUT", "/api/v1/accounts/"+x.acct+"/shares", `{"username":"op","access":"trade"}`, x.csrfHdr()...); code != 204 && code != 200 {
 		t.Fatalf("share %d %v", code, m)
 	}

@@ -74,6 +74,20 @@ func (x *tc) do(method, path, body string, hdr ...string) (int, map[string]any, 
 }
 
 // anon returns a client without the cookie jar.
+// createUser creates a user with placeholder names through the app (the API's create needs
+// the names R54.6 adds to the contract; PLAN C7).
+func (x *tc) createUser(username, password, role string) domain.User {
+	x.t.Helper()
+	admin := app.Principal{UserID: "x", Role: domain.RoleAdmin, Via: app.ViaSession, Username: "admin"}
+	u, err := x.svc.CreateUser(context.Background(), admin, app.NewUser{
+		Username: username, FirstName: "Test", LastName: "User", Password: password, Role: domain.Role(role),
+	})
+	if err != nil {
+		x.t.Fatalf("create user %s: %v", username, err)
+	}
+	return u
+}
+
 func (x *tc) anon(method, path, body string) int {
 	x.t.Helper()
 	req, _ := http.NewRequestWithContext(context.Background(), method, x.srv.URL+path, strings.NewReader(body))
@@ -162,15 +176,13 @@ func TestDefaultAdminLoginCSRFAndRBAC(t *testing.T) {
 	if code, _, _ := x.do("POST", "/api/v1/users", body, "X-CSRF-Token", x.csrf, "Origin", "https://evil.example"); code != 403 {
 		t.Fatalf("cross-origin %d", code)
 	}
-	code, m, _ := x.do("POST", "/api/v1/users", body, "X-CSRF-Token", x.csrf)
-	if code != 201 || m["role"] != "operator" {
-		t.Fatalf("create user %d %v", code, m)
+	// Until R54.6 adds firstName and lastName to the contract, a create through the API has no
+	// names and the app refuses it (OD48, PLAN C7); R54.6 restores the 201 and 409 cases here.
+	if code, m, _ := x.do("POST", "/api/v1/users", body, "X-CSRF-Token", x.csrf); code != 400 || m["field"] != "firstName" {
+		t.Fatalf("create user without names %d %v", code, m)
 	}
-	uid := m["id"].(string)
-	if code, _, _ := x.do("POST", "/api/v1/users", body, "X-CSRF-Token", x.csrf); code != 409 {
-		t.Fatalf("duplicate %d", code)
-	}
-	if code, m, _ := x.do("POST", "/api/v1/users", `{"username":"zz","password":"short","role":"viewer"}`, "X-CSRF-Token", x.csrf); code != 400 || m["field"] != "password" {
+	uid := x.createUser("olivia", "olivia password!", "operator").ID
+	if code, m, _ := x.do("POST", "/api/v1/users", `{"username":"zz","password":"short","role":"viewer"}`, "X-CSRF-Token", x.csrf); code != 400 || m["field"] == nil {
 		t.Fatalf("invalid %d %v", code, m)
 	}
 	if code, _, _ := x.do("POST", "/api/v1/users", `{"username":"zz","bogus":1}`, "X-CSRF-Token", x.csrf); code != 400 {
@@ -198,7 +210,7 @@ func TestDefaultAdminLoginCSRFAndRBAC(t *testing.T) {
 	}
 
 	// API keys
-	code, m, _ = x.do("POST", "/api/v1/api-keys", `{"name":"ci","role":"viewer","expiresInDays":30}`, "X-CSRF-Token", x.csrf)
+	code, m, _ := x.do("POST", "/api/v1/api-keys", `{"name":"ci","role":"viewer","expiresInDays":30}`, "X-CSRF-Token", x.csrf)
 	if code != 201 {
 		t.Fatalf("create key %d %v", code, m)
 	}

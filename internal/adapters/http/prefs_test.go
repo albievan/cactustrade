@@ -76,9 +76,7 @@ func TestPreferencesEndpoints(t *testing.T) {
 	}
 
 	// another user: starts empty, cannot read or change the admin's, and the admin's stay
-	if code, _, _ := x.do("POST", "/api/v1/users", `{"username":"olga","password":"olga password!!","role":"viewer"}`, csrf...); code != 201 {
-		t.Fatalf("create user %d", code)
-	}
+	x.createUser("olga", "olga password!!", "viewer")
 	admin := x.c.Jar
 	x.c.Jar, _ = cookiejar.New(nil)
 	x.login("olga", "olga password!!")

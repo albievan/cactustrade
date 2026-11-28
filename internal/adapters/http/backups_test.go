@@ -137,9 +137,7 @@ func TestBackupEndpoints(t *testing.T) {
 
 	// Non-admins see nothing.
 	for _, role := range []string{"operator", "viewer"} {
-		if code, m, _ := x.do("POST", "/api/v1/users", `{"username":"`+role+`1","password":"`+role+` long password","role":"`+role+`"}`, x.csrfHdr()...); code != 201 {
-			t.Fatalf("create %s %d %v", role, code, m)
-		}
+		x.createUser(role+"1", role+" long password", role)
 	}
 	for _, role := range []string{"operator", "viewer"} {
 		x.c.Jar, _ = cookiejar.New(nil)

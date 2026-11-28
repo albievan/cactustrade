@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
 )
@@ -34,7 +37,7 @@ func TestUserManagementNeedsSession(t *testing.T) {
 				var err error
 				switch op {
 				case "create":
-					_, err = e.svc.CreateUser(ctx, p, "mallory", "mallory password!", domain.RoleAdmin)
+					_, err = e.svc.CreateUser(ctx, p, nu("mallory", "mallory password!", domain.RoleAdmin))
 				case "update":
 					_, err = e.svc.UpdateUser(ctx, p, other.UserID, UserUpdate{Role: &viewerRole})
 				case "delete":
@@ -307,5 +310,94 @@ func TestSetMyProfileNeedsPassword(t *testing.T) {
 				t.Fatalf("stored %q, want %q", p.Email, tt.stored)
 			}
 		})
+	}
+}
+
+// TestNoTokenInLogs is R54.5: across invitations, resends, resets, reminders, address
+// changes, failed and successful delivery and activation, no log line (at debug level) holds
+// a link's token, a link or a mail body, and no audit entry holds a token.
+func TestNoTokenInLogs(t *testing.T) {
+	ctx := context.Background()
+	e, m := withAccountMail(t)
+	var logs bytes.Buffer
+	e.svc.d.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	ivy, _ := invite(t, e, "ivy", "ivy@example.com", domain.RoleViewer)
+	e.clock.T = e.clock.T.Add(time.Minute)
+	if err := e.svc.ResendInvitation(ctx, e.admin, ivy.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequestPasswordReset(ctx, "ivy", "1.2.3.4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.RequestUsernameReminder(ctx, "ivy@example.com", "1.2.3.4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.UpdateUser(ctx, e.admin, ivy.ID, UserUpdate{Email: sp("ivy@new.example")}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := e.store.Outbox().List(ctx, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tokens, bodies []string
+	for _, mail := range all {
+		if tok := linkToken(mail.Body, "#token="); tok != "" {
+			tokens = append(tokens, tok, hashToken(tok))
+		}
+		bodies = append(bodies, mail.Body)
+	}
+	if len(tokens) < 6 {
+		t.Fatalf("only %d tokens found in %d mails", len(tokens)/2, len(all))
+	}
+	// delivery fails once (logged), then works
+	m.Err = errors.New("550 mailbox unavailable")
+	if _, err := e.svc.DeliverMail(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.Err = nil
+	e.clock.T = e.clock.T.Add(time.Hour)
+	if _, err := e.svc.DeliverMail(ctx); err != nil {
+		t.Fatal(err)
+	}
+	live := linkToken(outboxTo(t, e, "ivy@new.example", domain.InvitationSubject)[0].Body, "#token=")
+	if live != "" {
+		t.Fatal("a sent invitation kept its link in the outbox")
+	}
+	for _, mail := range m.Sent {
+		if mail.To == "ivy@new.example" && mail.Subject == domain.InvitationSubject {
+			live = linkToken(mail.Body, "#token=")
+		}
+	}
+	_ = e.svc.ResetPassword(ctx, strings.Repeat("w", 48), "ivy password 123", "1.2.3.4")
+	if err := e.svc.ResetPassword(ctx, live, "ivy password 123", "1.2.3.4"); err != nil {
+		t.Fatalf("activation: %v", err)
+	}
+	if logs.Len() == 0 || !strings.Contains(logs.String(), "mail not sent") {
+		t.Fatalf("the capture caught nothing: %q", logs.String())
+	}
+	out := logs.String()
+	for _, tok := range tokens {
+		if strings.Contains(out, tok) {
+			t.Fatalf("a token is in the log: %q", out)
+		}
+	}
+	for _, b := range bodies {
+		if strings.Contains(out, b) {
+			t.Fatalf("a mail body is in the log: %q", out)
+		}
+	}
+	for _, bad := range []string{"#token=", "/activate", "/reset-password", "Your username"} {
+		if strings.Contains(out, bad) {
+			t.Fatalf("%q is in the log: %q", bad, out)
+		}
+	}
+	audit, _ := e.store.Audit().List(ctx, 500)
+	for _, a := range audit {
+		for _, tok := range tokens {
+			if strings.Contains(a.Details+a.Target, tok) {
+				t.Fatalf("a token is in the audit: %+v", a)
+			}
+		}
 	}
 }

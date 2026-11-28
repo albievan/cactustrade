@@ -39,28 +39,6 @@ func (s *Service) EnsureDefaultAdmin(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func (s *Service) newUser(username, password string, role domain.Role) (domain.User, error) {
-	username = domain.NormalizeUsername(username)
-	if err := domain.ValidateUsername(username); err != nil {
-		return domain.User{}, err
-	}
-	if err := domain.ValidatePassword(password, username); err != nil {
-		return domain.User{}, err
-	}
-	if !role.Valid() {
-		return domain.User{}, domain.Invalid("role", "must be admin, operator or viewer")
-	}
-	hash, err := s.d.Hasher.Hash(password)
-	if err != nil {
-		return domain.User{}, fmt.Errorf("hash password: %w", err)
-	}
-	now := s.d.Clock.Now().UTC()
-	return domain.User{
-		ID: s.d.Random.ID(), Username: username, Role: role, PasswordHash: hash,
-		CreatedAt: now, UpdatedAt: now,
-	}, nil
-}
-
 // LoginResult is a new session.
 type LoginResult struct {
 	Token     string // goes into the cookie; never stored
@@ -77,15 +55,17 @@ func (s *Service) Login(ctx context.Context, username, password, remoteIP string
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return LoginResult{}, fmt.Errorf("app.Login: %w", err)
 	}
+	// An unknown user and an invited user who has not chosen a password yet (no hash to
+	// check) cost the same hash time as a wrong password and get the same answer (OD41).
 	hash := u.PasswordHash
-	if err != nil {
+	if err != nil || u.PendingActivation {
 		hash = s.dummyHash
 	}
 	ok, verr := s.d.Hasher.Verify(hash, password)
 	if verr != nil {
 		return LoginResult{}, fmt.Errorf("app.Login: %w", verr)
 	}
-	if err != nil || !ok || u.Disabled {
+	if err != nil || !ok || u.Disabled || u.PendingActivation {
 		s.audit(ctx, Principal{RemoteIP: remoteIP}, "auth.login_failed", username, "")
 		return LoginResult{}, domain.ErrUnauthenticated
 	}
@@ -176,6 +156,10 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 		return fmt.Errorf("app.ChangePassword: %w", err)
 	}
 	if err := s.d.Store.Sessions().DeleteForUser(ctx, u.ID); err != nil {
+		return fmt.Errorf("app.ChangePassword: %w", err)
+	}
+	// An open reset link would set the password again (OD47).
+	if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
 		return fmt.Errorf("app.ChangePassword: %w", err)
 	}
 	s.audit(ctx, p, "auth.password_changed", u.ID, "")
