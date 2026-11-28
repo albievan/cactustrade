@@ -135,4 +135,37 @@ describe("Backups", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Generate a key pair/ }));
     expect(await screen.findByText("age-keygen -o cactustrade-backup.agekey")).toBeInTheDocument();
   });
+
+  it("guides a new setup step by step: nothing ticked when there is no key, schedule or backup", async () => {
+    show({ page: { ...status, schedule: { kind: "off", keep: 0 }, nextRun: undefined, nextRunLocal: undefined, recipients: [], recipientSource: "", last: undefined, files: [] } });
+    const guide = await screen.findByTestId("backup-guide");
+    expect(guide).toHaveTextContent("How to set up scheduled backups");
+    expect(screen.getByTestId("backup-guide-left")).toHaveTextContent("3 of 3 steps to do");
+    for (const n of [1, 2, 3]) expect(screen.getByTestId(`backup-step-${n}`)).toHaveAttribute("data-done", "no");
+    expect(screen.getByTestId("backup-step-1")).toHaveTextContent("Generate a key pair");
+    expect(screen.getByTestId("backup-step-2")).toHaveTextContent("Save schedule");
+    expect(screen.getByTestId("backup-step-3")).toHaveTextContent("Back up now");
+    expect(screen.getByTestId("backup-step-4")).toHaveTextContent("cactustrade restore");
+    expect(screen.getAllByRole("button", { name: "Go there" })).toHaveLength(3);
+  });
+
+  it("ticks the steps that are done and can be folded away", async () => {
+    show({ page: { ...status, driver: "mariadb" } });
+    expect(await screen.findByTestId("backup-guide-left")).toHaveTextContent("set up");
+    for (const n of [1, 2, 3]) expect(screen.getByTestId(`backup-step-${n}`)).toHaveAttribute("data-done", "yes");
+    expect(screen.getByTestId("backup-step-4")).toHaveTextContent("./deploy.sh --restore");
+    expect(screen.queryByRole("button", { name: "Go there" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide steps" }));
+    expect(screen.queryByTestId("backup-step-1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show steps" }));
+    expect(screen.getByTestId("backup-step-1")).toBeInTheDocument();
+  });
+
+  it("ticks the key step as soon as a public key is added", async () => {
+    show({ page: { ...status, recipients: [], recipientSource: "", schedule: { kind: "off", keep: 0 }, last: undefined } });
+    expect(await screen.findByTestId("backup-step-1")).toHaveAttribute("data-done", "no");
+    fireEvent.change(screen.getByLabelText(/Encryption keys/), { target: { value: RCPT } });
+    fireEvent.click(screen.getByRole("button", { name: /Save keys/ }));
+    await waitFor(() => expect(screen.getByTestId("backup-step-1")).toHaveAttribute("data-done", "yes"));
+  });
 });

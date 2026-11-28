@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, backupFileUrl, type BackupSchedule, type BackupStatus } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ProblemAlert } from "../components/ProblemAlert";
+import { BackupGuide } from "../components/BackupGuide";
 import { AGE_KEYGEN_COMMAND, generateAgeKeyPair, x25519Supported, type AgeKeyPair } from "../lib/agekey";
 
 // Backups from the app (R48, admins). Every rule comes from the server's answers: the folder
@@ -119,6 +120,7 @@ export function Backups() {
       </p>
       {msg && <div className="alert alert-success" role="status">{msg}</div>}
       <ProblemAlert error={error} />
+      <BackupGuide st={st} />
 
       <div className="row g-3 mb-4">
         <div className="col-lg-6"><div className="card stat h-100"><div className="card-body">
@@ -140,6 +142,45 @@ export function Backups() {
           </div>
         </div></div></div>
       </div>
+
+      <form className="card mb-3" onSubmit={saveRecipients}><div className="card-body">
+        <label className="form-label fw-semibold" htmlFor="recipients">Encryption keys (age public keys, one per line)</label>
+        {envOnly && (
+          <div className="small text-secondary mb-2">
+            In force now: the deployment's <code>CACTUSTRADE_BACKUP_RECIPIENT</code> ({st.recipients.map((r) => r.fingerprint).join(", ")}). Keys entered here take its place.
+          </div>
+        )}
+        <textarea id="recipients" className="form-control font-monospace" rows={3} value={recipients} placeholder="age1…" onChange={(e) => setRecipients(e.target.value)} />
+        <div className="d-flex flex-wrap gap-2 mt-2">
+          <button className="btn btn-outline-success" disabled={busy !== ""}><i className="bi bi-save me-1" />Save keys</button>
+          <button id="keypair-button" type="button" className="btn btn-outline-secondary" onClick={makePair} disabled={busy !== "" || pair !== null}>
+            <i className="bi bi-key me-1" />Generate a key pair
+          </button>
+        </div>
+        {noX25519 && (
+          <div className="alert alert-light border small mt-3 mb-0">
+            This browser cannot make an X25519 key. On your own computer run <code>{AGE_KEYGEN_COMMAND}</code>, keep that file safe and paste the
+            printed <code>age1…</code> public key above.
+          </div>
+        )}
+        {pair && (
+          <div className="alert alert-warning mt-3 mb-0" data-testid="keypair">
+            <div className="fw-semibold mb-1">Save this private key now — it is shown once and never sent to cactusTrade</div>
+            <code className="d-block text-break mb-2" data-testid="identity">{pair.identity}</code>
+            <div className="d-flex flex-wrap gap-2 mb-2">
+              <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => void navigator.clipboard?.writeText(pair.identity)}><i className="bi bi-clipboard me-1" />Copy</button>
+              <button type="button" className="btn btn-sm btn-outline-dark" onClick={downloadIdentity}><i className="bi bi-download me-1" />Download</button>
+            </div>
+            <div className="small mb-2">Public key: <code>{pair.recipient}</code></div>
+            <div className="form-check mb-2">
+              <input id="saved" type="checkbox" className="form-check-input" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+              <label className="form-check-label" htmlFor="saved">I have saved the private key somewhere off this machine</label>
+            </div>
+            <button type="button" className="btn btn-sm btn-success" disabled={!saved || busy !== ""} onClick={usePair}>Add the public key</button>
+            <button type="button" className="btn btn-sm btn-link" onClick={() => { setPair(null); setSaved(false); }}>Discard</button>
+          </div>
+        )}
+      </div></form>
 
       <form className="card mb-3" onSubmit={saveSchedule}><div className="card-body row g-3 align-items-end">
         <div className="col-md-3">
@@ -174,49 +215,10 @@ export function Backups() {
         </div>
       </div></form>
 
-      <form className="card mb-3" onSubmit={saveRecipients}><div className="card-body">
-        <label className="form-label fw-semibold" htmlFor="recipients">Recipients (age public keys, one per line)</label>
-        {envOnly && (
-          <div className="small text-secondary mb-2">
-            In force now: the deployment's <code>CACTUSTRADE_BACKUP_RECIPIENT</code> ({st.recipients.map((r) => r.fingerprint).join(", ")}). Keys entered here take its place.
-          </div>
-        )}
-        <textarea id="recipients" className="form-control font-monospace" rows={3} value={recipients} placeholder="age1…" onChange={(e) => setRecipients(e.target.value)} />
-        <div className="d-flex flex-wrap gap-2 mt-2">
-          <button className="btn btn-outline-success" disabled={busy !== ""}><i className="bi bi-save me-1" />Save recipients</button>
-          <button type="button" className="btn btn-outline-secondary" onClick={makePair} disabled={busy !== "" || pair !== null}>
-            <i className="bi bi-key me-1" />Generate a key pair
-          </button>
-        </div>
-        {noX25519 && (
-          <div className="alert alert-light border small mt-3 mb-0">
-            This browser cannot make an X25519 key. On your own computer run <code>{AGE_KEYGEN_COMMAND}</code>, keep that file safe and paste the
-            printed <code>age1…</code> public key above.
-          </div>
-        )}
-        {pair && (
-          <div className="alert alert-warning mt-3 mb-0" data-testid="keypair">
-            <div className="fw-semibold mb-1">Save this private key now — it is shown once and never sent to cactusTrade</div>
-            <code className="d-block text-break mb-2" data-testid="identity">{pair.identity}</code>
-            <div className="d-flex flex-wrap gap-2 mb-2">
-              <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => void navigator.clipboard?.writeText(pair.identity)}><i className="bi bi-clipboard me-1" />Copy</button>
-              <button type="button" className="btn btn-sm btn-outline-dark" onClick={downloadIdentity}><i className="bi bi-download me-1" />Download</button>
-            </div>
-            <div className="small mb-2">Public key: <code>{pair.recipient}</code></div>
-            <div className="form-check mb-2">
-              <input id="saved" type="checkbox" className="form-check-input" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
-              <label className="form-check-label" htmlFor="saved">I have saved the private key somewhere off this machine</label>
-            </div>
-            <button type="button" className="btn btn-sm btn-success" disabled={!saved || busy !== ""} onClick={usePair}>Add the public key</button>
-            <button type="button" className="btn btn-sm btn-link" onClick={() => { setPair(null); setSaved(false); }}>Discard</button>
-          </div>
-        )}
-      </div></form>
-
       <div className="card"><div className="card-body">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <div className="fw-semibold me-auto">Backup files</div>
-          <button className="btn btn-outline-success" onClick={backupNow} disabled={busy !== ""}>
+          <button id="backup-now" className="btn btn-outline-success" onClick={backupNow} disabled={busy !== ""}>
             <i className="bi bi-archive me-1" />{busy === "now" ? "Backing up…" : "Back up now"}
           </button>
         </div>
