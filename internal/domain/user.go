@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -17,10 +18,19 @@ type User struct {
 	// MustChangePassword is set on the built-in default administrator (admin/admin): until
 	// the password is changed, the account can do nothing but change it or sign out.
 	MustChangePassword bool
-	// Email is where notifications and password-reset links go ("" = none).
-	Email     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// Email is where notifications and password-reset links go ("" = none). Not unique: several
+	// users may share an address (OD43).
+	Email string
+	// FirstName and LastName are the person's names (1–64 characters each, ValidatePersonName);
+	// required for a new user, "" on users created before they existed (OD48).
+	FirstName string
+	LastName  string
+	// PendingActivation marks an invited user who has not chosen a password yet: they cannot
+	// sign in until they use their invitation (or a reset) link, and they do not count as an
+	// enabled admin for the last-admin rule (OD41, OD49).
+	PendingActivation bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // Password length bounds. Long passphrases are encouraged; the upper bound only stops
@@ -62,4 +72,77 @@ func ValidatePassword(password, username string) error {
 		return Invalid("password", "must not be the username")
 	}
 	return nil
+}
+
+// MaxPersonNameLen is the longest first or last name, in characters.
+const MaxPersonNameLen = 64
+
+// NormalizePersonName trims a first or last name.
+func NormalizePersonName(s string) string { return strings.TrimSpace(s) }
+
+// ValidatePersonName checks a first or last name after trimming: 1–64 characters, valid
+// UTF-8, no control characters (no CR, LF or tab: a name goes into mail bodies). "" is
+// refused: a caller for whom a name is optional skips the check when it is empty.
+func ValidatePersonName(field, s string) error {
+	s = NormalizePersonName(s)
+	switch n := utf8.RuneCountInString(s); {
+	case n == 0:
+		return Invalid(field, "is required")
+	case n > MaxPersonNameLen:
+		return Invalid(field, "must be at most 64 characters")
+	case !utf8.ValidString(s):
+		return Invalid(field, "must be text")
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return Invalid(field, "must not contain line breaks, tabs or other control characters")
+		}
+	}
+	return nil
+}
+
+// FullName is "First Last" from the names that are set ("" when neither is).
+func (u User) FullName() string {
+	return strings.TrimSpace(u.FirstName + " " + u.LastName)
+}
+
+// SameEmail reports whether two addresses are the same, ignoring surrounding space and case.
+func SameEmail(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// MaskEmail hides most of an address for audit lines and notices: "alice@example.com" →
+// "a***@example.com". "" stays "", and something without an '@' becomes "***".
+func MaskEmail(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	at := strings.LastIndexByte(addr, '@')
+	if at < 0 {
+		return "***"
+	}
+	local, host := addr[:at], addr[at+1:]
+	if local == "" {
+		return "***@" + host
+	}
+	r, _ := utf8.DecodeRuneInString(local)
+	return string(r) + "***@" + host
+}
+
+// NewUserCredential decides how a new user gets a password (OD41): a password the admin
+// typed is set as given (no invitation); without one, a user with an e-mail address on a
+// server whose account e-mails work is invited to choose their own; otherwise a password is
+// required and the error says why no invitation can be sent. The password itself is checked
+// separately (ValidatePassword).
+func NewUserCredential(password, email string, mailAvailable bool) (invite bool, err error) {
+	switch {
+	case password != "":
+		return false, nil
+	case strings.TrimSpace(email) == "":
+		return false, Invalid("password", "is required: the user has no e-mail address, so no invitation can be sent")
+	case !mailAvailable:
+		return false, Invalid("password", "is required: invitations by e-mail are off on this server")
+	}
+	return true, nil
 }

@@ -321,6 +321,22 @@ func (r users) List(context.Context) ([]domain.User, error) {
 	return out, nil
 }
 
+func (r users) ListByEmail(_ context.Context, email string) ([]domain.User, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var out []domain.User
+	if strings.TrimSpace(email) == "" {
+		return out, nil
+	}
+	for _, u := range r.s.users {
+		if u.Email != "" && domain.SameEmail(u.Email, email) {
+			out = append(out, u)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.User) int { return strings.Compare(a.Username, b.Username) })
+	return out, nil
+}
+
 func (r users) Update(_ context.Context, u domain.User) error {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
@@ -362,7 +378,7 @@ func (r users) CountActiveAdmins(context.Context) (int, error) {
 	defer r.s.mu.Unlock()
 	n := 0
 	for _, u := range r.s.users {
-		if u.Role == domain.RoleAdmin && !u.Disabled {
+		if u.Role == domain.RoleAdmin && !u.Disabled && !u.PendingActivation {
 			n++
 		}
 	}

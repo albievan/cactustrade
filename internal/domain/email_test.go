@@ -125,3 +125,150 @@ func TestLLMProfile(t *testing.T) {
 		t.Fatal("key name")
 	}
 }
+
+func TestTokenPurpose(t *testing.T) {
+	if !TokenReset.Valid() || !TokenInvite.Valid() || TokenPurpose("").Valid() || TokenPurpose("other").Valid() {
+		t.Fatal("purpose validity")
+	}
+	if InvitationTTL != 72*time.Hour || InvitationsPerHour != 3 || UsernameReminderPerHour != 3 {
+		t.Fatal("invitation policy")
+	}
+}
+
+func TestHumanTTL(t *testing.T) {
+	tests := []struct {
+		d    time.Duration
+		want string
+	}{
+		{30 * time.Minute, "30 minutes"},
+		{time.Minute, "1 minute"},
+		{time.Hour, "1 hour"},
+		{72 * time.Hour, "72 hours"},
+		{90 * time.Minute, "90 minutes"},
+	}
+	for _, tt := range tests {
+		if got := humanTTL(tt.d); got != tt.want {
+			t.Errorf("humanTTL(%v) = %q, want %q", tt.d, got, tt.want)
+		}
+	}
+}
+
+// accountMailChecks are true of every account e-mail: a fixed subject without line breaks,
+// no password, and the signature.
+func accountMailChecks(t *testing.T, subject, body, wantSubject string) {
+	t.Helper()
+	if subject != wantSubject || strings.ContainsAny(subject, "\r\n") {
+		t.Errorf("subject = %q, want %q", subject, wantSubject)
+	}
+	if strings.Contains(body, secretPassword) || strings.Contains(strings.ToLower(body), "your password is") {
+		t.Errorf("body holds a password:\n%s", body)
+	}
+	if !strings.HasSuffix(body, "not financial advice)") {
+		t.Errorf("body without signature:\n%s", body)
+	}
+}
+
+const secretPassword = "correct horse battery staple"
+
+func TestAccountMails(t *testing.T) {
+	const link = "https://trader.example/x#token=abcdef0123456789"
+	named := User{Username: "alice", FirstName: "Alice", LastName: "Smith", PasswordHash: secretPassword}
+	unnamed := User{Username: "bob", PasswordHash: secretPassword}
+	at := time.Date(2026, 11, 28, 9, 30, 0, 0, time.UTC)
+
+	tests := []struct {
+		name        string
+		build       func() (string, string)
+		wantSubject string
+		want        []string // each must appear
+		once        []string // each must appear exactly once
+		not         []string // none may appear
+	}{
+		{
+			name:        "reset named",
+			build:       func() (string, string) { return PasswordResetMail(named, link, PasswordResetTTL) },
+			wantSubject: ResetMailSubject,
+			want:        []string{"Hello Alice,", "password of alice", "30 minutes"},
+			once:        []string{link},
+		},
+		{
+			name:        "reset unnamed",
+			build:       func() (string, string) { return PasswordResetMail(unnamed, link, PasswordResetTTL) },
+			wantSubject: ResetMailSubject,
+			want:        []string{"Hello,", "password of bob"},
+			once:        []string{link},
+			not:         []string{"Hello ,"},
+		},
+		{
+			name:        "invitation",
+			build:       func() (string, string) { return InvitationMail(named, "admin", link, InvitationTTL) },
+			wantSubject: InvitationSubject,
+			want:        []string{"Hello Alice,", "admin has created", "Your username: alice", "72 hours", "tell admin"},
+			once:        []string{link},
+		},
+		{
+			name: "username reminder one",
+			build: func() (string, string) {
+				return UsernameReminderMail([]NamedUser{named.Named()}, "https://trader.example/")
+			},
+			wantSubject: UsernameReminderSubject,
+			want:        []string{"Your username:\n", "  - alice (Alice Smith)\n", "https://trader.example/"},
+			not:         []string{"not activated", "token="},
+		},
+		{
+			name: "username reminder two, one pending",
+			build: func() (string, string) {
+				return UsernameReminderMail([]NamedUser{
+					{Username: "bob"},
+					{Username: "bob2", FirstName: "Bob", Pending: true},
+				}, "https://trader.example/")
+			},
+			wantSubject: UsernameReminderSubject,
+			want:        []string{"Your usernames:\n", "  - bob\n", "  - bob2 (Bob) — not activated yet"},
+			once:        []string{"not activated yet", "https://trader.example/"},
+			not:         []string{"token="},
+		},
+		{
+			name:        "e-mail changed",
+			build:       func() (string, string) { return EmailChangedMail(named, "admin", "n***@example.org", at) },
+			wantSubject: EmailChangedSubject,
+			want: []string{
+				"Hello Alice,", "account alice was changed to n***@example.org", "by admin",
+				"Sat 28 Nov 2026 09:30 UTC", "link has stopped working",
+			},
+		},
+		{
+			name:        "e-mail removed",
+			build:       func() (string, string) { return EmailChangedMail(unnamed, "bob", "", at) },
+			wantSubject: EmailChangedSubject,
+			want:        []string{"Hello,", "account bob was removed by bob"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			subject, body := tt.build()
+			accountMailChecks(t, subject, body, tt.wantSubject)
+			for _, w := range tt.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("body lacks %q:\n%s", w, body)
+				}
+			}
+			for _, w := range tt.once {
+				if n := strings.Count(body, w); n != 1 {
+					t.Errorf("%q appears %d times:\n%s", w, n, body)
+				}
+			}
+			for _, w := range tt.not {
+				if strings.Contains(body, w) {
+					t.Errorf("body holds %q:\n%s", w, body)
+				}
+			}
+		})
+	}
+	if n := named.Named(); n.Username != "alice" || n.FirstName != "Alice" || n.LastName != "Smith" || n.Pending {
+		t.Fatalf("Named = %+v", n)
+	}
+	if n := (User{Username: "p", PendingActivation: true}).Named(); !n.Pending {
+		t.Fatal("pending not carried")
+	}
+}

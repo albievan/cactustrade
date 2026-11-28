@@ -2,6 +2,7 @@ package domain
 
 import (
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -214,7 +215,19 @@ type OutboxMail struct {
 	Attempts  int
 	SentAt    time.Time // zero until the server accepted it
 	LastError string
+	// Scrub marks a mail whose body carries a one-time link (reset, invitation): the outbox
+	// replaces the body with ScrubbedBody once it is sent, and with ExpiredLinkBody once it
+	// is given up or its link has expired unsent (OD47).
+	Scrub bool
 }
+
+// Bodies a scrubbed mail keeps in the outbox instead of its link.
+const (
+	ScrubbedBody    = "[link removed after sending]"
+	ExpiredLinkBody = "[link removed: not sent before it expired]"
+	// ExpiredLinkError is the last error of a scrubbed mail given up because its link expired.
+	ExpiredLinkError = "not sent: its link expired"
+)
 
 // MaxMailAttempts: a message is given up after this many failed attempts (about a day with
 // the backoff of MailRetryDelay).
@@ -263,10 +276,24 @@ func CategoryOf(e Event) NotifyCategory {
 	return ""
 }
 
-// PasswordReset is a password-reset link sent by e-mail. Only the token's SHA-256 is kept.
+// TokenPurpose is what an e-mailed one-time link is for (OD47).
+type TokenPurpose string
+
+// Token purposes.
+const (
+	TokenReset  TokenPurpose = "reset"  // "Forgot password": 30 minutes
+	TokenInvite TokenPurpose = "invite" // a new user's invitation: 72 hours
+)
+
+// Valid reports whether p is a known purpose.
+func (p TokenPurpose) Valid() bool { return p == TokenReset || p == TokenInvite }
+
+// PasswordReset is a one-time link sent by e-mail to set a password: a password reset or an
+// invitation (Purpose). Only the token's SHA-256 is kept.
 type PasswordReset struct {
 	TokenHash string
 	UserID    string
+	Purpose   TokenPurpose // TokenReset (also the stored default) or TokenInvite
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	UsedAt    time.Time // zero until used (single use)
@@ -278,3 +305,120 @@ const (
 	PasswordResetPerHour   = 3
 	PasswordResetMinLength = 32
 )
+
+// Invitation and username-reminder policy (OD44, OD47): an invitation link lives 72 hours and
+// is sent at most 3 times per user per hour; at most 3 username reminders go to one address
+// per hour.
+const (
+	InvitationTTL           = 72 * time.Hour
+	InvitationsPerHour      = 3
+	UsernameReminderPerHour = 3
+)
+
+// Subjects of the account e-mails. They hold no user data (nothing to inject into a header);
+// UsernameReminderSubject is also how the outbox counts reminders per address.
+const (
+	ResetMailSubject        = "[cactusTrade] Reset your password"
+	InvitationSubject       = "[cactusTrade] You are invited: choose your password"
+	UsernameReminderSubject = "[cactusTrade] Your username"
+	EmailChangedSubject     = "[cactusTrade] Your e-mail address was changed"
+)
+
+// mailSignature ends every account e-mail.
+const mailSignature = "\n\n— cactusTrade (software, not financial advice)"
+
+// NamedUser is one account listed in a username reminder.
+type NamedUser struct {
+	Username  string
+	FirstName string
+	LastName  string
+	Pending   bool // invited, not activated yet
+}
+
+// Named is the user as listed in a username reminder.
+func (u User) Named() NamedUser {
+	return NamedUser{Username: u.Username, FirstName: u.FirstName, LastName: u.LastName, Pending: u.PendingActivation}
+}
+
+// greeting opens a mail: "Hello Alice,\n\n" when a first name is set, else "Hello,\n\n".
+func greeting(u User) string {
+	if u.FirstName != "" {
+		return "Hello " + u.FirstName + ",\n\n"
+	}
+	return "Hello,\n\n"
+}
+
+// humanTTL is a link's lifetime in words: "30 minutes", "72 hours", "1 hour".
+func humanTTL(d time.Duration) string {
+	plural := func(n int64, unit string) string {
+		if n == 1 {
+			return "1 " + unit
+		}
+		return strconv.FormatInt(n, 10) + " " + unit + "s"
+	}
+	if d >= time.Hour && d%time.Hour == 0 {
+		return plural(int64(d/time.Hour), "hour")
+	}
+	return plural(int64(d/time.Minute), "minute")
+}
+
+// PasswordResetMail is the "Forgot password" mail: the link (with its token) once, never a
+// password.
+func PasswordResetMail(u User, link string, ttl time.Duration) (subject, body string) {
+	return ResetMailSubject, greeting(u) +
+		"Someone (hopefully you) asked to reset the cactusTrade password of " + u.Username + ".\n\n" +
+		"Choose a new password here (the link works once, for " + humanTTL(ttl) + "):\n" + link + "\n\n" +
+		"If it was not you, ignore this e-mail: your password stays as it is." + mailSignature
+}
+
+// InvitationMail invites a new user to choose their password: who invited them, their
+// username, and the one-time link (OD41). No password is ever in it.
+func InvitationMail(u User, invitedBy, link string, ttl time.Duration) (subject, body string) {
+	return InvitationSubject, greeting(u) +
+		invitedBy + " has created a cactusTrade account for you.\n\n" +
+		"Your username: " + u.Username + "\n\n" +
+		"Choose your password here to activate the account (the link works once, for " + humanTTL(ttl) + "):\n" +
+		link + "\n\n" +
+		"Until you do, the account cannot sign in. If you did not expect this, ignore this e-mail " +
+		"or tell " + invitedBy + "." + mailSignature
+}
+
+// UsernameReminderMail lists every account on one address (OD43): the usernames, invited
+// ones marked "not activated yet", and a link to the sign-in page. It carries no token.
+func UsernameReminderMail(users []NamedUser, signInURL string) (subject, body string) {
+	var b strings.Builder
+	b.WriteString("Hello,\n\nSomeone (hopefully you) asked which cactusTrade usernames belong to this e-mail address.\n\n")
+	if len(users) == 1 {
+		b.WriteString("Your username:\n")
+	} else {
+		b.WriteString("Your usernames:\n")
+	}
+	for _, u := range users {
+		b.WriteString("  - " + u.Username)
+		if n := strings.TrimSpace(u.FirstName + " " + u.LastName); n != "" {
+			b.WriteString(" (" + n + ")")
+		}
+		if u.Pending {
+			b.WriteString(" — not activated yet: use the link in your invitation e-mail, or ask for a new one")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\nSign in here:\n" + signInURL + "\n\n" +
+		"If it was not you, ignore this e-mail: nothing has changed." + mailSignature)
+	return UsernameReminderSubject, b.String()
+}
+
+// EmailChangedMail tells the OLD address that an account's e-mail address changed (OD42):
+// who changed it, when, and the new address masked ("" = the address was removed).
+func EmailChangedMail(u User, by, maskedNew string, at time.Time) (subject, body string) {
+	what := "was changed to " + maskedNew
+	if maskedNew == "" {
+		what = "was removed"
+	}
+	return EmailChangedSubject, greeting(u) +
+		"The e-mail address of the cactusTrade account " + u.Username + " " + what +
+		" by " + by + " on " + at.UTC().Format("Mon 2 Jan 2006 15:04 MST") + ".\n\n" +
+		"Mail for this account no longer comes to this address, and any open password-reset or " +
+		"invitation link has stopped working.\n\n" +
+		"If you did not expect this, tell your cactusTrade administrator." + mailSignature
+}

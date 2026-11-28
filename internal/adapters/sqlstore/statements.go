@@ -184,8 +184,8 @@ func (r outbox) enqueueWithAttachments(ctx context.Context, m domain.OutboxMail)
 			_ = tx.Rollback()
 		}
 	}()
-	if _, err = tx.ExecContext(ctx, "INSERT INTO outbox ("+outboxCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		m.ID, m.To, m.Subject, m.Body, us(m.CreatedAt), us(m.NextAt), m.Attempts, int64(0), m.LastError); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO outbox ("+outboxCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		m.ID, m.To, m.Subject, m.Body, us(m.CreatedAt), us(m.NextAt), m.Attempts, int64(0), m.LastError, m.Scrub); err != nil {
 		return err
 	}
 	for i, a := range m.Attachments {

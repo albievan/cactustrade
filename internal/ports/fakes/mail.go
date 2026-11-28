@@ -56,6 +56,9 @@ func (r outboxRepo) MarkSent(_ context.Context, id string, at time.Time) error {
 	return r.update(id, func(m *domain.OutboxMail) bool {
 		m.SentAt, m.LastError = at, ""
 		m.Attempts++
+		if m.Scrub {
+			m.Body = domain.ScrubbedBody
+		}
 		return true
 	})
 }
@@ -89,11 +92,48 @@ func (r outboxRepo) DeleteBefore(_ context.Context, before time.Time) (int64, er
 	return int64(n - len(r.s.outbox)), nil
 }
 
+func (r outboxRepo) CountTo(_ context.Context, to, subject string, since time.Time) (int, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	n := 0
+	for _, m := range r.s.outbox {
+		if domain.SameEmail(m.To, to) && m.Subject == subject && !m.CreatedAt.Before(since) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (r outboxRepo) ScrubUnsent(_ context.Context, linksExpired time.Time) (int64, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var n int64
+	for i := range r.s.outbox {
+		m := &r.s.outbox[i]
+		if !m.Scrub || !m.SentAt.IsZero() || m.Body == domain.ExpiredLinkBody ||
+			(m.Attempts < domain.MaxMailAttempts && m.CreatedAt.After(linksExpired)) {
+			continue
+		}
+		m.Body = domain.ExpiredLinkBody
+		if m.Attempts < domain.MaxMailAttempts {
+			m.Attempts, m.LastError = domain.MaxMailAttempts, domain.ExpiredLinkError
+		}
+		n++
+	}
+	return n, nil
+}
+
 type resetRepo struct{ s *Store }
 
 func (r resetRepo) Create(_ context.Context, p domain.PasswordReset) error {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
+	if p.Purpose == "" {
+		p.Purpose = domain.TokenReset
+	}
+	if !p.Purpose.Valid() {
+		return domain.Invalid("purpose", "must be reset or invite")
+	}
 	if _, ok := r.s.resets[p.TokenHash]; ok {
 		return domain.ErrConflict
 	}
@@ -124,12 +164,12 @@ func (r resetRepo) Use(_ context.Context, h string, at time.Time) error {
 	return nil
 }
 
-func (r resetRepo) CountSince(_ context.Context, userID string, since time.Time) (int, error) {
+func (r resetRepo) CountSince(_ context.Context, userID string, purpose domain.TokenPurpose, since time.Time) (int, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	n := 0
 	for _, p := range r.s.resets {
-		if p.UserID == userID && !p.CreatedAt.Before(since) {
+		if p.UserID == userID && p.Purpose == purpose && !p.CreatedAt.Before(since) {
 			n++
 		}
 	}

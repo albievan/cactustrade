@@ -23,10 +23,14 @@ type Users interface {
 	Get(ctx context.Context, id string) (domain.User, error)
 	GetByUsername(ctx context.Context, username string) (domain.User, error)
 	List(ctx context.Context) ([]domain.User, error)
+	// ListByEmail returns the users whose e-mail address is email, compared without case
+	// (addresses are not unique, OD43), ordered by username; none for "".
+	ListByEmail(ctx context.Context, email string) ([]domain.User, error)
 	Update(ctx context.Context, u domain.User) error
 	Delete(ctx context.Context, id string) error
 	Count(ctx context.Context) (int, error)
-	// CountActiveAdmins counts enabled admins (the last one cannot be removed or demoted).
+	// CountActiveAdmins counts enabled admins that have activated their account (the last
+	// one cannot be removed or demoted; an invited admin does not count, OD49).
 	CountActiveAdmins(ctx context.Context) (int, error)
 }
 
@@ -141,19 +145,31 @@ type Outbox interface {
 	// Due returns unsent mail whose next attempt is due and that has not been given up
 	// (attempts < domain.MaxMailAttempts), oldest first.
 	Due(ctx context.Context, now time.Time, limit int) ([]domain.OutboxMail, error)
+	// MarkSent records the server's acceptance; a mail with Scrub set has its body replaced
+	// by domain.ScrubbedBody in the same statement.
 	MarkSent(ctx context.Context, id string, at time.Time) error
 	MarkFailed(ctx context.Context, id string, attempts int, next time.Time, lastErr string) error
 	List(ctx context.Context, limit int) ([]domain.OutboxMail, error) // newest first
 	DeleteBefore(ctx context.Context, before time.Time) (int64, error)
+	// CountTo counts the mail to an address (compared without case) with this subject created
+	// at or after since, sent or not: the per-address limit of username reminders (OD44).
+	CountTo(ctx context.Context, to, subject string, since time.Time) (int, error)
+	// ScrubUnsent blanks the link of every unsent mail with Scrub set that was given up
+	// (attempts >= domain.MaxMailAttempts) or created at or before linksExpired: the body
+	// becomes domain.ExpiredLinkBody and the mail is given up, so it is never sent without its
+	// link. It returns how many mails it changed.
+	ScrubUnsent(ctx context.Context, linksExpired time.Time) (int64, error)
 }
 
-// PasswordResets stores password-reset links by token hash.
+// PasswordResets stores one-time links by token hash: password resets and invitations
+// (domain.PasswordReset.Purpose; "" is stored as domain.TokenReset).
 type PasswordResets interface {
 	Create(ctx context.Context, r domain.PasswordReset) error
 	Get(ctx context.Context, tokenHash string) (domain.PasswordReset, error)
 	// Use marks an unused link used; a used or unknown link is domain.ErrNotFound.
 	Use(ctx context.Context, tokenHash string, at time.Time) error
-	CountSince(ctx context.Context, userID string, since time.Time) (int, error)
+	// CountSince counts a user's links of one purpose created at or after since.
+	CountSince(ctx context.Context, userID string, purpose domain.TokenPurpose, since time.Time) (int, error)
 	DeleteForUser(ctx context.Context, userID string) error
 	DeleteBefore(ctx context.Context, before time.Time) (int64, error)
 }

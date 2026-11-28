@@ -375,3 +375,79 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal("disabled user mailed")
 	}
 }
+
+// TestLinkMailsScrubbed is R54.3 (OD47): a mail carrying a one-time link keeps it in the
+// outbox only until it is sent; one never sent loses it once it is given up or older than the
+// longest link lifetime, and is then never sent.
+func TestLinkMailsScrubbed(t *testing.T) {
+	const body = "your link: https://trader.example/#token=secret-token-value"
+	tests := []struct {
+		name       string
+		scrub      bool
+		serverOn   bool          // a mail server is set up (DeliverMail sends)
+		wait       time.Duration // before PurgeOldMail
+		giveUp     bool          // the mail was given up before the purge
+		wantBody   string
+		wantSent   bool
+		wantGaveUp bool
+	}{
+		{name: "link mail sent", scrub: true, serverOn: true, wantBody: domain.ScrubbedBody, wantSent: true},
+		{name: "ordinary mail sent", serverOn: true, wantBody: body, wantSent: true},
+		{name: "link mail waiting, link alive", scrub: true, wait: domain.InvitationTTL - time.Second, wantBody: body},
+		{name: "link mail waiting, link expired", scrub: true, wait: domain.InvitationTTL + time.Second, wantBody: domain.ExpiredLinkBody, wantGaveUp: true},
+		{name: "link mail given up", scrub: true, giveUp: true, wantBody: domain.ExpiredLinkBody, wantGaveUp: true},
+		{name: "ordinary mail waiting long", wait: domain.InvitationTTL + time.Second, wantBody: body},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			e, m := withMail(t)
+			if tt.serverOn {
+				if _, err := e.svc.SetEmailSetup(ctx, e.admin, gmail(true), sp("pw")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			now := e.clock.T.UTC()
+			if err := e.svc.d.Store.Outbox().Enqueue(ctx, domain.OutboxMail{
+				Mail:      domain.Mail{ID: "m1", To: "vera@example.com", Subject: domain.InvitationSubject, Body: body},
+				CreatedAt: now, NextAt: now, Scrub: tt.scrub,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tt.giveUp {
+				if err := e.svc.d.Store.Outbox().MarkFailed(ctx, "m1", domain.MaxMailAttempts, now, "refused"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := e.svc.DeliverMail(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantSent && (m.Count() != 1 || m.Sent[0].Body != body) {
+				t.Fatalf("sent = %+v, want the original body once", m.Sent)
+			}
+			e.clock.T = e.clock.T.Add(tt.wait)
+			if _, err := e.svc.PurgeOldMail(ctx); err != nil {
+				t.Fatal(err)
+			}
+			out, err := e.svc.Outbox(ctx, e.admin, 0)
+			if err != nil || len(out) != 1 {
+				t.Fatalf("outbox = %+v %v", out, err)
+			}
+			got := out[0]
+			if got.Body != tt.wantBody || got.SentAt.IsZero() == tt.wantSent {
+				t.Fatalf("after purge = %+v, want body %q sent=%v", got, tt.wantBody, tt.wantSent)
+			}
+			if gaveUp := !tt.wantSent && got.Attempts >= domain.MaxMailAttempts; gaveUp != tt.wantGaveUp {
+				t.Fatalf("given up = %v, want %v (%+v)", gaveUp, tt.wantGaveUp, got)
+			}
+			// a blanked mail is never sent later, even once a server is set up
+			if !tt.wantSent {
+				_, _ = e.svc.SetEmailSetup(ctx, e.admin, gmail(true), sp("pw"))
+				_, _ = e.svc.DeliverMail(ctx)
+				if tt.wantGaveUp && m.Count() != 0 {
+					t.Fatalf("a mail without its link was sent: %+v", m.Sent)
+				}
+			}
+		})
+	}
+}

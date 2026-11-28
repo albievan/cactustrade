@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
@@ -15,17 +16,19 @@ import (
 
 type users struct{ db *sql.DB }
 
-const userCols = "id, username, role, password_hash, disabled, must_change_password, email, created_at, updated_at"
+const userCols = "id, username, role, password_hash, disabled, must_change_password, email, " +
+	"first_name, last_name, pending_activation, created_at, updated_at"
 
 func scanUser(row interface{ Scan(...any) error }) (domain.User, error) {
 	var u domain.User
 	var role string
-	var disabled, mustChange bool
+	var disabled, mustChange, pending bool
 	var c, up int64
-	if err := row.Scan(&u.ID, &u.Username, &role, &u.PasswordHash, &disabled, &mustChange, &u.Email, &c, &up); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &role, &u.PasswordHash, &disabled, &mustChange, &u.Email,
+		&u.FirstName, &u.LastName, &pending, &c, &up); err != nil {
 		return domain.User{}, notFound(err)
 	}
-	u.Role, u.Disabled, u.MustChangePassword = domain.Role(role), disabled, mustChange
+	u.Role, u.Disabled, u.MustChangePassword, u.PendingActivation = domain.Role(role), disabled, mustChange, pending
 	u.CreatedAt, u.UpdatedAt = fromUS(c), fromUS(up)
 	return u, nil
 }
@@ -34,8 +37,9 @@ func insertUser(ctx context.Context, q interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }, u domain.User,
 ) error {
-	_, err := q.ExecContext(ctx, "INSERT INTO users ("+userCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		u.ID, u.Username, string(u.Role), u.PasswordHash, u.Disabled, u.MustChangePassword, u.Email, us(u.CreatedAt), us(u.UpdatedAt))
+	_, err := q.ExecContext(ctx, "INSERT INTO users ("+userCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		u.ID, u.Username, string(u.Role), u.PasswordHash, u.Disabled, u.MustChangePassword, u.Email,
+		u.FirstName, u.LastName, u.PendingActivation, us(u.CreatedAt), us(u.UpdatedAt))
 	if isDuplicate(err) {
 		return domain.ErrConflict
 	}
@@ -94,16 +98,38 @@ func (r users) GetByUsername(ctx context.Context, name string) (domain.User, err
 }
 
 func (r users) List(ctx context.Context) ([]domain.User, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT "+userCols+" FROM users ORDER BY username")
+	out, err := r.list(ctx, "SELECT "+userCols+" FROM users ORDER BY username")
 	if err != nil {
 		return nil, fmt.Errorf("users.List: %w", err)
+	}
+	return out, nil
+}
+
+// ListByEmail compares lower-cased on both sides: MariaDB's default collation is already
+// case-insensitive but SQLite's '=' is not, and a binary MariaDB collation would not be either.
+func (r users) ListByEmail(ctx context.Context, email string) ([]domain.User, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, nil
+	}
+	out, err := r.list(ctx, "SELECT "+userCols+" FROM users WHERE LOWER(email) = LOWER(?) ORDER BY username", email)
+	if err != nil {
+		return nil, fmt.Errorf("users.ListByEmail: %w", err)
+	}
+	return out, nil
+}
+
+func (r users) list(ctx context.Context, q string, args ...any) ([]domain.User, error) {
+	rows, err := r.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	var out []domain.User
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err != nil {
-			return nil, fmt.Errorf("users.List: %w", err)
+			return nil, err
 		}
 		out = append(out, u)
 	}
@@ -112,8 +138,10 @@ func (r users) List(ctx context.Context) ([]domain.User, error) {
 
 func (r users) Update(ctx context.Context, u domain.User) error {
 	err := mustAffect(r.db.ExecContext(ctx,
-		"UPDATE users SET username = ?, role = ?, password_hash = ?, disabled = ?, must_change_password = ?, email = ?, updated_at = ? WHERE id = ?",
-		u.Username, string(u.Role), u.PasswordHash, u.Disabled, u.MustChangePassword, u.Email, us(u.UpdatedAt), u.ID))
+		"UPDATE users SET username = ?, role = ?, password_hash = ?, disabled = ?, must_change_password = ?, email = ?, "+
+			"first_name = ?, last_name = ?, pending_activation = ?, updated_at = ? WHERE id = ?",
+		u.Username, string(u.Role), u.PasswordHash, u.Disabled, u.MustChangePassword, u.Email,
+		u.FirstName, u.LastName, u.PendingActivation, us(u.UpdatedAt), u.ID))
 	if isDuplicate(err) {
 		return domain.ErrConflict
 	}
@@ -132,7 +160,7 @@ func (r users) Count(ctx context.Context) (int, error) {
 
 func (r users) CountActiveAdmins(ctx context.Context) (int, error) {
 	var n int
-	err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0").Scan(&n)
+	err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE role = 'admin' AND disabled = 0 AND pending_activation = 0").Scan(&n)
 	return n, err
 }
 

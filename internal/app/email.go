@@ -282,8 +282,14 @@ func (s *Service) DeliverMail(ctx context.Context) (int, error) {
 	return sent, nil
 }
 
-// PurgeOldMail deletes outbox entries past the retention period (called periodically).
+// PurgeOldMail deletes outbox entries past the retention period (called periodically). Before
+// that it blanks the link of every unsent link mail that was given up or is older than the
+// longest link lifetime (domain.InvitationTTL): such a mail is never sent (OD47). The count
+// returned is of deleted entries only.
 func (s *Service) PurgeOldMail(ctx context.Context) (int64, error) {
+	if _, err := s.d.Store.Outbox().ScrubUnsent(ctx, s.d.Clock.Now().Add(-domain.InvitationTTL)); err != nil {
+		return 0, fmt.Errorf("app.PurgeOldMail: %w", err)
+	}
 	n, err := s.d.Store.Outbox().DeleteBefore(ctx, s.d.Clock.Now().Add(-mailRetention))
 	if err != nil {
 		return 0, err
@@ -495,7 +501,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, username, remoteIP s
 		return nil
 	}
 	now := s.d.Clock.Now().UTC()
-	n, err := s.d.Store.PasswordResets().CountSince(ctx, u.ID, now.Add(-time.Hour))
+	n, err := s.d.Store.PasswordResets().CountSince(ctx, u.ID, domain.TokenReset, now.Add(-time.Hour))
 	if err != nil {
 		return fmt.Errorf("app.RequestPasswordReset: %w", err)
 	}
@@ -504,15 +510,13 @@ func (s *Service) RequestPasswordReset(ctx context.Context, username, remoteIP s
 	}
 	token := s.d.Random.Token()
 	if err := s.d.Store.PasswordResets().Create(ctx, domain.PasswordReset{
-		TokenHash: hashToken(token), UserID: u.ID, CreatedAt: now, ExpiresAt: now.Add(domain.PasswordResetTTL),
+		TokenHash: hashToken(token), UserID: u.ID, Purpose: domain.TokenReset, CreatedAt: now, ExpiresAt: now.Add(domain.PasswordResetTTL),
 	}); err != nil {
 		return fmt.Errorf("app.RequestPasswordReset: %w", err)
 	}
 	link := strings.TrimRight(s.cfg.PublicURL, "/") + "/reset-password#token=" + token
-	s.enqueue(ctx, u.Email, "[cactusTrade] Reset your password",
-		"Someone (hopefully you) asked to reset the cactusTrade password of "+u.Username+".\n\n"+
-			"Choose a new password here (the link works once, for 30 minutes):\n"+link+"\n\n"+
-			"If it was not you, ignore this e-mail: your password stays as it is.")
+	subject, body := domain.PasswordResetMail(u, link, domain.PasswordResetTTL)
+	s.enqueue(ctx, u.Email, subject, body)
 	s.audit(ctx, Principal{UserID: u.ID, Username: u.Username, RemoteIP: remoteIP}, "auth.password_reset_requested", u.ID, "")
 	return nil
 }

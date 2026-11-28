@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -615,6 +616,71 @@ func Run(t *testing.T, s ports.Store) {
 		if g, _ := s.Users().Get(ctx, u.ID); g.Email != "admin@example.com" {
 			t.Fatalf("e-mail = %q", g.Email)
 		}
+
+		// R54: names and the invitation flag round-trip through Update and Create.
+		u.FirstName, u.LastName, u.PendingActivation = "Zoë", "Ångström", true
+		if err := s.Users().Update(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := s.Users().Get(ctx, u.ID); g.FirstName != "Zoë" || g.LastName != "Ångström" || !g.PendingActivation {
+			t.Fatalf("names and flag after Update = %+v", g)
+		}
+		u.FirstName, u.LastName, u.PendingActivation = "", "", false
+		if err := s.Users().Update(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := s.Users().Get(ctx, u.ID); g != u {
+			t.Fatalf("after clearing = %+v, want %+v", g, u)
+		}
+
+		// ListByEmail: case-insensitive on both databases (the collation trap), shared
+		// addresses allowed, none for "".
+		bob := domain.User{
+			ID: "u-bob", Username: "bob", Role: domain.RoleViewer, PasswordHash: "hb", Email: "Bob@Example.com",
+			FirstName: "Bob", LastName: "Builder", CreatedAt: t0, UpdatedAt: t0,
+		}
+		bob2 := domain.User{
+			ID: "u-bob2", Username: "bob2", Role: domain.RoleAdmin, Email: "bob@example.com",
+			FirstName: "Robert", LastName: "B", PendingActivation: true, CreatedAt: t0, UpdatedAt: t0,
+		}
+		for _, x := range []domain.User{bob2, bob} {
+			if err := s.Users().Create(ctx, x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if g, err := s.Users().Get(ctx, bob2.ID); err != nil || g != bob2 {
+			t.Fatalf("pending user after Create = %+v %v, want %+v", g, err, bob2)
+		}
+		for _, q := range []string{"bob@example.com", "BOB@EXAMPLE.COM", " bob@example.com "} {
+			got, err := s.Users().ListByEmail(ctx, q)
+			if err != nil || len(got) != 2 || got[0].ID != "u-bob" || got[1].ID != "u-bob2" {
+				t.Fatalf("ListByEmail(%q) = %+v %v", q, got, err)
+			}
+			if got[0] != bob || got[1] != bob2 {
+				t.Fatalf("ListByEmail(%q) rows = %+v", q, got)
+			}
+		}
+		for _, q := range []string{"", "  ", "nobody@example.com", "bob@example"} {
+			if got, err := s.Users().ListByEmail(ctx, q); err != nil || len(got) != 0 {
+				t.Fatalf("ListByEmail(%q) = %+v %v, want none", q, got, err)
+			}
+		}
+		// a pending (invited) admin is not an active admin (OD49)
+		if n, err := s.Users().CountActiveAdmins(ctx); err != nil || n != 1 {
+			t.Fatalf("CountActiveAdmins with a pending admin = %d %v, want 1", n, err)
+		}
+		bob2.PendingActivation = false
+		if err := s.Users().Update(ctx, bob2); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := s.Users().CountActiveAdmins(ctx); n != 2 {
+			t.Fatalf("CountActiveAdmins after activation = %d, want 2", n)
+		}
+		for _, id := range []string{bob.ID, bob2.ID} { // leave the suite's users as they were
+			if err := s.Users().Delete(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
 	})
 
 	t.Run("outbox", func(t *testing.T) {
@@ -662,6 +728,107 @@ func Run(t *testing.T, s ports.Store) {
 		if n, err := o.DeleteBefore(ctx, t0.Add(1500*time.Millisecond)); err != nil || n != 2 {
 			t.Fatalf("DeleteBefore = %d %v", n, err)
 		}
+
+		// R54.3: CountTo (address without case, by subject, since), Scrub on MarkSent and
+		// ScrubUnsent.
+		t1 := t0.Add(time.Hour)
+		link := func(id, to, subject string, at time.Time, scrub bool) domain.OutboxMail {
+			return domain.OutboxMail{
+				Mail:      domain.Mail{ID: id, To: to, Subject: subject, Body: "your link: https://x/#token=" + id},
+				CreatedAt: at, NextAt: at, Scrub: scrub,
+			}
+		}
+		for _, x := range []domain.OutboxMail{
+			link("r1", "Bob@Example.com", domain.UsernameReminderSubject, t1, false),
+			link("r2", "bob@example.com", domain.UsernameReminderSubject, t1.Add(time.Minute), false),
+			link("r3", "bob@example.com", "[cactusTrade] other", t1.Add(time.Minute), false),
+			link("r4", "rob@example.com", domain.UsernameReminderSubject, t1.Add(time.Minute), false),
+			link("s1", "bob@example.com", domain.ResetMailSubject, t1, true),
+			link("s2", "bob@example.com", domain.InvitationSubject, t1, true),
+			link("s3", "bob@example.com", domain.InvitationSubject, t1.Add(time.Minute), true),
+		} {
+			if err := o.Enqueue(ctx, x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, tc := range []struct {
+			to, subject string
+			since       time.Time
+			want        int
+		}{
+			{"bob@example.com", domain.UsernameReminderSubject, t1, 2},
+			{"BOB@EXAMPLE.COM", domain.UsernameReminderSubject, t1, 2},
+			{" bob@example.com ", domain.UsernameReminderSubject, t1, 2},
+			{"bob@example.com", domain.UsernameReminderSubject, t1.Add(30 * time.Second), 1},
+			{"bob@example.com", "[cactusTrade] other", t1, 1},
+			{"rob@example.com", domain.UsernameReminderSubject, t1, 1},
+			{"nobody@example.com", domain.UsernameReminderSubject, t1, 0},
+		} {
+			if n, err := o.CountTo(ctx, tc.to, tc.subject, tc.since); err != nil || n != tc.want {
+				t.Fatalf("CountTo(%q, %q) = %d %v, want %d", tc.to, tc.subject, n, err, tc.want)
+			}
+		}
+		if due, _ := o.Due(ctx, t1, 50); !slices.ContainsFunc(due, func(m domain.OutboxMail) bool { return m.ID == "s1" && m.Scrub }) {
+			t.Fatalf("Scrub not stored: %+v", due)
+		}
+		for _, id := range []string{"r1", "s1"} {
+			if err := o.MarkSent(ctx, id, t1.Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// s2 is given up, s3 still waits (its link has not expired)
+		if err := o.MarkFailed(ctx, "s2", domain.MaxMailAttempts, t1, "refused"); err != nil {
+			t.Fatal(err)
+		}
+		byID := func() map[string]domain.OutboxMail {
+			all, err := o.List(ctx, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := map[string]domain.OutboxMail{}
+			for _, m := range all {
+				out[m.ID] = m
+			}
+			return out
+		}
+		got := byID()
+		if got["s1"].Body != domain.ScrubbedBody || got["s1"].SentAt.IsZero() || !got["s1"].Scrub {
+			t.Fatalf("scrubbed mail after MarkSent = %+v", got["s1"])
+		}
+		if got["r1"].Body != "your link: https://x/#token=r1" || got["r1"].Scrub {
+			t.Fatalf("ordinary mail after MarkSent = %+v", got["r1"])
+		}
+		// links of s3 still valid: only the given-up s2 is blanked
+		if n, err := o.ScrubUnsent(ctx, t1.Add(-time.Second)); err != nil || n != 1 {
+			t.Fatalf("ScrubUnsent (given up) = %d %v", n, err)
+		}
+		got = byID()
+		if got["s2"].Body != domain.ExpiredLinkBody || got["s2"].LastError != "refused" || got["s2"].Attempts != domain.MaxMailAttempts {
+			t.Fatalf("given-up mail after ScrubUnsent = %+v", got["s2"])
+		}
+		if got["s3"].Body != "your link: https://x/#token=s3" || got["s1"].Body != domain.ScrubbedBody {
+			t.Fatalf("ScrubUnsent touched a live or sent mail: %+v / %+v", got["s3"], got["s1"])
+		}
+		// s3's link has expired: blanked and given up; a second run changes nothing
+		if n, err := o.ScrubUnsent(ctx, t1.Add(time.Minute)); err != nil || n != 1 {
+			t.Fatalf("ScrubUnsent (expired) = %d %v", n, err)
+		}
+		got = byID()
+		if s3 := got["s3"]; s3.Body != domain.ExpiredLinkBody || s3.Attempts != domain.MaxMailAttempts || s3.LastError != domain.ExpiredLinkError {
+			t.Fatalf("expired mail after ScrubUnsent = %+v", s3)
+		}
+		if got["r2"].Body != "your link: https://x/#token=r2" {
+			t.Fatalf("ScrubUnsent touched an ordinary mail: %+v", got["r2"])
+		}
+		if n, err := o.ScrubUnsent(ctx, t1.Add(time.Hour)); err != nil || n != 0 {
+			t.Fatalf("ScrubUnsent again = %d %v", n, err)
+		}
+		if due, _ := o.Due(ctx, t1.Add(48*time.Hour), 50); slices.ContainsFunc(due, func(m domain.OutboxMail) bool { return m.Scrub }) {
+			t.Fatalf("a blanked link mail is still due: %+v", due)
+		}
+		if _, err := o.DeleteBefore(ctx, t1.Add(time.Hour)); err != nil { // leave the outbox empty
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("password_resets", func(t *testing.T) {
@@ -683,8 +850,31 @@ func Run(t *testing.T, s ports.Store) {
 		if _, err := pr.Get(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatal("Get unknown")
 		}
-		if n, err := pr.CountSince(ctx, admin.ID, t0.Add(30*time.Second)); err != nil || n != 1 {
+		if g.Purpose != domain.TokenReset {
+			t.Fatalf("purpose of a link created without one = %q, want reset", g.Purpose)
+		}
+		if n, err := pr.CountSince(ctx, admin.ID, domain.TokenReset, t0.Add(30*time.Second)); err != nil || n != 1 {
 			t.Fatalf("CountSince = %d %v", n, err)
+		}
+		// R54.3: an invitation round-trips its purpose and is counted apart from resets
+		inv := domain.PasswordReset{
+			TokenHash: strings.Repeat("c", 64), UserID: admin.ID, Purpose: domain.TokenInvite,
+			CreatedAt: t0.Add(time.Minute), ExpiresAt: t0.Add(domain.InvitationTTL),
+		}
+		if err := pr.Create(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
+		if g, err := pr.Get(ctx, inv.TokenHash); err != nil || g.Purpose != domain.TokenInvite || !g.ExpiresAt.Equal(inv.ExpiresAt) {
+			t.Fatalf("invite Get = %+v %v", g, err)
+		}
+		if n, _ := pr.CountSince(ctx, admin.ID, domain.TokenReset, t0); n != 2 {
+			t.Fatalf("CountSince(reset) = %d, want 2", n)
+		}
+		if n, _ := pr.CountSince(ctx, admin.ID, domain.TokenInvite, t0); n != 1 {
+			t.Fatalf("CountSince(invite) = %d, want 1", n)
+		}
+		if err := pr.Create(ctx, domain.PasswordReset{TokenHash: strings.Repeat("d", 64), UserID: admin.ID, Purpose: "login", CreatedAt: t0, ExpiresAt: t0}); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("unknown purpose stored: %v", err)
 		}
 		if err := pr.Use(ctx, r.TokenHash, t0.Add(time.Minute)); err != nil {
 			t.Fatal(err)
@@ -701,8 +891,10 @@ func Run(t *testing.T, s ports.Store) {
 		if err := pr.DeleteForUser(ctx, admin.ID); err != nil {
 			t.Fatal(err)
 		}
-		if n, _ := pr.CountSince(ctx, admin.ID, t0); n != 0 {
-			t.Fatal("DeleteForUser left links")
+		for _, p := range []domain.TokenPurpose{domain.TokenReset, domain.TokenInvite} {
+			if n, _ := pr.CountSince(ctx, admin.ID, p, t0); n != 0 {
+				t.Fatalf("DeleteForUser left %s links", p)
+			}
 		}
 	})
 
