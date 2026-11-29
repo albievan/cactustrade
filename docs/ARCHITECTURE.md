@@ -542,10 +542,27 @@ container deployment). One SQL dialect subset serves both:
   back when it was right: 20 per client IP and 5 per (username, IP) in 15 min, then 429 with
   `Retry-After`. Across addresses a username is never locked out, only slowed down (1 s, 2 s,
   4 s, then 8 s per attempt after 5 recent ones). Password-reset requests (20 per IP / 15 min,
-  5 per username / hour) and bad reset tokens (10 per IP / 15 min) have their own buckets. At
+  5 per username / hour), username reminders (20 per IP / 15 min, 5 per address / hour) and
+  bad reset or activation tokens (10 per IP / 15 min) have their own buckets. At
   most 3 argon2 hashes run at once (2 s wait, then 429 `ErrBusy`); the containers set
   `GOMEMLIMIT=400MiB` under a 512 MiB limit. The limiter holds at most 10 000 keys and is
   swept by `PurgeLoop`.
+- **Account e-mails (D46, PLAN R54, ADR-006):** three mails help a user who is not signed
+  in: a password reset (`reset` link, 30 min, at most 3 per user per hour), a username
+  reminder (no link token: every enabled username on the address and a sign-in link, at most
+  3 per address per hour counted from the outbox) and an invitation for a new user
+  (`invite` link, 72 h; resend by an admin at most 3 per address per hour, from the outbox).
+  One gate covers all three (`resetBlocker`): `CACTUSTRADE_PUBLIC_URL` set and a mail server
+  that reaches users (the Mailpit test mailbox only with
+  `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS=true`). Before sign-in the public status shows one
+  boolean and the two public endpoints answer a generic 503 when the gate is shut; the reason
+  is for admins only (`GET /api/v1/users/account-mail`). Both public requests answer the same
+  202 whether or not anyone matched; HTTP limits are per IP (20 / 15 min each) and per
+  username (reset, 5 / h) or per address (reminder, 5 / h), in buckets of their own. Link
+  tokens are 256-bit, stored as SHA-256, single use, in the URL fragment, and cancelled by any
+  password or e-mail change; a pending (invited) user cannot sign in until the link is used.
+  Link mails are blanked in the outbox once sent or once their link has expired; no token,
+  link or body is logged, and the outbox API returns no bodies.
 - **Accounts under the supervisor (PLAN 7.1.2, 7.1.3, D30):** an account is deleted, or its
   eToro keys changed, only while its agent is stopped and no agent position or non-final
   order of ours is open; new keys leave the account unreconciled until the next clean pass.

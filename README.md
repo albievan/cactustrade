@@ -378,7 +378,7 @@ account currency is shown as *unknown*, never converted or guessed.
 | `CACTUSTRADE_TRUSTED_PROXIES` | — | CIDRs allowed to set `X-Forwarded-For` |
 | `CACTUSTRADE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` (JSON logs) |
 | `ETORO_DEMO_PUB` / `ETORO_DEMO_PK` (`_FILE`) | — | eToro demo key pair |
-| `CACTUSTRADE_PUBLIC_URL` | Docker: `https://<LAN address>:${HTTPS_PORT}` | The address in e-mailed links and Saxo's sign-in redirect; empty = no password reset by e-mail and no "Connect to Saxo" |
+| `CACTUSTRADE_PUBLIC_URL` | Docker: `https://<LAN address>:${HTTPS_PORT}` | The address users open the app at, used in e-mailed links (password reset, username reminder, invitation) and Saxo's sign-in redirect. Set it in `.env.local` when anyone opens cactusTrade by another name or from outside the LAN. Empty = no account e-mails and no "Connect to Saxo" |
 | `CACTUSTRADE_SMTP_HOST`, `_PORT`, `_TLS`, `_USER`, `_FROM` | Docker: `mailpit`, `1025`, `none` | The fallback mail server, used while none is switched on under *Setup → E-mail*; empty host = none |
 | `CACTUSTRADE_SMTP_PASSWORD` / `_FILE` | `${SECRETS_DIR}/smtp_password` | Its password (never in `.env`) |
 | `CACTUSTRADE_BACKUP_RECIPIENT` / `_RECIPIENT_FILE` | — | age public key(s) backups are encrypted to (see *Backups and restore*); none = no app backup, and a plain gzip with a warning from `deploy.sh` |
@@ -387,7 +387,7 @@ account currency is shown as *unknown*, never converted or guessed.
 | `K8S_BACKUP_STORAGE` | `5Gi` | k3s/k8s: the size of the `backups` volume |
 | `CACTUSTRADE_BACKUP_IDENTITY_FILE` | — | The age identity (private key) a restore decrypts with, instead of `--identity` |
 | `COMPOSE_PROFILES`, `MAILPIT_PORT` | `mailpit`, `8035` | Docker: the Mailpit test mailbox at `http://localhost:8035` (this machine only, no sign-in) |
-| `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS` | `false` | While the only mail server is the Mailpit test mailbox (host `mailpit`), "Forgot password" is off: its mail never reaches the user. `true` sends reset links there anyway (a single-machine trial only) |
+| `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS` | `false` | While the only mail server is the Mailpit test mailbox (host `mailpit`), the account e-mails (password reset, username reminder, invitation) are off: Mailpit never reaches the user. `true` sends them there anyway (a single-machine trial only; never for real users) |
 | `CACTUSTRADE_SECRETS` | `db` | Where the eToro, LLM, mail and Saxo credentials are kept: `db` (encrypted in the database under the master key) or `vault` (see *Vault*) |
 | `CACTUSTRADE_VAULT_ADDR`, `_MOUNT`, `_PREFIX`, `_NAMESPACE` | —, `secret`, `cactustrade`, — | Vault's address (`https://`; `http://` only to this machine), the KV v2 mount, the folder under it, a Vault Enterprise namespace |
 | `CACTUSTRADE_VAULT_TOKEN_FILE` | `${SECRETS_DIR}/vault_token` when it exists | A file holding the Vault token (Vault Agent's sink, or your own) |
@@ -423,14 +423,44 @@ Kubernetes auth add a projected token volume and point `CACTUSTRADE_VAULT_K8S_JW
 Set the real mail server in the app under **Setup → E-mail** (Gmail by default: turn on
 2-Step Verification, create an *app password*, paste it; the page has a step-by-step guide
 for Gmail, Microsoft 365 and other providers, and a test button). Until then, Docker installs
-send through the bundled Mailpit test mailbox, so nothing leaves the machine — and
-"Forgot password?" is off meanwhile, since a reset link in Mailpit never reaches the user
-(PLAN 7.1.15; the public status reports it unavailable, a reset request answers why, and the
-E-mail page tells the admin; `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS=true`
-overrides it for a single-machine trial). Each user sets an address and chooses what to be
-e-mailed about (trades, watchlist changes, alerts) under **Your account**; the same address
-receives password-reset links ("Forgot password?" on the sign-in page). Mail waits in an outbox
-and is retried; the outbox is on the E-mail page.
+send through the bundled Mailpit test mailbox, so nothing leaves the machine — and the
+account e-mails (password reset, username reminder, invitation) are off meanwhile, since a
+link in Mailpit never reaches the user (PLAN 7.1.15, R54; the sign-in page then says to ask an
+administrator, and the Users and E-mail pages tell the admin why;
+`CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS=true` overrides it for a single-machine trial). The
+account e-mails also need `CACTUSTRADE_PUBLIC_URL`, the address users open the app at
+(`deploy.sh` uses `https://<LAN address>:${HTTPS_PORT}` when it is empty). Each user chooses
+what to be e-mailed about (trades, watchlist changes, alerts) under **Your account**. Mail waits
+in an outbox and is retried; the outbox is on the E-mail page (envelopes only: a mail with a
+link has its body blanked once sent).
+
+**Users and sign-in help** (*Users*, admins; ADR-006). A user has a username, first and last
+name, a role and an e-mail address. Add a user with an e-mail while account e-mail is on and
+they get an invitation instead of a password: a one-time link (72 hours) to `/activate`, where
+they choose their password; until then they show as *invited, waiting* and cannot sign in.
+*Resend invitation* sends a new link (at most 3 per address per hour). Without an e-mail, or
+with account e-mail off, you set a password and give it to the user yourself (the page says
+why). Changing another user's e-mail tells the old address and cancels their open links; your
+own address is changed under **Your account** with your password. On the sign-in page
+**Forgot password or username?** is always shown: *I forgot my password* (by username; a link
+valid 30 minutes) or *I forgot my username* (by e-mail; one mail listing every username on that
+address). The answer is the same whether or not anyone matched. When account e-mail is off the
+page says to ask an administrator.
+
+**Owner checklist for account e-mails** (PLAN R54.10):
+1. *Setup → E-mail*: switch on a real mail server (e.g. the Gmail preset with an app password,
+   or your provider's SMTP) and **Send test e-mail**; it must arrive in a real inbox.
+2. Public address: if anyone opens cactusTrade by another name than
+   `https://<LAN address>:${HTTPS_PORT}` or from outside the LAN, set
+   `CACTUSTRADE_PUBLIC_URL=https://<that address>` in `.env.local` and run
+   `./deploy.sh --upgrade`.
+3. The Users page and *Setup → E-mail* show account e-mails as on.
+4. Give your own user an e-mail (*Your account*), then in a private window try Forgot username
+   and Forgot password; create a test user with a second address, open the invitation, sign
+   in, and delete the user.
+
+Do not set `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS=true` for real users: Mailpit never reaches
+them.
 
 **Trading statements** (*Setup → System → Trading statements*): schedules that e-mail a PDF
 statement daily (Monday to Friday, 22:30 UTC), weekly (Saturday 06:00 UTC) or monthly (the

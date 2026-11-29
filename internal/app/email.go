@@ -311,7 +311,10 @@ func (s *Service) PurgeOldMail(ctx context.Context) (int64, error) {
 	return n + m, err
 }
 
-// Outbox lists the newest mail (admin), without bodies' secrets (bodies hold none).
+// Outbox lists the newest mail (admin). Bodies are returned as stored: an unsent account
+// mail (password reset, invitation) still holds its one-time link until it is sent or its
+// link expires (then the body is blanked, R54.3), so callers must not expose bodies; the
+// HTTP adapter returns only the envelope (to, subject, times, attempts, last error).
 func (s *Service) Outbox(ctx context.Context, p Principal, limit int) ([]domain.OutboxMail, error) {
 	if err := s.authorize(p, domain.PermManageSettings); err != nil {
 		return nil, err
