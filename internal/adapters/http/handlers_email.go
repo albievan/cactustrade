@@ -138,7 +138,7 @@ func (s *Server) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.svc.RequestPasswordReset(r.Context(), req.Username, ip); err != nil {
-		s.fail(w, r, err)
+		s.failAnonymousMail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -158,10 +158,27 @@ func (s *Server) RequestUsernameReminder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := s.svc.RequestUsernameReminder(r.Context(), req.Email, ip); err != nil {
-		s.fail(w, r, err)
+		s.failAnonymousMail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// accountMailOff is the only text a caller who is not signed in gets when account e-mails
+// are not set up: no setup detail before sign-in (PLAN R54, OD45, C19). Admins read the
+// reason in GET /api/v1/users/account-mail.
+const accountMailOff = "E-mail help is not set up on this server; ask an administrator"
+
+// failAnonymousMail is fail for the anonymous mail requests (password reset, username
+// reminder): a missing setup becomes a generic 503 without `missing`, `canFix` or the
+// reason; every other error is mapped as usual.
+func (s *Server) failAnonymousMail(w http.ResponseWriter, r *http.Request, err error) {
+	if _, ok := errors.AsType[*domain.MissingError](err); ok {
+		s.log.WarnContext(r.Context(), "account e-mails not set up", "path", r.URL.Path, "err", err)
+		writeProblem(w, r, http.StatusServiceUnavailable, "Unavailable", accountMailOff, "")
+		return
+	}
+	s.fail(w, r, err)
 }
 
 // ConfirmPasswordReset sets a new password with a link's token: a reset link, or an

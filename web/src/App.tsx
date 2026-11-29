@@ -31,6 +31,7 @@ export function App() {
   const { me, loading } = useSession();
   const location = useLocation();
   if (location.pathname === "/reset-password") return <ResetPassword />;
+  if (location.pathname === "/activate") return <ResetPassword mode="activate" />;
   if (loading) return <div className="p-5 text-center text-secondary">Loading…</div>;
   if (!me) return <Login />;
   // The built-in admin/admin must choose a new password before anything else. The page is

@@ -14,15 +14,15 @@ import { Users } from "./Users";
 // window.confirm or prompt): Cancel does nothing, confirming calls the API once.
 
 const me = {
-  user: { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
+  user: { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "", email: "", firstName: "", lastName: "", pendingActivation: false },
   permissions: ["view", "agent.control", "settings.write", "users.manage"], via: "session", csrfToken: "c",
 };
 const account = { id: "a1", name: "Main demo", ownerId: "1", ownerName: "admin", mode: "demo", platform: "etoro", envKeys: false, access: "owner", createdAt: "2026-11-23T09:00:00Z" };
 const status = { version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "2026-11-23T09:00:00Z", now: "2026-11-23T09:00:00Z", account };
 const theme = { id: "t1", name: "Space", keywords: ["space"], industryId: 0, enabled: true, instruments: [], shares: [], llmProfileId: "", createdAt: "", updatedAt: "" };
 const users = [
-  { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
-  { id: "2", username: "olga", role: "operator", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
+  { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "", email: "", firstName: "", lastName: "", pendingActivation: false },
+  { id: "2", username: "olga", role: "operator", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "", email: "", firstName: "", lastName: "", pendingActivation: false },
 ];
 const key = { id: "k1", name: "grafana", role: "viewer", ownerId: "1", createdAt: "2026-11-23T09:00:00Z" };
 

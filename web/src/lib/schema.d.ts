@@ -115,7 +115,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** E-mail a password-reset link to the user's address (same answer whether or not the user exists) */
+        /**
+         * E-mail a password-reset link to the user's address (same answer whether or not the user exists)
+         * @description 503 when account e-mails are not set up; the answer is generic and names no setup detail (admins see the reason in GET /api/v1/users/account-mail).
+         */
         post: operations["requestPasswordReset"];
         delete?: never;
         options?: never;
@@ -151,7 +154,7 @@ export interface paths {
         put?: never;
         /**
          * E-mail every username on an address to it (same answer whether or not anyone matched)
-         * @description Lists every enabled username on the address (invited ones marked "not activated yet") with a link to the sign-in page; no token. Limited per address of the caller (20 per 15 minutes) and per e-mail address (5 per hour), never counted as failed sign-ins; the server also sends at most 3 reminders per address and hour. 503 when account e-mails are not set up (no public address or no mail server that reaches users).
+         * @description Lists every enabled username on the address (invited ones marked "not activated yet") with a link to the sign-in page; no token. Limited per address of the caller (20 per 15 minutes) and per e-mail address (5 per hour), never counted as failed sign-ins; the server also sends at most 3 reminders per address and hour. 503 when account e-mails are not set up (no public address or no mail server that reaches users); the answer is generic and names no setup detail (admins see the reason in GET /api/v1/users/account-mail).
          */
         post: operations["requestUsernameReminder"];
         delete?: never;

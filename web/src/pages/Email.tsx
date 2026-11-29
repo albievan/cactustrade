@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, type EmailSetup, type EmailSetupInput, type OutboxMail } from "../lib/api";
+import { api, type AccountMailStatus, type EmailSetup, type EmailSetupInput, type OutboxMail } from "../lib/api";
 import { useSession } from "../lib/session";
 import { usePref } from "../lib/prefs";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -42,6 +42,8 @@ export function Email() {
   const [password, setPassword] = useState("");
   const [to, setTo] = useState("");
   const [outbox, setOutbox] = useState<OutboxMail[]>([]);
+  // R54: whether the account e-mails work, and why not (null: not known, e.g. no users.manage).
+  const [accountMail, setAccountMail] = useState<AccountMailStatus | null>(null);
   const [showGuide, setShowGuide] = usePref<boolean>("email.showGuide", false); // R50
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
@@ -52,9 +54,11 @@ export function Email() {
     setPreset(s.presets.find((p) => p.host !== "" && p.host === s.host)?.id ?? "custom");
   };
   const loadOutbox = () => api.outbox().then(setOutbox).catch(() => undefined);
+  const loadAccountMail = () => api.accountMail().then(setAccountMail).catch(() => setAccountMail(null));
   useEffect(() => {
     api.emailSetup().then(apply).catch(setError);
     void loadOutbox();
+    void loadAccountMail();
     api.myProfile().then((p) => setTo(p.email)).catch(() => undefined);
   }, []);
   async function run(label: string, f: () => Promise<void>) {
@@ -73,6 +77,7 @@ export function Email() {
     void run("save", async () => {
       apply(await api.setEmailSetup({ ...form, ...(password ? { password } : {}) }));
       setPassword("");
+      void loadAccountMail();
       setMsg("Saved and audited.");
     });
   };
@@ -84,6 +89,17 @@ export function Email() {
         <em> Your account</em>), and password-reset links. Mail waits in the outbox and is retried until the server accepts it;
         a message the server accepted is never sent twice.
       </p>
+      {accountMail && (
+        <div className={`card mb-4 border-${accountMail.available ? "success" : "warning"}`} data-testid="account-mail">
+          <div className="card-body py-2">
+            <span className="fw-semibold">Password reset, username reminders and invitations: </span>
+            {accountMail.available
+              ? <span className="badge text-bg-success">on</span>
+              : <><span className="badge text-bg-warning">off</span> — {accountMail.reason}</>}
+            {accountMail.available && accountMail.publicUrl && <span className="text-secondary small ms-2">Links point to {accountMail.publicUrl}.</span>}
+          </div>
+        </div>
+      )}
       {msg && <div className="alert alert-success" role="status">{msg}</div>}
       {/* no mail server: the fix is the form below — switch it on and fill in the host */}
       <ProblemAlert error={error} fixes={{ email_server: () => { set({ enabled: true }); document.getElementById("host")?.focus(); } }} />

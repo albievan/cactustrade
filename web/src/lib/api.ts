@@ -4,6 +4,9 @@
 import type { components } from "./schema";
 
 export type User = components["schemas"]["User"];
+export type CreateUserRequest = components["schemas"]["CreateUserRequest"];
+export type UpdateUserRequest = components["schemas"]["UpdateUserRequest"];
+export type AccountMailStatus = components["schemas"]["AccountMailStatus"];
 export type Me = components["schemas"]["Me"];
 export type Role = components["schemas"]["Role"];
 export type ApiKey = components["schemas"]["ApiKey"];
@@ -233,10 +236,13 @@ export const api = {
     request<void>("POST", "/api/v1/auth/password", { currentPassword, newPassword }),
   status: () => request<SystemStatus>("GET", "/api/v1/system/status"),
   users: () => request<User[]>("GET", "/api/v1/users"),
-  createUser: (username: string, password: string, role: Role) =>
-    request<User>("POST", "/api/v1/users", { username, password, role }),
-  updateUser: (id: string, patch: { role?: Role; disabled?: boolean; password?: string }) =>
+  // R54: no password (and an e-mail) → the server invites the user by e-mail instead.
+  createUser: (u: CreateUserRequest) => request<User>("POST", "/api/v1/users", u),
+  updateUser: (id: string, patch: UpdateUserRequest) =>
     request<User>("PATCH", `/api/v1/users/${encodeURIComponent(id)}`, patch),
+  resendInvitation: (id: string) => request<void>("POST", `/api/v1/users/${encodeURIComponent(id)}/invitation`),
+  // R54: whether password reset, username reminders and invitations by e-mail work, and why not.
+  accountMail: () => request<AccountMailStatus>("GET", "/api/v1/users/account-mail"),
   deleteUser: (id: string) => request<void>("DELETE", `/api/v1/users/${encodeURIComponent(id)}`),
   apiKeys: () => request<ApiKey[]>("GET", "/api/v1/api-keys"),
   createApiKey: (name: string, role: Role, expiresInDays: number) =>
@@ -287,6 +293,7 @@ export const api = {
   setMyPreferences: (patch: PreferencesPatch, keepalive = false) =>
     request<Preferences>("PUT", "/api/v1/me/preferences", patch, { keepalive }),
   requestPasswordReset: (username: string) => request<void>("POST", "/api/v1/public/password-reset", { username }),
+  requestUsernameReminder: (email: string) => request<void>("POST", "/api/v1/public/username-reminder", { email }),
   confirmPasswordReset: (token: string, password: string) =>
     request<void>("POST", "/api/v1/public/password-reset/confirm", { token, password }),
   themes: () => request<Theme[]>("GET", "/api/v1/themes"),

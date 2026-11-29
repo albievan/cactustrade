@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -240,11 +241,28 @@ func TestUsernameReminderEndpoint(t *testing.T) {
 		t.Fatalf("sign-in from the limited address = %d", code)
 	}
 
-	// account e-mails off (no public address): 503, nothing queued
+	// account e-mails off (no public address): 503, nothing queued, and before sign-in the
+	// answer names no setup detail (OD45, C19): no `missing`, no `canFix`, no variable name.
+	// The password-reset request answers the same.
 	off := newTC(t, nil)
-	code, p, _ := off.do("POST", path, `{"email":"bob@example.com"}`)
-	if code != 503 || p["missing"] != "public_url" {
-		t.Fatalf("mail off %d %v", code, p)
+	for _, req := range []struct{ path, body string }{
+		{path, `{"email":"bob@example.com"}`},
+		{"/api/v1/public/password-reset", `{"username":"admin"}`},
+	} {
+		code, p, _ := off.do("POST", req.path, req.body)
+		rawJSON, _ := json.Marshal(p)
+		raw := string(rawJSON)
+		if code != 503 || p["detail"] != "E-mail help is not set up on this server; ask an administrator" {
+			t.Fatalf("mail off %s %d %v", req.path, code, p)
+		}
+		if _, ok := p["missing"]; ok {
+			t.Fatalf("%s names the missing part before sign-in: %s", req.path, raw)
+		}
+		for _, leak := range []string{"canFix", "CACTUSTRADE", "public_url", "email_server", "Mailpit", "Setup"} {
+			if strings.Contains(raw, leak) {
+				t.Fatalf("%s leaks %q before sign-in: %s", req.path, leak, raw)
+			}
+		}
 	}
 	if ms, _ := off.store.Outbox().List(context.Background(), 10); len(ms) != 0 {
 		t.Fatalf("queued while off: %+v", ms)
