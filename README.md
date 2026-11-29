@@ -19,7 +19,7 @@ the risk engine, the agent (entries at each 5-minute bar close), the supervisor 
 kill switch, reconciliation with eToro and the Orders page, plus the **decision log** (every
 idea the agent had, what the LLM reviewer and the risk engine said, and the order it led to,
 with the reviewer's prompt and answer) and the LLM usage and cost per profile, from prices you
-enter (unknown without them). Phase 6 adds the **live dashboard** and the **History** page
+enter (unknown without them). On the LLM reviewer page, **Test connection** checks a profile as typed before you save it and shows the whole request and answer; the **Review prompt** card shows exactly what the reviewer is told and lets an admin change its instructions (the answer rules stay fixed, and a verdict can still only shrink or reject a trade). Phase 6 adds the **live dashboard** and the **History** page
 with CSV exports (see below). **Demo accounts only:** a real-money
 account is refused in five places until the phase-7 gate. The execution code has been tested
 against a simulated eToro account; it has **not yet run against eToro's demo** (PLAN 4.17,

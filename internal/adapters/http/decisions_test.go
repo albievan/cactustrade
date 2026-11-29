@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +179,10 @@ func (servedReviewer) Review(_ context.Context, cfg domain.LLMConfig, _ string, 
 		domain.LLMCall{Provider: cfg.Provider, Model: "fallback-model", Prompt: "{}", Response: "{}", InputTokens: 2_000, OutputTokens: 300}, nil
 }
 
+func (servedReviewer) Prompt(in ports.ReviewInput) (string, string) {
+	return domain.ReviewerSystemPrompt(in.Instructions), "Proposed trade: " + in.Candidate.Reason
+}
+
 func (servedReviewer) Models(context.Context, domain.LLMConfig, string) ([]string, error) {
 	return nil, nil
 }
@@ -198,5 +203,59 @@ func TestLlmTestShowsModelTokensAndCost(t *testing.T) {
 	var u LlmUsage
 	if code := x.getJSON("/api/v1/llm/usage", &u); code != 200 || len(u.Rows) != 1 || u.Rows[0].Purpose != "test" || u.Rows[0].ProfileName != "P" {
 		t.Fatalf("usage %d %+v", code, u)
+	}
+}
+
+// TestLlmFormTestAndPrompt: the form test answers with the whole exchange before anything is
+// saved; the prompt is shown to a viewer and changed by an admin (D47).
+func TestLlmFormTestAndPrompt(t *testing.T) {
+	x := newAgentTCWith(t, func(d *app.Deps) { d.LLM = servedReviewer{} })
+	form := `{"profile":{"name":"Typed","provider":"openai","model":"m","baseUrl":"","timeoutSeconds":30,"apiKey":"sk-abcdefgh","inputPricePerMTok":"","outputPricePerMTok":""}}`
+	code, m, _ := x.do("POST", "/api/v1/llm/test", form, x.csrfHdr()...)
+	if code != 200 || m["ok"] != true || m["request"] != "{}" || m["response"] != "{}" || m["verdict"] != "approve" {
+		t.Fatalf("form test %d %v", code, m)
+	}
+	if strings.Contains(fmt.Sprint(m), "sk-abcdefgh") {
+		t.Fatal("the key came back")
+	}
+	var st LlmSetup
+	if x.getJSON("/api/v1/llm", &st); len(st.Profiles) != 0 {
+		t.Fatal("a form test stored a profile")
+	}
+	noKey := `{"profile":{"name":"","provider":"openai","model":"m","baseUrl":"","timeoutSeconds":0,"inputPricePerMTok":"","outputPricePerMTok":""}}`
+	if code, _, _ := x.do("POST", "/api/v1/llm/test", noKey, x.csrfHdr()...); code != 400 {
+		t.Fatalf("no key %d", code)
+	}
+	badPrice := `{"profile":{"name":"","provider":"openai","model":"m","baseUrl":"","timeoutSeconds":0,"apiKey":"k","inputPricePerMTok":"x","outputPricePerMTok":""}}`
+	code, m, _ = x.do("POST", "/api/v1/llm/test", badPrice, x.csrfHdr()...)
+	if code != 400 || !strings.Contains(fmt.Sprint(m), "inputPricePerMTok") {
+		t.Fatalf("bad price %d %v", code, m)
+	}
+	// profileId reaches the service: a saved profile is tested with its stored key
+	saved := `{"name":"Saved","provider":"openai","model":"m","baseUrl":"","timeoutSeconds":0,"apiKey":"sk-abcdefgh","inputPricePerMTok":"","outputPricePerMTok":""}`
+	code, m, _ = x.do("POST", "/api/v1/llm/profiles", saved, x.csrfHdr()...)
+	if code != 201 {
+		t.Fatalf("create %d %v", code, m)
+	}
+	withID := `{"profileId":"` + m["id"].(string) + `","profile":{"name":"Saved","provider":"openai","model":"m2","baseUrl":"","timeoutSeconds":0,"inputPricePerMTok":"","outputPricePerMTok":""}}`
+	if code, m, _ := x.do("POST", "/api/v1/llm/test", withID, x.csrfHdr()...); code != 200 || m["ok"] != true {
+		t.Fatalf("test with the stored key %d %v", code, m)
+	}
+
+	var p ReviewerPrompt
+	if code := x.getJSON("/api/v1/llm/prompt", &p); code != 200 || p.Custom || p.Instructions != domain.DefaultReviewerInstructions ||
+		p.Rules != domain.ReviewerRules || !strings.Contains(p.SampleUser, "TEST ONLY") {
+		t.Fatalf("prompt %d %+v", code, p)
+	}
+	code, m, _ = x.do("PUT", "/api/v1/llm/prompt", `{"instructions":"Be strict."}`, x.csrfHdr()...)
+	if code != 200 || m["custom"] != true || m["sampleSystem"] != "Be strict.\n\n"+domain.ReviewerRules {
+		t.Fatalf("set prompt %d %v", code, m)
+	}
+	if code, _, _ := x.do("PUT", "/api/v1/llm/prompt", `{"instructions":"a\u0000b"}`, x.csrfHdr()...); code != 400 {
+		t.Fatalf("control character %d", code)
+	}
+	code, m, _ = x.do("PUT", "/api/v1/llm/prompt", `{"instructions":""}`, x.csrfHdr()...)
+	if code != 200 || m["custom"] != false {
+		t.Fatalf("reset prompt %d %v", code, m)
 	}
 }

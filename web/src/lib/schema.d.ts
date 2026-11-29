@@ -2197,6 +2197,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/llm/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test the profile form as typed, before saving (admin, web UI; nothing is stored or traded). The key typed, or the stored key of profileId when provider and address are unchanged. */
+        post: operations["testLlmForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/llm/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the reviewer is prompted - the instructions, the fixed rules and the made-up test trade as sent (viewer) */
+        get: operations["getReviewerPrompt"];
+        /** Store the reviewer's instructions (admin, web UI; audited). Empty restores the built-in ones; the fixed rules always follow. */
+        put: operations["setReviewerPrompt"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/llm/models": {
         parameters: {
             query?: never;
@@ -3554,6 +3589,32 @@ export interface components {
             costUsd?: components["schemas"]["UsdCost"];
             /** @description the logged call (purpose test); absent when it could not be logged */
             callId?: string;
+            /** @description the request body sent to the provider (never the key; cut at 32 KiB) */
+            request?: string;
+            /** @description the provider's raw answer, also an error body (cut at 32 KiB) */
+            response?: string;
+        };
+        LlmFormTest: {
+            profile: components["schemas"]["LlmProfileInput"];
+            /** @description the profile being edited (its stored key is used when no key is typed); absent for a new profile */
+            profileId?: string;
+        };
+        ReviewerPrompt: {
+            /** @description the instructions in use */
+            instructions: string;
+            /** @description an admin changed them (false = the built-in ones) */
+            custom: boolean;
+            defaultInstructions: string;
+            /** @description the fixed answer rules that always follow the instructions */
+            rules: string;
+            /** @description the system prompt as sent (instructions + rules) */
+            sampleSystem: string;
+            /** @description the per-trade message for the made-up test trade (a real review shows the real trade the same way) */
+            sampleUser: string;
+        };
+        ReviewerInstructions: {
+            /** @description at most 8000 characters; empty = the built-in instructions */
+            instructions: string;
         };
         /**
          * @description eToro (traded), Trading 212 (practice accounts traded, real accounts view-only), Saxo or Tiger Brokers (view-only)
@@ -8121,6 +8182,83 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    testLlmForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmFormTest"];
+            };
+        };
+        responses: {
+            /** @description Result (a provider failure is ok=false with the reason) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmTestResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getReviewerPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The prompt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerPrompt"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    setReviewerPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewerInstructions"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerPrompt"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     listLlmModels: {

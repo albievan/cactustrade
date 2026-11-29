@@ -122,7 +122,8 @@ body[data-mode=real] .account-switch { border-color: #fff; }
 
 /* LLM profile grid: icon buttons on the left, text may wrap. */
 .min-w-0 { min-width: 0; }
-.profile-card .test-error { max-height: 9rem; overflow-y: auto; }
+.profile-card .test-error { max-height: 18rem; overflow-y: auto; }
+.test-error pre { white-space: pre-wrap; word-break: break-word; font-size: .8rem; }
 
 /* ---- overview: equity chart (inline SVG; colours follow the light/dark palette) ---- */
 :root { --chart-1: #2f7d4f; --chart-2: #0f7c86; --chart-3: #b06d12; --chart-4: #7a4fa3; --chart-5: #b3261e; --chart-6: #56636b; }

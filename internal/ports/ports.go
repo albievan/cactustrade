@@ -633,6 +633,9 @@ type SignalModel interface {
 
 // ReviewInput is everything the LLM reviewer sees. It holds no credentials.
 type ReviewInput struct {
+	// Instructions is the admin's review prompt ("" = domain.DefaultReviewerInstructions);
+	// the fixed domain.ReviewerRules always follow it (D47).
+	Instructions  string
 	Candidate     domain.Candidate
 	RecentCandles []domain.Candle
 	Positions     []domain.Position
@@ -650,6 +653,9 @@ type Reviewer interface {
 	Review(ctx context.Context, cfg domain.LLMConfig, apiKey string, in ReviewInput) (domain.Verdict, domain.LLMCall, error)
 	// Models lists the model ids the provider offers with this key.
 	Models(ctx context.Context, cfg domain.LLMConfig, apiKey string) ([]string, error)
+	// Prompt returns the system prompt and the per-trade message Review would send for in
+	// (for the setup page; no network).
+	Prompt(in ReviewInput) (system, user string)
 }
 
 // ResearchTheme is one of the account's themes as web research sees it.

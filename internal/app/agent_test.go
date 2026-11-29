@@ -111,6 +111,8 @@ func (r *agentReviewer) Models(context.Context, domain.LLMConfig, string) ([]str
 	return nil, nil
 }
 
+func (r *agentReviewer) Prompt(ports.ReviewInput) (string, string) { return "", "" }
+
 // agentEnv is a running agent on a reconciled demo account at 15:00:05 UTC (NYSE in session),
 // with AAPL (NYSE), BARC.L (LSE) and CBA.ASX on the watchlist, a $10 000 budget and a
 // strategy that proposes cand for every instrument.

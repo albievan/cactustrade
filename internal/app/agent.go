@@ -667,6 +667,10 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, c domain.Ca
 	if err := pr.Validate(); err != nil {
 		return reject("the reviewer's setup is invalid: %v", err)
 	}
+	instructions, err := s.reviewerInstructions(ctx)
+	if err != nil {
+		return reject("the reviewer is unusable: %v", err)
+	}
 	timeout := time.Duration(pr.TimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = agentReviewTimeout
@@ -684,7 +688,7 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, c domain.Ca
 	defer cancel()
 	start := s.d.Clock.Now()
 	v, call, err := s.d.LLM.Review(rctx, pr.LLMConfig, key, ports.ReviewInput{
-		Candidate: c, RecentCandles: recent, Positions: slices.Clone(pf.Positions), TodayPnL: today,
+		Instructions: instructions, Candidate: c, RecentCandles: recent, Positions: slices.Clone(pf.Positions), TodayPnL: today,
 	})
 	if err == nil && rctx.Err() != nil {
 		err = rctx.Err() // an answer after the time limit is not used

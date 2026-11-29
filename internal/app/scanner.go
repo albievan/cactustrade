@@ -319,6 +319,10 @@ func (s *Service) llmCheck(ctx context.Context, accountID, profileID string, c d
 	if err := pr.Validate(); err != nil {
 		return domain.ReviewCheck{Rule: rule, Detail: "setup: " + err.Error()}, true
 	}
+	instructions, err := s.reviewerInstructions(ctx)
+	if err != nil {
+		return domain.ReviewCheck{Rule: rule, Detail: "unusable: " + err.Error()}, true
+	}
 	recent := bars
 	if len(recent) > 30 {
 		recent = recent[len(recent)-30:]
@@ -330,7 +334,7 @@ func (s *Service) llmCheck(ctx context.Context, accountID, profileID string, c d
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := s.d.Clock.Now()
-	v, call, err := s.d.LLM.Review(rctx, pr.LLMConfig, key, ports.ReviewInput{Candidate: c, RecentCandles: recent})
+	v, call, err := s.d.LLM.Review(rctx, pr.LLMConfig, key, ports.ReviewInput{Instructions: instructions, Candidate: c, RecentCandles: recent})
 	if err != nil && call.Error == "" {
 		call.Error = err.Error()
 	}

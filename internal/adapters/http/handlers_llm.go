@@ -150,6 +150,36 @@ func (s *Server) TestLlmProfile(w http.ResponseWriter, r *http.Request, id strin
 		s.fail(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, toLlmTestResult(res))
+}
+
+// TestLlmForm tests the profile form as typed (nothing is stored).
+func (s *Server) TestLlmForm(w http.ResponseWriter, r *http.Request) {
+	var req LlmFormTest
+	if !decode(w, r, &req) {
+		return
+	}
+	pr, err := fromLlmProfileInput("", req.Profile)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	in := app.LLMFormTest{Profile: pr}
+	if req.Profile.ApiKey != nil {
+		in.Key = *req.Profile.ApiKey
+	}
+	if req.ProfileId != nil {
+		in.ProfileID = *req.ProfileId
+	}
+	res, err := s.svc.TestLLMForm(r.Context(), state(r).principal, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLlmTestResult(res))
+}
+
+func toLlmTestResult(res app.LLMTestResult) LlmTestResult {
 	out := LlmTestResult{
 		Ok: res.OK, LatencyMs: res.Latency.Milliseconds(), InputTokens: ptr(res.InputTokens), OutputTokens: ptr(res.OutputTokens),
 		CostUsd: usd(res.Cost),
@@ -166,5 +196,42 @@ func (s *Server) TestLlmProfile(w http.ResponseWriter, r *http.Request, id strin
 	} else {
 		out.Error = ptr(res.Error)
 	}
-	writeJSON(w, http.StatusOK, out)
+	if res.Request != "" {
+		out.Request = ptr(res.Request)
+	}
+	if res.Response != "" {
+		out.Response = ptr(res.Response)
+	}
+	return out
+}
+
+func toReviewerPrompt(v app.ReviewerPromptView) ReviewerPrompt {
+	return ReviewerPrompt{
+		Instructions: v.Instructions, Custom: v.Custom, DefaultInstructions: v.Default, Rules: v.Rules,
+		SampleSystem: v.SampleSystem, SampleUser: v.SampleUser,
+	}
+}
+
+// GetReviewerPrompt shows how the reviewer is prompted.
+func (s *Server) GetReviewerPrompt(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.ReviewerPrompt(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toReviewerPrompt(v))
+}
+
+// SetReviewerPrompt stores the reviewer's instructions.
+func (s *Server) SetReviewerPrompt(w http.ResponseWriter, r *http.Request) {
+	var req ReviewerInstructions
+	if !decode(w, r, &req) {
+		return
+	}
+	v, err := s.svc.SetReviewerInstructions(r.Context(), state(r).principal, req.Instructions)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toReviewerPrompt(v))
 }

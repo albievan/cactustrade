@@ -138,6 +138,8 @@ func (f *failingReviewer) Review(context.Context, domain.LLMConfig, string, port
 	return domain.Verdict{}, domain.LLMCall{}, f.fail()
 }
 
+func (f *failingReviewer) Prompt(ports.ReviewInput) (string, string) { return "", "" }
+
 func (f *failingReviewer) Models(context.Context, domain.LLMConfig, string) ([]string, error) {
 	return nil, f.fail()
 }

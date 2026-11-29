@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/albievan/cactustrade/internal/domain"
 	"github.com/albievan/cactustrade/internal/ports"
@@ -408,36 +409,51 @@ func (s *Service) LLMModels(ctx context.Context, p Principal, req LLMModelsReque
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
-	key := strings.TrimSpace(req.Key)
-	if key == "" && req.ProfileID != "" {
-		_, ps, err := s.loadLLM(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("app.LLMModels: %w", err)
-		}
-		i := slices.IndexFunc(ps, func(x domain.LLMProfile) bool { return x.ID == req.ProfileID })
-		if i < 0 {
-			return nil, fmt.Errorf("LLM profile: %w", domain.ErrNotFound)
-		}
-		if ps[i].Provider != c.Provider || ps[i].Endpoint() != c.Endpoint() {
-			return nil, domain.Invalid("apiKey", "enter the key: the stored one belongs to "+string(ps[i].Provider))
-		}
-		if key, err = s.llmKey(ctx, ps[i].ID); err != nil {
-			return nil, fmt.Errorf("app.LLMModels: %w", err)
-		}
-	}
-	if pr, _ := domain.LLMProviderByID(c.Provider); pr.KeyRequired && key == "" {
-		return nil, domain.Invalid("apiKey", "enter the API key first")
-	}
-	if key != "" {
-		if err := c.ValidateKeyTransport(); err != nil {
-			return nil, err
-		}
+	key, err := s.formKey(ctx, req.ProfileID, c, req.Key)
+	if err != nil {
+		return nil, err
 	}
 	ms, err := s.d.LLM.Models(ctx, c, key)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", domain.ErrUnavailable, err)
 	}
 	return ms, nil
+}
+
+// formKey is the key a form action (Load models, Test connection) sends: the key typed on
+// the page, or else the stored key of profileID, only when provider and address are the
+// saved ones (a stored key never goes to another host). A key only travels over https
+// (PLAN 7.1.9); a provider that needs a key gets one.
+func (s *Service) formKey(ctx context.Context, profileID string, c domain.LLMConfig, typed string) (string, error) {
+	key := strings.TrimSpace(typed)
+	if key == "" && profileID != "" {
+		_, ps, err := s.loadLLM(ctx)
+		if err != nil {
+			return "", fmt.Errorf("app.formKey: %w", err)
+		}
+		i := slices.IndexFunc(ps, func(x domain.LLMProfile) bool { return x.ID == profileID })
+		if i < 0 {
+			return "", fmt.Errorf("LLM profile: %w", domain.ErrNotFound)
+		}
+		if ps[i].Provider != c.Provider || ps[i].Endpoint() != c.Endpoint() {
+			return "", domain.Invalid("apiKey", "enter the key: the stored one belongs to "+string(ps[i].Provider)+" at "+ps[i].Endpoint())
+		}
+		if key, err = s.llmKey(ctx, ps[i].ID); err != nil {
+			return "", fmt.Errorf("app.formKey: %w", err)
+		}
+	}
+	if len(key) > 4096 || strings.ContainsAny(key, " \t\r\n") {
+		return "", domain.Invalid("apiKey", "at most 4096 characters, no spaces")
+	}
+	if pr, _ := domain.LLMProviderByID(c.Provider); pr.KeyRequired && key == "" {
+		return "", domain.Invalid("apiKey", "enter the API key first")
+	}
+	if key != "" {
+		if err := c.ValidateKeyTransport(); err != nil {
+			return "", err
+		}
+	}
+	return key, nil
 }
 
 // LLMTestResult is the reviewer's answer to a made-up trade.
@@ -454,6 +470,10 @@ type LLMTestResult struct {
 	OutputTokens int64
 	Cost         domain.Micros
 	CallID       string
+	// Request is the body sent to the provider and Response its raw answer (both without
+	// the key, cut at domain.MaxLLMText), so the admin sees the whole exchange (D47).
+	Request  string
+	Response string
 }
 
 // sampleReview is the made-up trade the test sends (nothing is traded).
@@ -522,17 +542,34 @@ func (s *Service) TestLLM(ctx context.Context, p Principal, profileID string) (L
 			What: domain.MissingLLMProfile, Msg: msg, CanFix: s.canFix(p, domain.AccountView{}, domain.MissingLLMProfile), Err: domain.Invalid("apiKey", msg),
 		}
 	}
+	return s.runLLMTest(ctx, p, pr, key, "")
+}
+
+// runLLMTest reviews the made-up trade with pr and key, with the current instructions, logs
+// the call (purpose test, no account) and audits it (note follows the outcome in the audit).
+// A provider failure is a result.
+func (s *Service) runLLMTest(ctx context.Context, p Principal, pr domain.LLMProfile, key, note string) (LLMTestResult, error) {
+	instructions, err := s.reviewerInstructions(ctx)
+	if err != nil {
+		return LLMTestResult{}, fmt.Errorf("app.TestLLM: %w", err)
+	}
+	in := sampleReview
+	in.Instructions = instructions
 	start := s.d.Clock.Now()
 	// A test answers within testLLMTimeout so the browser always gets a reply before the
 	// server's write timeout (60 s) cuts the request ("Failed to fetch").
 	tctx, cancel := context.WithTimeout(ctx, testLLMTimeout)
 	defer cancel()
-	v, call, err := s.d.LLM.Review(tctx, pr.LLMConfig, key, sampleReview)
+	v, call, err := s.d.LLM.Review(tctx, pr.LLMConfig, key, in)
 	latency := s.d.Clock.Now().Sub(start)
 	if err != nil && call.Error == "" {
 		call.Error = err.Error()
 	}
 	// Logged as purpose "test", for no account (PLAN 5.5); a failed write is only logged.
+	target := pr.ID
+	if target == "" {
+		target = "unsaved:" + pr.Name
+	}
 	if lerr := s.logCall(ctx, &call, "", domain.LLMPurposeTest, pr, start); lerr != nil {
 		s.d.Log.WarnContext(ctx, "LLM test: logging the call failed", "profile", pr.ID, "err", lerr)
 		call.ID = ""
@@ -540,6 +577,7 @@ func (s *Service) TestLLM(ctx context.Context, p Principal, profileID string) (L
 	res := LLMTestResult{
 		Latency: latency, Model: call.Model, InputTokens: call.InputTokens, OutputTokens: call.OutputTokens,
 		Cost: call.CostMicros, CallID: call.ID,
+		Request: domain.Truncate(call.Prompt, domain.MaxLLMText), Response: domain.Truncate(call.Response, domain.MaxLLMText),
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -549,10 +587,131 @@ func (s *Service) TestLLM(ctx context.Context, p Principal, profileID string) (L
 		if tctx.Err() != nil {
 			res.Error = fmt.Sprintf("the provider did not answer within %d s (busy, or a slow model); try again or choose a faster model", int(testLLMTimeout/time.Second))
 		}
-		s.audit(ctx, p, "llm.test", pr.ID, "failed")
+		s.audit(ctx, p, "llm.test", target, "failed"+note)
 		return res, nil
 	}
 	res.OK, res.Verdict = true, domain.ClampVerdict(v)
-	s.audit(ctx, p, "llm.test", pr.ID, "ok "+string(res.Verdict.Kind))
+	s.audit(ctx, p, "llm.test", target, "ok "+string(res.Verdict.Kind)+note)
 	return res, nil
+}
+
+// LLMFormTest is the profile form as typed: ProfileID is the profile being edited ("" =
+// a new one), Key the key typed ("" = the stored key of ProfileID, see formKey).
+type LLMFormTest struct {
+	ProfileID string
+	Profile   domain.LLMProfile
+	Key       string
+}
+
+// TestLLMForm runs the test with the form's values before they are saved (admin, web
+// session: it may send a key to an address, PLAN 7.1.8). The call is logged as purpose
+// test under ProfileID ("" for a new profile; else an existing one) and audited with the
+// provider and address the key went to. Nothing is stored.
+func (s *Service) TestLLMForm(ctx context.Context, p Principal, req LLMFormTest) (LLMTestResult, error) {
+	if err := s.llmAdmin(p); err != nil {
+		return LLMTestResult{}, err
+	}
+	if s.d.LLM == nil {
+		return LLMTestResult{}, fmt.Errorf("the LLM reviewer is not available: %w", domain.ErrUnavailable)
+	}
+	pr := req.Profile.Normalize()
+	pr.ID = req.ProfileID
+	if err := pr.Validate(); err != nil {
+		return LLMTestResult{}, err
+	}
+	if req.ProfileID != "" { // also with a typed key: calls are only attributed to a real profile
+		_, ps, err := s.loadLLM(ctx)
+		if err != nil {
+			return LLMTestResult{}, fmt.Errorf("app.TestLLMForm: %w", err)
+		}
+		if !slices.ContainsFunc(ps, func(x domain.LLMProfile) bool { return x.ID == req.ProfileID }) {
+			return LLMTestResult{}, fmt.Errorf("LLM profile: %w", domain.ErrNotFound)
+		}
+	}
+	key, err := s.formKey(ctx, req.ProfileID, pr.LLMConfig, req.Key)
+	if err != nil {
+		return LLMTestResult{}, err
+	}
+	where := pr.Endpoint()
+	if where == "" {
+		where = "the provider's default address"
+	}
+	return s.runLLMTest(ctx, p, pr, key, fmt.Sprintf(" (form test, %s at %s)", pr.Provider, where))
+}
+
+// settingLLMInstructions holds the admin's review instructions ("" or absent = built-in).
+const settingLLMInstructions = "llm.instructions"
+
+// reviewerInstructions returns the stored instructions ("" = the built-in ones). An
+// unreadable store is an error: the caller rejects (fail closed).
+func (s *Service) reviewerInstructions(ctx context.Context) (string, error) {
+	v, err := s.d.Store.Settings().Get(ctx, settingLLMInstructions)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the review instructions: %w", err)
+	}
+	return v, nil
+}
+
+// ReviewerPromptView is how the reviewer is prompted (D47): the instructions in use and
+// whether they are the admin's, the built-in ones, the fixed rules, and what the made-up
+// test trade looks like as sent (system prompt and per-trade message).
+type ReviewerPromptView struct {
+	Instructions string
+	Custom       bool
+	Default      string
+	Rules        string
+	SampleSystem string
+	SampleUser   string
+}
+
+// ReviewerPrompt shows the review prompt (viewer).
+func (s *Service) ReviewerPrompt(ctx context.Context, p Principal) (ReviewerPromptView, error) {
+	if err := s.authorize(p, domain.PermView); err != nil {
+		return ReviewerPromptView{}, err
+	}
+	in, err := s.reviewerInstructions(ctx)
+	if err != nil {
+		return ReviewerPromptView{}, fmt.Errorf("app.ReviewerPrompt: %w", err)
+	}
+	v := ReviewerPromptView{Instructions: in, Custom: in != "", Default: domain.DefaultReviewerInstructions, Rules: domain.ReviewerRules}
+	if v.Instructions == "" {
+		v.Instructions = domain.DefaultReviewerInstructions
+	}
+	sample := sampleReview
+	sample.Instructions = in
+	if s.d.LLM != nil {
+		v.SampleSystem, v.SampleUser = s.d.LLM.Prompt(sample)
+	} else {
+		v.SampleSystem = domain.ReviewerSystemPrompt(in)
+	}
+	return v, nil
+}
+
+// SetReviewerInstructions stores the admin's review instructions (admin, web session;
+// audited). "" or the built-in text restores the built-in instructions. The fixed rules
+// always follow, and the code clamps every verdict whatever the prompt says.
+func (s *Service) SetReviewerInstructions(ctx context.Context, p Principal, text string) (ReviewerPromptView, error) {
+	if err := s.llmAdmin(p); err != nil {
+		return ReviewerPromptView{}, err
+	}
+	text = domain.NormalizeReviewerInstructions(text)
+	if err := domain.ValidateReviewerInstructions(text); err != nil {
+		return ReviewerPromptView{}, err
+	}
+	if text == domain.DefaultReviewerInstructions {
+		text = ""
+	}
+	if err := s.d.Store.Settings().Set(ctx, settingLLMInstructions, text, s.d.Clock.Now().UTC()); err != nil {
+		return ReviewerPromptView{}, fmt.Errorf("app.SetReviewerInstructions: %w", err)
+	}
+	detail := "built-in instructions"
+	if text != "" {
+		detail = fmt.Sprintf("custom instructions, %d characters", utf8.RuneCountInString(text))
+	}
+	s.audit(ctx, p, "llm.prompt", "", detail)
+	s.emit(ctx, p.Username, "llm.config_changed", domain.SeverityInfo, "LLM review prompt changed", detail)
+	return s.ReviewerPrompt(ctx, p)
 }

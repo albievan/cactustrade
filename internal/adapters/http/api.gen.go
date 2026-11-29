@@ -2948,6 +2948,14 @@ type LlmCall struct {
 	Response string `json:"response"`
 }
 
+// LlmFormTest defines model for LlmFormTest.
+type LlmFormTest struct {
+	Profile LlmProfileInput `json:"profile"`
+
+	// ProfileId the profile being edited (its stored key is used when no key is typed); absent for a new profile
+	ProfileId *string `json:"profileId,omitempty"`
+}
+
 // LlmModelsRequest defines model for LlmModelsRequest.
 type LlmModelsRequest struct {
 	// ApiKey the key typed on the page; absent = the stored key of profileId
@@ -3040,10 +3048,16 @@ type LlmTestResult struct {
 	LatencyMs   int64    `json:"latencyMs"`
 
 	// Model the model that answered (the one asked for when there was no answer)
-	Model          *string               `json:"model,omitempty"`
-	Ok             bool                  `json:"ok"`
-	OutputTokens   *int64                `json:"outputTokens,omitempty"`
-	Reason         *string               `json:"reason,omitempty"`
+	Model        *string `json:"model,omitempty"`
+	Ok           bool    `json:"ok"`
+	OutputTokens *int64  `json:"outputTokens,omitempty"`
+	Reason       *string `json:"reason,omitempty"`
+
+	// Request the request body sent to the provider (never the key; cut at 32 KiB)
+	Request *string `json:"request,omitempty"`
+
+	// Response the provider's raw answer, also an error body (cut at 32 KiB)
+	Response       *string               `json:"response,omitempty"`
 	SizeMultiplier *float32              `json:"sizeMultiplier,omitempty"`
 	Verdict        *LlmTestResultVerdict `json:"verdict,omitempty"`
 }
@@ -3720,6 +3734,31 @@ type ReviewCheck struct {
 	Detail *string `json:"detail,omitempty"`
 	Pass   bool    `json:"pass"`
 	Rule   string  `json:"rule"`
+}
+
+// ReviewerInstructions defines model for ReviewerInstructions.
+type ReviewerInstructions struct {
+	// Instructions at most 8000 characters; empty = the built-in instructions
+	Instructions string `json:"instructions"`
+}
+
+// ReviewerPrompt defines model for ReviewerPrompt.
+type ReviewerPrompt struct {
+	// Custom an admin changed them (false = the built-in ones)
+	Custom              bool   `json:"custom"`
+	DefaultInstructions string `json:"defaultInstructions"`
+
+	// Instructions the instructions in use
+	Instructions string `json:"instructions"`
+
+	// Rules the fixed answer rules that always follow the instructions
+	Rules string `json:"rules"`
+
+	// SampleSystem the system prompt as sent (instructions + rules)
+	SampleSystem string `json:"sampleSystem"`
+
+	// SampleUser the per-trade message for the made-up test trade (a real review shows the real trade the same way)
+	SampleUser string `json:"sampleUser"`
 }
 
 // RiskLimits defines model for RiskLimits.
@@ -4662,8 +4701,14 @@ type CreateLlmProfileJSONRequestBody = LlmProfileInput
 // UpdateLlmProfileJSONRequestBody defines body for UpdateLlmProfile for application/json ContentType.
 type UpdateLlmProfileJSONRequestBody = LlmProfileInput
 
+// SetReviewerPromptJSONRequestBody defines body for SetReviewerPrompt for application/json ContentType.
+type SetReviewerPromptJSONRequestBody = ReviewerInstructions
+
 // SetResearchSettingsJSONRequestBody defines body for SetResearchSettings for application/json ContentType.
 type SetResearchSettingsJSONRequestBody = ResearchConfig
+
+// TestLlmFormJSONRequestBody defines body for TestLlmForm for application/json ContentType.
+type TestLlmFormJSONRequestBody = LlmFormTest
 
 // SetMyPreferencesJSONRequestBody defines body for SetMyPreferences for application/json ContentType.
 type SetMyPreferencesJSONRequestBody = PreferencesPatch
@@ -4946,12 +4991,21 @@ type ServerInterface interface {
 	// TestLlmProfile Ask a profile about a made-up trade (admin; nothing is traded)
 	// (POST /api/v1/llm/profiles/{id}/test)
 	TestLlmProfile(w http.ResponseWriter, r *http.Request, id string)
+	// GetReviewerPrompt How the reviewer is prompted - the instructions, the fixed rules and the made-up test trade as sent (viewer)
+	// (GET /api/v1/llm/prompt)
+	GetReviewerPrompt(w http.ResponseWriter, r *http.Request)
+	// SetReviewerPrompt Store the reviewer's instructions (admin, web UI; audited). Empty restores the built-in ones; the fixed rules always follow.
+	// (PUT /api/v1/llm/prompt)
+	SetReviewerPrompt(w http.ResponseWriter, r *http.Request)
 	// GetResearchSettings Web research settings (R29) - the LLM profile, shares per run, runs per day (viewer)
 	// (GET /api/v1/llm/research)
 	GetResearchSettings(w http.ResponseWriter, r *http.Request)
 	// SetResearchSettings Store the web research settings (admin, web UI). The profile's provider must have a built-in web search.
 	// (PUT /api/v1/llm/research)
 	SetResearchSettings(w http.ResponseWriter, r *http.Request)
+	// TestLlmForm Test the profile form as typed, before saving (admin, web UI; nothing is stored or traded). The key typed, or the stored key of profileId when provider and address are unchanged.
+	// (POST /api/v1/llm/test)
+	TestLlmForm(w http.ResponseWriter, r *http.Request)
 	// GetLlmUsage LLM calls of the last days per profile and purpose, with tokens and cost (admin)
 	// (GET /api/v1/llm/usage)
 	GetLlmUsage(w http.ResponseWriter, r *http.Request, params GetLlmUsageParams)
@@ -7128,6 +7182,34 @@ func (siw *ServerInterfaceWrapper) TestLlmProfile(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetReviewerPrompt operation middleware
+func (siw *ServerInterfaceWrapper) GetReviewerPrompt(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReviewerPrompt(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetReviewerPrompt operation middleware
+func (siw *ServerInterfaceWrapper) SetReviewerPrompt(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetReviewerPrompt(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetResearchSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetResearchSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -7147,6 +7229,20 @@ func (siw *ServerInterfaceWrapper) SetResearchSettings(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetResearchSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestLlmForm operation middleware
+func (siw *ServerInterfaceWrapper) TestLlmForm(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestLlmForm(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8751,6 +8847,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/llm/profiles/{id}", wrapper.DeleteLlmProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/llm/profiles/{id}", wrapper.UpdateLlmProfile)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/llm/profiles/{id}/test", wrapper.TestLlmProfile)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/llm/test", wrapper.TestLlmForm)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/llm/prompt", wrapper.GetReviewerPrompt)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/llm/prompt", wrapper.SetReviewerPrompt)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/llm/models", wrapper.ListLlmModels)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/llm/usage", wrapper.GetLlmUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/statements/schedules", wrapper.ListStatementSchedules)

@@ -152,3 +152,76 @@ describe("LlmReviewer missing key (R22)", () => {
     expect(screen.queryByRole("group", { name: "Actions for DeepSeek desk" })).not.toBeInTheDocument(); // its card became the form
   });
 });
+
+describe("LlmReviewer test connection and prompt (D47)", () => {
+  const prompt = { instructions: "Built-in text.", custom: false, defaultInstructions: "Built-in text.", rules: "Answer with JSON only.",
+    sampleSystem: "Built-in text.\n\nAnswer with JSON only.", sampleUser: "Proposed trade: LONG" };
+
+  function serve(testAnswer: unknown) {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (init?.body) sent.push({ url, body: JSON.parse(String(init.body)) });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/llm/test")) return json(testAnswer);
+      if (url.endsWith("/api/v1/llm/prompt") && init?.method === "PUT") {
+        const t = (JSON.parse(String(init.body)) as { instructions: string }).instructions;
+        return json({ ...prompt, instructions: t || prompt.instructions, custom: t !== "", sampleSystem: (t || prompt.instructions) + "\n\nAnswer with JSON only." });
+      }
+      if (url.endsWith("/api/v1/llm/prompt")) return json(prompt);
+      if (url.endsWith("/api/v1/llm")) return json(llm);
+      return new Response("{}", { status: 404 });
+    });
+    return sent;
+  }
+
+  it("tests the new profile form as typed and shows the answer and the whole exchange", async () => {
+    const sent = serve({ ok: true, verdict: "approve", reason: "consistent", latencyMs: 812, model: "m1", inputTokens: 10, outputTokens: 5,
+      request: "{\"model\":\"m1\"}", response: "{\"choices\":[]}" });
+    render(<SessionProvider><LlmReviewer /></SessionProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Add profile/ }));
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-typed" } });
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "m1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Test connection/ }));
+    expect(await screen.findByText(/it works/)).toBeInTheDocument();
+    expect(screen.getByText(/consistent/)).toBeInTheDocument();
+    expect(screen.getByTestId("test-request").textContent).toContain("\"model\": \"m1\"");
+    expect(screen.getByTestId("test-response").textContent).toContain("\"choices\"");
+    const t = sent.find((s) => s.url.endsWith("/api/v1/llm/test"));
+    expect(t?.body).toMatchObject({ profile: { provider: "anthropic", model: "m1", apiKey: "sk-typed" } });
+    expect(t?.body).not.toHaveProperty("profileId");
+    // changing what was tested drops the result
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "m2" } });
+    expect(screen.queryByTestId("form-test")).not.toBeInTheDocument();
+  });
+
+  it("shows a failed test's whole error", async () => {
+    const long = "HTTP 404: the provider does not know this model or address: " + "x".repeat(400);
+    serve({ ok: false, error: long, latencyMs: 90, response: "{\"error\":{\"message\":\"model not found\"}}" });
+    render(<SessionProvider><LlmReviewer /></SessionProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Add profile/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Test connection/ }));
+    expect(await screen.findByText(/it failed/)).toBeInTheDocument();
+    expect(screen.getByTestId("test-error-text").textContent).toBe(long);
+    expect(screen.getByTestId("test-response").textContent).toContain("model not found");
+  });
+
+  it("shows the prompt and lets an admin change and restore the instructions", async () => {
+    const sent = serve({ ok: true });
+    render(<SessionProvider><LlmReviewer /></SessionProvider>);
+    const box = await screen.findByLabelText(/Instructions \(the pre-prompt\)/);
+    expect(box).toHaveValue("Built-in text.");
+    expect(screen.getByTestId("prompt-rules").textContent).toBe("Answer with JSON only.");
+    expect(screen.getByTestId("prompt-user").textContent).toContain("Proposed trade");
+    expect(screen.getByText("built-in")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Be strict." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save instructions" }));
+    expect(await screen.findByText("your instructions")).toBeInTheDocument();
+    expect(screen.getByTestId("prompt-system").textContent).toContain("Be strict.");
+    fireEvent.click(screen.getByRole("button", { name: "Restore built-in" }));
+    expect(await screen.findByText(/Built-in instructions restored/)).toBeInTheDocument();
+    expect(sent.filter((s) => s.url.endsWith("/api/v1/llm/prompt")).map((s) => s.body))
+      .toEqual([{ instructions: "Be strict." }, { instructions: "" }]);
+  });
+});

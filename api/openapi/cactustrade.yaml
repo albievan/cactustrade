@@ -2420,6 +2420,57 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/llm/test:
+    post:
+      tags: [llm]
+      operationId: testLlmForm
+      summary: Test the profile form as typed, before saving (admin, web UI; nothing is stored or traded). The key typed, or the stored key of profileId when provider and address are unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LlmFormTest" }
+      responses:
+        "200":
+          description: Result (a provider failure is ok=false with the reason)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmTestResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/llm/prompt:
+    get:
+      tags: [llm]
+      operationId: getReviewerPrompt
+      summary: How the reviewer is prompted - the instructions, the fixed rules and the made-up test trade as sent (viewer)
+      responses:
+        "200":
+          description: The prompt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewerPrompt" }
+        "401": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [llm]
+      operationId: setReviewerPrompt
+      summary: Store the reviewer's instructions (admin, web UI; audited). Empty restores the built-in ones; the fixed rules always follow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReviewerInstructions" }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReviewerPrompt" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/llm/models:
     post:
       tags: [llm]
@@ -3912,6 +3963,29 @@ components:
         outputTokens: { type: integer, format: int64 }
         costUsd: { $ref: "#/components/schemas/UsdCost" }
         callId: { type: string, description: "the logged call (purpose test); absent when it could not be logged" }
+        request: { type: string, description: "the request body sent to the provider (never the key; cut at 32 KiB)" }
+        response: { type: string, description: "the provider's raw answer, also an error body (cut at 32 KiB)" }
+    LlmFormTest:
+      type: object
+      required: [profile]
+      properties:
+        profile: { $ref: "#/components/schemas/LlmProfileInput" }
+        profileId: { type: string, maxLength: 64, description: "the profile being edited (its stored key is used when no key is typed); absent for a new profile" }
+    ReviewerPrompt:
+      type: object
+      required: [instructions, custom, defaultInstructions, rules, sampleSystem, sampleUser]
+      properties:
+        instructions: { type: string, description: "the instructions in use" }
+        custom: { type: boolean, description: "an admin changed them (false = the built-in ones)" }
+        defaultInstructions: { type: string }
+        rules: { type: string, description: "the fixed answer rules that always follow the instructions" }
+        sampleSystem: { type: string, description: "the system prompt as sent (instructions + rules)" }
+        sampleUser: { type: string, description: "the per-trade message for the made-up test trade (a real review shows the real trade the same way)" }
+    ReviewerInstructions:
+      type: object
+      required: [instructions]
+      properties:
+        instructions: { type: string, maxLength: 40000, description: "at most 8000 characters; empty = the built-in instructions" }
     Platform:
       type: string
       enum: [etoro, trading212, saxo, tiger]

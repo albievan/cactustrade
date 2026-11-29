@@ -233,3 +233,39 @@ func TestAnthropic(t *testing.T) {
 		t.Fatal("models without key")
 	}
 }
+
+// TestCustomInstructions: the admin's instructions open the system prompt and the fixed
+// rules always follow, on both API families (D47); "" sends the built-in ones.
+func TestCustomInstructions(t *testing.T) {
+	var openaiSys, anthSys string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(b, &body)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/v1/messages") {
+			anthSys = body["system"].([]any)[0].(map[string]any)["text"].(string)
+			_, _ = io.WriteString(w, `{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","stop_reason":"end_turn",
+				"content":[{"type":"text","text":"{\"verdict\":\"reject\",\"sizeMultiplier\":0,\"reason\":\"no\"}"}],"usage":{"input_tokens":1,"output_tokens":1}}`)
+			return
+		}
+		openaiSys = body["messages"].([]any)[0].(map[string]any)["content"].(string)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{\"verdict\":\"reject\",\"sizeMultiplier\":0,\"reason\":\"no\"}"}}]}`)
+	}))
+	defer srv.Close()
+	c := New(srv.Client())
+	c.anthropicOpts = []option.RequestOption{option.WithBaseURL(srv.URL)}
+	in := sample()
+	in.Instructions = "Be strict about penny stocks."
+	want := "Be strict about penny stocks.\n\n" + domain.ReviewerRules
+	if _, _, err := c.Review(context.Background(), domain.LLMConfig{Provider: "openai", Model: "m", BaseURL: srv.URL + "/v1"}, "sk-test", in); err != nil || openaiSys != want {
+		t.Fatalf("openai system = %q %v", openaiSys, err)
+	}
+	if _, _, err := c.Review(context.Background(), domain.LLMConfig{Provider: "anthropic"}, "sk-ant-test", in); err != nil || anthSys != want {
+		t.Fatalf("anthropic system = %q %v", anthSys, err)
+	}
+	sys, user := c.Prompt(sample())
+	if sys != domain.ReviewerSystemPrompt("") || !strings.HasPrefix(sys, domain.DefaultReviewerInstructions) || user != UserPrompt(sample()) {
+		t.Fatalf("Prompt() = %q / %q", sys, user)
+	}
+}

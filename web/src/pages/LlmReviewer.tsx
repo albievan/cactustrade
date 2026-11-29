@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, errorText, type LlmProfile, type LlmProfileInput, type LlmSetup, type LlmTestResult, type LlmUsage, type LlmUsageRow } from "../lib/api";
+import { api, errorText, type LlmProfile, type LlmProfileInput, type LlmSetup, type LlmTestResult, type LlmUsage, type LlmUsageRow, type ReviewerPrompt } from "../lib/api";
 import { useSession } from "../lib/session";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -139,6 +139,7 @@ export function LlmReviewer() {
           </div>
         ))}
       </div>
+      <div className="mt-4"><PromptCard admin={admin} /></div>
       <div className="mt-4"><ResearchSettings setup={setup} admin={admin} /></div>
       {seesUsage && <UsageCard setup={setup} />}
     </>
@@ -164,7 +165,8 @@ function UsageCard({ setup }: { setup: LlmSetup }) {
   useEffect(() => {
     api.llmUsage(days).then((u) => { setUsage(u); setError(""); }).catch((e) => setError(errorText(e)));
   }, [days]);
-  const name = (r: LlmUsageRow) => r.profileName || (setup.profiles.find((p) => p.id === r.profileId)?.name ?? "deleted profile");
+  const name = (r: LlmUsageRow) => r.profileName || (r.profileId === "" ? "tested before saving"
+    : setup.profiles.find((p) => p.id === r.profileId)?.name ?? "deleted profile");
   return (
     <div className="card mt-4">
       <div className="card-header d-flex align-items-center gap-2">
@@ -234,16 +236,104 @@ export function ProviderLogo({ provider, label }: { provider: string; label: str
   );
 }
 
-function TestResult({ r }: { r: LlmTestResult }) {
-  return r.ok ? (
-    <div className="alert alert-success small py-2 mt-3 mb-0" role="status">
-      Answered <strong>{r.verdict}</strong>{r.verdict === "reduce" && <> to {Math.round((r.sizeMultiplier ?? 0) * 100)} %</>} in {r.latencyMs} ms: “{r.reason}”
-      <TestUsage r={r} />
+export function TestResult({ r }: { r: LlmTestResult }) {
+  return (
+    <div className="mt-3" data-testid="test-result">
+      {r.ok ? (
+        <div className="alert alert-success small py-2 mb-0" role="status">
+          Answered <strong>{r.verdict}</strong>{r.verdict === "reduce" && <> to {Math.round((r.sizeMultiplier ?? 0) * 100)} %</>} in {r.latencyMs} ms: “{r.reason}”
+          <TestUsage r={r} />
+        </div>
+      ) : (
+        <div className="alert alert-warning small py-2 mb-0 text-break test-error" role="alert">
+          No usable answer ({r.latencyMs} ms). A real idea would be rejected. The error:
+          <pre className="mb-0 mt-1" data-testid="test-error-text">{r.error}</pre>
+          <TestUsage r={r} />
+        </div>
+      )}
+      {(r.request || r.response) && <Exchange r={r} />}
     </div>
-  ) : (
-    <div className="alert alert-warning small py-2 mt-3 mb-0 text-break test-error" role="alert">
-      No usable answer ({r.latencyMs} ms): {r.error}. A real idea would be rejected.
-      <TestUsage r={r} />
+  );
+}
+
+// pretty shows JSON indented (other text as it came).
+function pretty(s?: string): string {
+  if (!s) return "(nothing)";
+  try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; }
+}
+
+// Exchange: exactly what was sent to the provider (never the key) and its raw answer.
+function Exchange({ r }: { r: LlmTestResult }) {
+  return (
+    <details className="small mt-2" data-testid="test-exchange">
+      <summary>Full request and answer</summary>
+      <div className="fw-semibold mt-2">Sent to the provider (the key is never shown)</div>
+      <pre className="llm-text border rounded p-2 mb-2" data-testid="test-request">{pretty(r.request)}</pre>
+      <div className="fw-semibold">The provider&apos;s answer, as received</div>
+      <pre className="llm-text border rounded p-2 mb-0" data-testid="test-response">{pretty(r.response)}</pre>
+    </details>
+  );
+}
+
+// PromptCard: how the reviewer is asked (D47). The instructions (the "pre prompt") can be
+// changed by an admin; the answer rules after them are fixed, and the code still only lets
+// a verdict approve, shrink or reject.
+function PromptCard({ admin }: { admin: boolean }) {
+  const [p, setP] = useState<ReviewerPrompt | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [msg, setMsg] = useState("");
+  const show = (v: ReviewerPrompt) => { setP(v); setText(v.instructions); };
+  useEffect(() => { api.reviewerPrompt().then(show).catch((e) => setError(errorText(e))); }, []);
+  async function save(instructions: string, done: string) {
+    setBusy(true); setError(""); setMsg("");
+    try { show(await api.setReviewerPrompt(instructions)); setMsg(done); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  const chars = [...text].length;
+  return (
+    <div className="card" data-testid="prompt-card">
+      <div className="card-header d-flex align-items-center gap-2">
+        <h2 className="h5 mb-0 flex-grow-1">Review prompt</h2>
+        {p && (p.custom ? <span className="badge text-bg-warning">your instructions</span> : <span className="badge text-bg-light border">built-in</span>)}
+      </div>
+      <div className="card-body">
+        <p className="small text-secondary">
+          Every review sends one <strong>system prompt</strong> (the instructions below, then the fixed answer rules) and one
+          <strong> message</strong> describing the trade. Whatever the prompt says, the reviewer can only approve, shrink or reject:
+          cactusTrade ignores any larger size and never lets it trade. Tests from this page use the instructions in force.
+        </p>
+        {error && <div className="alert alert-danger small" role="alert">{error}</div>}
+        {msg && <div className="alert alert-success small" role="status">{msg}</div>}
+        {p && (
+          <>
+            <label className="form-label fw-semibold" htmlFor="instructions">1. Instructions (the pre-prompt)</label>
+            {admin ? (
+              <>
+                <textarea id="instructions" className="form-control font-monospace small" rows={8} value={text}
+                  onChange={(e) => setText(e.target.value)} />
+                <div className="form-text">{chars.toLocaleString()} / 8,000 characters. Saved and audited; empty = the built-in instructions.</div>
+                <div className="d-flex flex-wrap gap-2 mt-2">
+                  <button className="btn btn-success btn-sm" disabled={busy || text === p.instructions}
+                    onClick={() => void save(text, "Instructions saved and audited. The next review uses them.")}>Save instructions</button>
+                  <button className="btn btn-outline-secondary btn-sm" disabled={busy || text === p.instructions} onClick={() => setText(p.instructions)}>Undo changes</button>
+                  <button className="btn btn-outline-secondary btn-sm" disabled={busy || !p.custom}
+                    onClick={() => void save("", "Built-in instructions restored.")}>Restore built-in</button>
+                </div>
+              </>
+            ) : <pre id="instructions" className="llm-text border rounded p-2">{p.instructions}</pre>}
+            <div className="fw-semibold mt-3">2. Answer rules (fixed, always added)</div>
+            <pre className="llm-text border rounded p-2" data-testid="prompt-rules">{p.rules}</pre>
+            <details className="small">
+              <summary>What a review sends, using the test trade</summary>
+              <div className="fw-semibold mt-2">System prompt</div>
+              <pre className="llm-text border rounded p-2" data-testid="prompt-system">{p.sampleSystem}</pre>
+              <div className="fw-semibold">Message (a real review describes the real trade the same way)</div>
+              <pre className="llm-text border rounded p-2 mb-0" data-testid="prompt-user">{p.sampleUser}</pre>
+            </details>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -273,8 +363,10 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [test, setTest] = useState<LlmTestResult | null>(null);
   const provider = setup.providers.find((x) => x.id === p.provider);
-  const set = (patch: Partial<LlmProfileInput>) => setP({ ...p, ...patch });
+  // a test result belongs to what was tested: any change clears it
+  const set = (patch: Partial<LlmProfileInput>) => { setP({ ...p, ...patch }); setTest(null); };
   const providerChanged = !!id && (p.provider !== initial.provider || p.baseUrl !== initial.baseUrl);
   async function loadModels() {
     setBusy("models"); setError(""); setNote("");
@@ -283,6 +375,14 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
       setModels(m);
       setNote(`${m.length} models: pick one from the list or type it.`);
       if (!p.model && m.length > 0) set({ model: m[0] });
+    } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
+  }
+  // testConnection reviews the made-up trade with what is typed, before anything is saved
+  // (the typed key, or the saved one while provider and address are unchanged).
+  async function testConnection() {
+    setBusy("test"); setError(""); setTest(null);
+    try {
+      setTest(await api.testLlmForm({ profile: { ...p, ...(key ? { apiKey: key } : {}) }, ...(id ? { profileId: id } : {}) }));
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   }
   async function save(e: FormEvent) {
@@ -309,7 +409,7 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
       </div>
       <div className="col-md-4">
         <label className="form-label fw-semibold" htmlFor="key">API key</label>
-        <input id="key" type="password" autoComplete="off" className="form-control" value={key} onChange={(e) => setKey(e.target.value.trim())}
+        <input id="key" type="password" autoComplete="off" className="form-control" value={key} onChange={(e) => { setKey(e.target.value.trim()); setTest(null); }}
           placeholder={keySet && !providerChanged ? "set — type to replace" : provider?.keyRequired ? "required" : "optional"} />
         <div className="form-text">Encrypted, write-only.{providerChanged && keySet ? " Changing provider or address needs the key again." : ""}</div>
       </div>
@@ -364,9 +464,16 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
         <div className="form-text">What the provider charges, from its price list (up to 6 decimals). Empty = unknown: every call&apos;s
           cost is then shown as unknown. Used only to show what the reviews cost.</div>
       </div>
-      {error && <div className="col-12"><div className="alert alert-danger mb-0" role="alert">{error}</div></div>}
-      <div className="col-12 d-flex gap-2">
+      {error && <div className="col-12"><div className="alert alert-danger mb-0 text-break" role="alert">{error}</div></div>}
+      {test && <div className="col-12" data-testid="form-test">
+        <div className="fw-semibold small">Test connection: {test.ok ? "it works" : "it failed"} (nothing was saved)</div>
+        <TestResult r={test} />
+      </div>}
+      <div className="col-12 d-flex flex-wrap gap-2">
         <button className="btn btn-success" disabled={!!busy}>{busy === "save" ? "Saving…" : id ? "Save profile" : "Add profile"}</button>
+        <button type="button" className="btn btn-outline-success" disabled={!!busy} onClick={() => void testConnection()}
+          title="Ask the provider about a made-up trade with these settings; nothing is saved or traded">
+          {busy === "test" ? <><span className="spinner-border spinner-border-sm me-1" />Testing…</> : <><i className="bi bi-plug me-1" />Test connection</>}</button>
         <button type="button" className="btn btn-outline-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </div></form>

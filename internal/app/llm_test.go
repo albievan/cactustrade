@@ -16,11 +16,12 @@ type fakeReviewer struct {
 	err    error
 	gotKey string
 	gotCfg domain.LLMConfig
+	gotIn  ports.ReviewInput
 	calls  int
 }
 
-func (f *fakeReviewer) Review(_ context.Context, c domain.LLMConfig, k string, _ ports.ReviewInput) (domain.Verdict, domain.LLMCall, error) {
-	f.gotCfg, f.gotKey = c, k
+func (f *fakeReviewer) Review(_ context.Context, c domain.LLMConfig, k string, in ports.ReviewInput) (domain.Verdict, domain.LLMCall, error) {
+	f.gotCfg, f.gotKey, f.gotIn = c, k, in
 	f.calls++
 	call := domain.LLMCall{Provider: c.Provider, Model: "served-" + c.Model, Prompt: "{}", InputTokens: 100, OutputTokens: 20}
 	if f.err != nil {
@@ -32,6 +33,10 @@ func (f *fakeReviewer) Review(_ context.Context, c domain.LLMConfig, k string, _
 func (f *fakeReviewer) Models(_ context.Context, _ domain.LLMConfig, k string) ([]string, error) {
 	f.gotKey = k
 	return []string{"m1", "m2"}, f.err
+}
+
+func (f *fakeReviewer) Prompt(in ports.ReviewInput) (string, string) {
+	return domain.ReviewerSystemPrompt(in.Instructions), "trade: " + in.Candidate.Reason
 }
 
 func sp(s string) *string { return &s }

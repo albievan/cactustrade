@@ -51,13 +51,6 @@ func New(h *http.Client) *Client {
 	return &Client{HTTP: &hc}
 }
 
-// systemPrompt is the reviewer's whole job description.
-const systemPrompt = `You are the risk reviewer of an automated share-trading system. A statistical model has proposed one trade in a share: either a long (buying the real share) or a short (a CFD sold short), never leveraged, always with a stop-loss, and closed before the market closes the same day. A short loses when the price rises. A deterministic risk engine will check every limit after you; your job is judgement the numbers may miss: is the stated reason consistent with the recent prices, is the stop sensible, is anything about this trade surprising or worrying?
-
-You can only approve the trade at its proposed size, reduce it (sizeMultiplier between 0 and 1), or reject it. You can never increase it or propose another trade. When in doubt, reduce or reject.
-
-Answer with JSON only: {"verdict": "approve" | "reduce" | "reject", "sizeMultiplier": number, "reason": "one or two sentences"}.`
-
 // verdictSchema is the structured-output schema for providers that support it.
 var verdictSchema = map[string]any{
 	"type": "object",
@@ -76,7 +69,13 @@ type verdictJSON struct {
 	Reason         string  `json:"reason"`
 }
 
-// UserPrompt renders the trade for the reviewer (exported for the setup page's preview).
+// Prompt returns the system prompt (the admin's instructions, then the fixed rules; D47) and
+// the per-trade message.
+func (c *Client) Prompt(in ports.ReviewInput) (system, user string) {
+	return domain.ReviewerSystemPrompt(in.Instructions), UserPrompt(in)
+}
+
+// UserPrompt renders the trade for the reviewer.
 func UserPrompt(in ports.ReviewInput) string {
 	c := in.Candidate
 	var b strings.Builder
@@ -169,10 +168,11 @@ func (c *Client) Review(ctx context.Context, cfg domain.LLMConfig, apiKey string
 	start := c.clock()
 	var v domain.Verdict
 	var err error
+	system, prompt := c.Prompt(in)
 	if p.Anthropic {
-		v, err = c.reviewAnthropic(ctx, cfg, apiKey, UserPrompt(in), &call)
+		v, err = c.reviewAnthropic(ctx, cfg, apiKey, system, prompt, &call)
 	} else {
-		v, err = c.reviewOpenAI(ctx, cfg, apiKey, UserPrompt(in), &call)
+		v, err = c.reviewOpenAI(ctx, cfg, apiKey, system, prompt, &call)
 	}
 	call.Latency = c.clock().Sub(start)
 	if err != nil {
@@ -280,11 +280,11 @@ func (r *recorder) into(call *domain.LLMCall) {
 	call.Response = string(r.resp)
 }
 
-func (c *Client) reviewAnthropic(ctx context.Context, cfg domain.LLMConfig, apiKey, prompt string, call *domain.LLMCall) (domain.Verdict, error) {
+func (c *Client) reviewAnthropic(ctx context.Context, cfg domain.LLMConfig, apiKey, system, prompt string, call *domain.LLMCall) (domain.Verdict, error) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     call.Model,
 		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: systemPrompt}},
+		System:    []anthropic.BetaTextBlockParam{{Text: system}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(prompt))},
 		OutputConfig: anthropic.BetaOutputConfigParam{
 			Effort: anthropic.BetaOutputConfigEffortMedium,
@@ -420,10 +420,10 @@ type chatResponse struct {
 	} `json:"usage"`
 }
 
-func (c *Client) reviewOpenAI(ctx context.Context, cfg domain.LLMConfig, apiKey, prompt string, call *domain.LLMCall) (domain.Verdict, error) {
+func (c *Client) reviewOpenAI(ctx context.Context, cfg domain.LLMConfig, apiKey, system, prompt string, call *domain.LLMCall) (domain.Verdict, error) {
 	body, err := json.Marshal(chatRequest{
 		Model:          cfg.Model,
-		Messages:       []chatMessage{{Role: "system", Content: systemPrompt}, {Role: "user", Content: prompt}},
+		Messages:       []chatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompt}},
 		ResponseFormat: map[string]string{"type": "json_object"},
 	})
 	if err != nil {
