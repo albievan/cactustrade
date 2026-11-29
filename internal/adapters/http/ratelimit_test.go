@@ -268,3 +268,73 @@ func TestRateLimitPreferences(t *testing.T) {
 		t.Fatalf("a %d-byte body: %d", len(big), code)
 	}
 }
+
+// TestReminderLimiter is PLAN R54.6 (OD44): username reminders are limited to 5 an hour per
+// e-mail address (lower-cased, trimmed) and 20 per 15 minutes per address of the caller, in
+// their own buckets: they use up neither sign-in attempts nor password-reset requests.
+func TestReminderLimiter(t *testing.T) {
+	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	newL := func() *loginLimiter {
+		l := newLoginLimiter()
+		l.now = func() time.Time { return now }
+		return l
+	}
+	tests := []struct {
+		name string
+		run  func(l *loginLimiter) (bool, time.Duration)
+		ok   bool
+	}{
+		{"6th for one address, any case and spaces", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 5 {
+				l.ReminderRequest(fmt.Sprintf("10.0.0.%d", i), "bob@example.com")
+			}
+			return l.ReminderRequest("10.0.0.9", "  BOB@Example.com ")
+		}, false},
+		{"another address is free", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 5 {
+				l.ReminderRequest(fmt.Sprintf("10.0.0.%d", i), "bob@example.com")
+			}
+			return l.ReminderRequest("10.0.0.9", "carol@example.com")
+		}, true},
+		{"21st from one caller", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 20 {
+				l.ReminderRequest("10.0.0.1", fmt.Sprintf("u%d@example.com", i))
+			}
+			return l.ReminderRequest("10.0.0.1", "new@example.com")
+		}, false},
+		{"an hour later the address is free", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 5 {
+				l.ReminderRequest(fmt.Sprintf("10.0.0.%d", i), "bob@example.com")
+			}
+			now = now.Add(time.Hour)
+			return l.ReminderRequest("10.0.0.9", "bob@example.com")
+		}, true},
+		{"reset requests are not counted", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 20 {
+				l.ResetRequest("10.0.0.1", fmt.Sprintf("user%d", i))
+			}
+			return l.ReminderRequest("10.0.0.1", "bob@example.com")
+		}, true},
+		{"reminders use up no sign-ins or resets", func(l *loginLimiter) (bool, time.Duration) {
+			for i := range 20 {
+				l.ReminderRequest("10.0.0.1", fmt.Sprintf("u%d@example.com", i))
+			}
+			if ok, _ := l.ResetRequest("10.0.0.1", "admin"); !ok {
+				return false, 0
+			}
+			ok, _, _ := l.SignIn("10.0.0.1", "admin")
+			return ok, 0
+		}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ok, wait := tt.run(newL())
+			if ok != tt.ok {
+				t.Fatalf("ok = %v, want %v", ok, tt.ok)
+			}
+			if !ok && wait <= 0 {
+				t.Fatalf("refused without a wait: %v", wait)
+			}
+		})
+	}
+}

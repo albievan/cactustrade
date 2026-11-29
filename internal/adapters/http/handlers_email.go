@@ -144,8 +144,28 @@ func (s *Server) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// ConfirmPasswordReset sets a new password with a link's token. Bad tokens are limited per
-// address only (PLAN 7.1.5).
+// RequestUsernameReminder e-mails every username on an address to it. The answer is the same
+// whether or not anyone matched (PLAN R54, OD44). Requests are limited per address of the
+// caller and per e-mail address in their own buckets: never failed sign-ins.
+func (s *Server) RequestUsernameReminder(w http.ResponseWriter, r *http.Request) {
+	var req UsernameReminderRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	ip := state(r).ip
+	if ok, wait := s.limiter.ReminderRequest(ip, req.Email); !ok {
+		tooMany(w, r, wait)
+		return
+	}
+	if err := s.svc.RequestUsernameReminder(r.Context(), req.Email, ip); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// ConfirmPasswordReset sets a new password with a link's token: a reset link, or an
+// invitation's (activation, PLAN R54). Bad tokens are limited per address only (PLAN 7.1.5).
 func (s *Server) ConfirmPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var req PasswordResetConfirm
 	if !decode(w, r, &req) {

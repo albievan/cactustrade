@@ -1220,6 +1220,21 @@ type AccountKeys struct {
 	UserKeySet bool `json:"userKeySet"`
 }
 
+// AccountMailStatus defines model for AccountMailStatus.
+type AccountMailStatus struct {
+	// Available password reset, username reminders and invitations by e-mail work
+	Available bool `json:"available"`
+
+	// Missing Setup an action needs and does not have yet (R22). trading_budget: Risk limits; account_keys: the account's keys (Platform accounts); account: no eToro account (Platform accounts); watchlist: the watchlist is empty; reconcile: run a reconciliation; kill_reset: an admin resets the kill switch; llm_profile: the LLM reviewer has no usable default profile or key; email_server: no mail server (E-mail); public_url: the deployment setting CACTUSTRADE_PUBLIC_URL is not set.
+	Missing *Missing `json:"missing,omitempty"`
+
+	// PublicUrl the server's public address (CACTUSTRADE_PUBLIC_URL), "" when not set
+	PublicUrl string `json:"publicUrl"`
+
+	// Reason why not, for people ("" when available)
+	Reason string `json:"reason"`
+}
+
 // AccountRef defines model for AccountRef.
 type AccountRef struct {
 	AccountId string `json:"accountId"`
@@ -1923,9 +1938,18 @@ type CreateApiKeyRequest struct {
 
 // CreateUserRequest defines model for CreateUserRequest.
 type CreateUserRequest struct {
-	Password string `json:"password"`
-	Role     Role   `json:"role"`
-	Username string `json:"username"`
+	Email *string `json:"email,omitempty"`
+
+	// FirstName 1–64 characters, no control characters
+	FirstName string `json:"firstName"`
+
+	// LastName 1–64 characters, no control characters
+	LastName string `json:"lastName"`
+
+	// Password Omitted (or empty): the user gets an invitation by e-mail to choose one (needs an e-mail address and account e-mails set up; otherwise 400 says why).
+	Password *string `json:"password,omitempty"`
+	Role     Role    `json:"role"`
+	Username string  `json:"username"`
 }
 
 // CreatedApiKey defines model for CreatedApiKey.
@@ -3405,7 +3429,7 @@ type ProfileInput struct {
 
 // PublicStatus defines model for PublicStatus.
 type PublicStatus struct {
-	// PasswordResetAvailable "Forgot password" works (mail server and public address set)
+	// PasswordResetAvailable Account e-mails work (mail server and public address set): "forgot password", "forgot username" and invitations. Only a boolean: why not is shown to admins (GET /users/account-mail).
 	PasswordResetAvailable bool   `json:"passwordResetAvailable"`
 	Version                string `json:"version"`
 }
@@ -4134,7 +4158,16 @@ type TradingMode string
 
 // UpdateUserRequest defines model for UpdateUserRequest.
 type UpdateUserRequest struct {
-	Disabled *bool   `json:"disabled,omitempty"`
+	Disabled *bool `json:"disabled,omitempty"`
+
+	// Email "" removes it; not your own (Your account)
+	Email *string `json:"email,omitempty"`
+
+	// FirstName "" clears it
+	FirstName *string `json:"firstName,omitempty"`
+
+	// LastName "" clears it
+	LastName *string `json:"lastName,omitempty"`
 	Password *string `json:"password,omitempty"`
 	Role     *Role   `json:"role,omitempty"`
 }
@@ -4146,15 +4179,32 @@ type UsdCost = string
 type User struct {
 	CreatedAt time.Time `json:"createdAt"`
 	Disabled  bool      `json:"disabled"`
-	Id        string    `json:"id"`
+
+	// Email "" when none is set
+	Email string `json:"email"`
+
+	// FirstName "" when none is set (the built-in admin)
+	FirstName string `json:"firstName"`
+	Id        string `json:"id"`
+
+	// LastName "" when none is set (the built-in admin)
+	LastName string `json:"lastName"`
 
 	// MustChangePassword The account still has the default password (the built-in admin/admin). Until it
 	// is changed, every endpoint except /auth/me, /auth/password and /auth/logout
 	// answers 403 with the title "Password change required".
-	MustChangePassword bool      `json:"mustChangePassword"`
-	Role               Role      `json:"role"`
-	UpdatedAt          time.Time `json:"updatedAt"`
-	Username           string    `json:"username"`
+	MustChangePassword bool `json:"mustChangePassword"`
+
+	// PendingActivation Invited and has not chosen a password yet (cannot sign in until the link is used)
+	PendingActivation bool      `json:"pendingActivation"`
+	Role              Role      `json:"role"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+	Username          string    `json:"username"`
+}
+
+// UsernameReminderRequest defines model for UsernameReminderRequest.
+type UsernameReminderRequest struct {
+	Email string `json:"email"`
 }
 
 // WatchHolding What the account holds of one instrument, from the portfolio view cache (a view only)
@@ -4630,6 +4680,9 @@ type RequestPasswordResetJSONRequestBody = PasswordResetRequest
 // ConfirmPasswordResetJSONRequestBody defines body for ConfirmPasswordReset for application/json ContentType.
 type ConfirmPasswordResetJSONRequestBody = PasswordResetConfirm
 
+// RequestUsernameReminderJSONRequestBody defines body for RequestUsernameReminder for application/json ContentType.
+type RequestUsernameReminderJSONRequestBody = UsernameReminderRequest
+
 // SetRiskLimitsJSONRequestBody defines body for SetRiskLimits for application/json ContentType.
 type SetRiskLimitsJSONRequestBody = RiskLimitsChange
 
@@ -4947,6 +5000,9 @@ type ServerInterface interface {
 	// GetPublicStatus What the sign-in page needs before anyone is signed in
 	// (GET /api/v1/public/status)
 	GetPublicStatus(w http.ResponseWriter, r *http.Request)
+	// RequestUsernameReminder E-mail every username on an address to it (same answer whether or not anyone matched)
+	// (POST /api/v1/public/username-reminder)
+	RequestUsernameReminder(w http.ResponseWriter, r *http.Request)
 	// GetResearch Web research for the current account (R29) - mode, readiness, runs and the proposals waiting (view)
 	// (GET /api/v1/research)
 	GetResearch(w http.ResponseWriter, r *http.Request)
@@ -5040,12 +5096,18 @@ type ServerInterface interface {
 	// CreateUser Create a user (admin)
 	// (POST /api/v1/users)
 	CreateUser(w http.ResponseWriter, r *http.Request)
+	// GetAccountMailStatus Whether password reset, username reminders and invitations by e-mail work, and why not (admin)
+	// (GET /api/v1/users/account-mail)
+	GetAccountMailStatus(w http.ResponseWriter, r *http.Request)
 	// DeleteUser Delete a user, their sessions and API keys (admin)
 	// (DELETE /api/v1/users/{userId})
 	DeleteUser(w http.ResponseWriter, r *http.Request, userId string)
-	// UpdateUser Change a user's role, enabled state or password (admin)
+	// UpdateUser Change a user's names, e-mail address, role, enabled state or password (admin)
 	// (PATCH /api/v1/users/{userId})
 	UpdateUser(w http.ResponseWriter, r *http.Request, userId string)
+	// ResendInvitation Send an invited user a fresh activation link (admin; the old link stops working)
+	// (POST /api/v1/users/{userId}/invitation)
+	ResendInvitation(w http.ResponseWriter, r *http.Request, userId string)
 	// ListWatchlist The instruments the agent may trade (viewer)
 	// (GET /api/v1/watchlist)
 	ListWatchlist(w http.ResponseWriter, r *http.Request)
@@ -7457,6 +7519,20 @@ func (siw *ServerInterfaceWrapper) GetPublicStatus(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// RequestUsernameReminder operation middleware
+func (siw *ServerInterfaceWrapper) RequestUsernameReminder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestUsernameReminder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetResearch operation middleware
 func (siw *ServerInterfaceWrapper) GetResearch(w http.ResponseWriter, r *http.Request) {
 
@@ -8090,6 +8166,20 @@ func (siw *ServerInterfaceWrapper) CreateUser(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetAccountMailStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountMailStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccountMailStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteUser operation middleware
 func (siw *ServerInterfaceWrapper) DeleteUser(w http.ResponseWriter, r *http.Request) {
 
@@ -8133,6 +8223,32 @@ func (siw *ServerInterfaceWrapper) UpdateUser(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResendInvitation operation middleware
+func (siw *ServerInterfaceWrapper) ResendInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendInvitation(w, r, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8516,6 +8632,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/auth/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/public/password-reset", wrapper.RequestPasswordReset)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/public/password-reset/confirm", wrapper.ConfirmPasswordReset)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/public/username-reminder", wrapper.RequestUsernameReminder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/profile", wrapper.GetMyProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/me/profile", wrapper.SetMyProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/me/preferences", wrapper.GetMyPreferences)
@@ -8529,6 +8646,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/health", wrapper.GetSystemHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/users", wrapper.CreateUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/users/account-mail", wrapper.GetAccountMailStatus)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/users/{userId}/invitation", wrapper.ResendInvitation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/users/{userId}", wrapper.DeleteUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/users/{userId}", wrapper.UpdateUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/api-keys", wrapper.ListApiKeys)

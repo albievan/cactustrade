@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -28,6 +29,11 @@ var (
 	// app also sends at most domain.PasswordResetPerHour mails per user and hour).
 	resetIP   = bucket{"reset-ip:", 15 * time.Minute, 20}
 	resetUser = bucket{"reset-user:", time.Hour, 5}
+	// remindIP and remindAddr: username-reminder requests per address of the caller and per
+	// e-mail address (lower-cased, trimmed); the app also sends at most
+	// domain.UsernameReminderPerHour mails per e-mail address and hour (PLAN R54, OD44).
+	remindIP   = bucket{"remind-ip:", 15 * time.Minute, 20}
+	remindAddr = bucket{"remind-addr:", time.Hour, 5}
 	// confirmIP: bad password-reset tokens per address.
 	confirmIP = bucket{"confirm-ip:", 15 * time.Minute, 10}
 	// oauthIP: forged or replayed OAuth states (Saxo sign-in callbacks) per address.
@@ -185,17 +191,29 @@ func (l *loginLimiter) Success(ip, user string) {
 // ResetRequest records a password-reset request for user from ip; ok=false: refused, retry
 // after wait. Reset requests have their own buckets: they never count as sign-in failures.
 func (l *loginLimiter) ResetRequest(ip, user string) (bool, time.Duration) {
+	return l.request(resetIP, ip, resetUser, user)
+}
+
+// ReminderRequest records a username-reminder request for the e-mail address addr from ip;
+// ok=false: refused, retry after wait. addr is compared lower-cased and trimmed. Reminder
+// requests have their own buckets: they never count as sign-in failures or reset requests.
+func (l *loginLimiter) ReminderRequest(ip, addr string) (bool, time.Duration) {
+	return l.request(remindIP, ip, remindAddr, strings.ToLower(strings.TrimSpace(addr)))
+}
+
+// request records a hit in byIP for ip and in byKey for key when both have room.
+func (l *loginLimiter) request(byIP bucket, ip string, byKey bucket, key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	if over, w := l.over(resetIP, ip, now); over {
+	if over, w := l.over(byIP, ip, now); over {
 		return false, w
 	}
-	if over, w := l.over(resetUser, user, now); over {
+	if over, w := l.over(byKey, key, now); over {
 		return false, w
 	}
-	l.add(resetIP, ip, now)
-	l.add(resetUser, user, now)
+	l.add(byIP, ip, now)
+	l.add(byKey, key, now)
 	return true, 0
 }
 

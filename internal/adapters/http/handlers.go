@@ -61,7 +61,11 @@ func clearCookieNamed(w http.ResponseWriter, name string, secure bool) {
 }
 
 func toUser(u domain.User) User {
-	return User{Id: u.ID, Username: u.Username, Role: Role(u.Role), Disabled: u.Disabled, MustChangePassword: u.MustChangePassword, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt}
+	return User{
+		Id: u.ID, Username: u.Username, Email: u.Email, FirstName: u.FirstName, LastName: u.LastName,
+		Role: Role(u.Role), Disabled: u.Disabled, MustChangePassword: u.MustChangePassword,
+		PendingActivation: u.PendingActivation, CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
+	}
 }
 
 func toKey(k domain.APIKey) ApiKey {
@@ -244,16 +248,16 @@ func (s *Server) ListUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// CreateUser creates a user.
+// CreateUser creates a user: with a password, active at once; without one, invited by
+// e-mail (the app decides, PLAN R54 OD41).
 func (s *Server) CreateUser(w http.ResponseWriter, r *http.Request) {
 	var req CreateUserRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	// The contract has no names nor e-mail yet (R54.6): the app refuses a create without
-	// names (OD48, PLAN C7).
 	u, err := s.svc.CreateUser(r.Context(), state(r).principal, app.NewUser{
-		Username: req.Username, Password: req.Password, Role: domain.Role(req.Role),
+		Username: req.Username, FirstName: req.FirstName, LastName: req.LastName,
+		Email: deref(req.Email), Password: deref(req.Password), Role: domain.Role(req.Role),
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -268,7 +272,10 @@ func (s *Server) UpdateUser(w http.ResponseWriter, r *http.Request, userID strin
 	if !decode(w, r, &req) {
 		return
 	}
-	up := app.UserUpdate{Disabled: req.Disabled, Password: req.Password}
+	up := app.UserUpdate{
+		Disabled: req.Disabled, Password: req.Password,
+		FirstName: req.FirstName, LastName: req.LastName, Email: req.Email,
+	}
 	if req.Role != nil {
 		up.Role = ptr(domain.Role(*req.Role))
 	}
@@ -278,6 +285,30 @@ func (s *Server) UpdateUser(w http.ResponseWriter, r *http.Request, userID strin
 		return
 	}
 	writeJSON(w, http.StatusOK, toUser(u))
+}
+
+// ResendInvitation sends an invited user a fresh activation link (PLAN R54).
+func (s *Server) ResendInvitation(w http.ResponseWriter, r *http.Request, userID string) {
+	if err := s.svc.ResendInvitation(r.Context(), state(r).principal, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// GetAccountMailStatus says whether account e-mails (reset, reminders, invitations) work, and
+// why not (users.manage; the public status holds only the boolean, OD45).
+func (s *Server) GetAccountMailStatus(w http.ResponseWriter, r *http.Request) {
+	am, err := s.svc.AccountMailStatus(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := AccountMailStatus{Available: am.Available, Reason: am.Reason, PublicUrl: am.PublicURL}
+	if am.Missing != "" {
+		out.Missing = ptr(Missing(am.Missing))
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // DeleteUser deletes a user.

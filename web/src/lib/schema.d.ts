@@ -140,6 +140,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/username-reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * E-mail every username on an address to it (same answer whether or not anyone matched)
+         * @description Lists every enabled username on the address (invited ones marked "not activated yet") with a link to the sign-in page; no token. Limited per address of the caller (20 per 15 minutes) and per e-mail address (5 per hour), never counted as failed sign-ins; the server also sends at most 3 reminders per address and hour. 503 when account e-mails are not set up (no public address or no mail server that reaches users).
+         */
+        post: operations["requestUsernameReminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile": {
         parameters: {
             query?: never;
@@ -315,6 +335,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/account-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether password reset, username reminders and invitations by e-mail work, and why not (admin) */
+        get: operations["getAccountMailStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an invited user a fresh activation link (admin; the old link stops working)
+         * @description Only for a user still waiting to activate, enabled, with an e-mail address. At most 3 invitations per address and hour (409 says when to retry). 503 when account e-mails are not set up.
+         */
+        post: operations["resendInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{userId}": {
         parameters: {
             query?: never;
@@ -331,7 +390,10 @@ export interface paths {
         delete: operations["deleteUser"];
         options?: never;
         head?: never;
-        /** Change a user's role, enabled state or password (admin) */
+        /**
+         * Change a user's names, e-mail address, role, enabled state or password (admin)
+         * @description Omitted fields stay as they are. A new e-mail address for another user tells the old address and cancels the user's open links (an invited user is invited again at the new one); your own address changes only under Your account (403 here). A password set here activates an invited user.
+         */
         patch: operations["updateUser"];
         trace?: never;
     };
@@ -2593,11 +2655,14 @@ export interface components {
         AgentState: "stopped" | "running" | "paused" | "killed";
         PublicStatus: {
             version: string;
-            /** @description "Forgot password" works (mail server and public address set) */
+            /** @description Account e-mails work (mail server and public address set): "forgot password", "forgot username" and invitations. Only a boolean: why not is shown to admins (GET /users/account-mail). */
             passwordResetAvailable: boolean;
         };
         PasswordResetRequest: {
             username: string;
+        };
+        UsernameReminderRequest: {
+            email: string;
         };
         PasswordResetConfirm: {
             token: string;
@@ -2753,8 +2818,16 @@ export interface components {
         User: {
             id: string;
             username: string;
+            /** @description "" when none is set */
+            email: string;
+            /** @description "" when none is set (the built-in admin) */
+            firstName: string;
+            /** @description "" when none is set (the built-in admin) */
+            lastName: string;
             role: components["schemas"]["Role"];
             disabled: boolean;
+            /** @description Invited and has not chosen a password yet (cannot sign in until the link is used) */
+            pendingActivation: boolean;
             /**
              * @description The account still has the default password (the built-in admin/admin). Until it
              *     is changed, every endpoint except /auth/me, /auth/password and /auth/logout
@@ -2776,13 +2849,34 @@ export interface components {
         };
         CreateUserRequest: {
             username: string;
-            password: string;
+            /** @description 1–64 characters, no control characters */
+            firstName: string;
+            /** @description 1–64 characters, no control characters */
+            lastName: string;
+            email?: string;
+            /** @description Omitted (or empty): the user gets an invitation by e-mail to choose one (needs an e-mail address and account e-mails set up; otherwise 400 says why). */
+            password?: string;
             role: components["schemas"]["Role"];
         };
         UpdateUserRequest: {
+            /** @description "" clears it */
+            firstName?: string;
+            /** @description "" clears it */
+            lastName?: string;
+            /** @description "" removes it; not your own (Your account) */
+            email?: string;
             role?: components["schemas"]["Role"];
             disabled?: boolean;
             password?: string;
+        };
+        AccountMailStatus: {
+            /** @description password reset, username reminders and invitations by e-mail work */
+            available: boolean;
+            missing?: components["schemas"]["Missing"];
+            /** @description why not, for people ("" when available) */
+            reason: string;
+            /** @description the server's public address (CACTUSTRADE_PUBLIC_URL), "" when not set */
+            publicUrl: string;
         };
         ApiKey: {
             id: string;
@@ -4974,6 +5068,31 @@ export interface operations {
             429: components["responses"]["Problem"];
         };
     };
+    requestUsernameReminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsernameReminderRequest"];
+            };
+        };
+        responses: {
+            /** @description If any enabled user has this address */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     getMyProfile: {
         parameters: {
             query?: never;
@@ -5284,7 +5403,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description Created (pendingActivation true when an invitation was sent) */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -5297,6 +5416,54 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    getAccountMailStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account e-mail status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountMailStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    resendInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation is on its way */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     deleteUser: {

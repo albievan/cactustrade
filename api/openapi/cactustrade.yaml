@@ -155,6 +155,28 @@ paths:
         "204": { description: Changed; sign in with the new password }
         "400": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /api/v1/public/username-reminder:
+    post:
+      tags: [auth]
+      operationId: requestUsernameReminder
+      summary: E-mail every username on an address to it (same answer whether or not anyone matched)
+      description: >-
+        Lists every enabled username on the address (invited ones marked "not activated yet")
+        with a link to the sign-in page; no token. Limited per address of the caller (20 per
+        15 minutes) and per e-mail address (5 per hour), never counted as failed sign-ins; the
+        server also sends at most 3 reminders per address and hour. 503 when account e-mails
+        are not set up (no public address or no mail server that reaches users).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UsernameReminderRequest" }
+      responses:
+        "202": { description: If any enabled user has this address, a reminder is on its way }
+        "400": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/me/profile:
     get:
       tags: [auth]
@@ -374,7 +396,7 @@ paths:
             schema: { $ref: "#/components/schemas/CreateUserRequest" }
       responses:
         "201":
-          description: Created
+          description: Created (pendingActivation true when an invitation was sent)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
@@ -382,13 +404,50 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/users/account-mail:
+    get:
+      tags: [users]
+      operationId: getAccountMailStatus
+      summary: Whether password reset, username reminders and invitations by e-mail work, and why not (admin)
+      responses:
+        "200":
+          description: Account e-mail status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountMailStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/users/{userId}/invitation:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [users]
+      operationId: resendInvitation
+      summary: Send an invited user a fresh activation link (admin; the old link stops working)
+      description: >-
+        Only for a user still waiting to activate, enabled, with an e-mail address. At most 3
+        invitations per address and hour (409 says when to retry). 503 when account e-mails are
+        not set up.
+      responses:
+        "202": { description: The invitation is on its way }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/users/{userId}:
     parameters:
       - { name: userId, in: path, required: true, schema: { type: string, maxLength: 64 } }
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change a user's role, enabled state or password (admin)
+      summary: Change a user's names, e-mail address, role, enabled state or password (admin)
+      description: >-
+        Omitted fields stay as they are. A new e-mail address for another user tells the old
+        address and cancels the user's open links (an invited user is invited again at the new
+        one); your own address changes only under Your account (403 here). A password set here
+        activates an invited user.
       requestBody:
         required: true
         content:
@@ -2913,12 +2972,22 @@ components:
       required: [version, passwordResetAvailable]
       properties:
         version: { type: string }
-        passwordResetAvailable: { type: boolean, description: "\"Forgot password\" works (mail server and public address set)" }
+        passwordResetAvailable:
+          type: boolean
+          description: >-
+            Account e-mails work (mail server and public address set): "forgot password",
+            "forgot username" and invitations. Only a boolean: why not is shown to admins
+            (GET /users/account-mail).
     PasswordResetRequest:
       type: object
       required: [username]
       properties:
         username: { type: string, maxLength: 64 }
+    UsernameReminderRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, maxLength: 254 }
     PasswordResetConfirm:
       type: object
       required: [token, password]
@@ -3080,12 +3149,18 @@ components:
         newPassword: { type: string, maxLength: 256 }
     User:
       type: object
-      required: [id, username, role, disabled, mustChangePassword, createdAt, updatedAt]
+      required: [id, username, email, firstName, lastName, role, disabled, mustChangePassword, pendingActivation, createdAt, updatedAt]
       properties:
         id: { type: string }
         username: { type: string }
+        email: { type: string, description: "\"\" when none is set" }
+        firstName: { type: string, description: "\"\" when none is set (the built-in admin)" }
+        lastName: { type: string, description: "\"\" when none is set (the built-in admin)" }
         role: { $ref: "#/components/schemas/Role" }
         disabled: { type: boolean }
+        pendingActivation:
+          type: boolean
+          description: Invited and has not chosen a password yet (cannot sign in until the link is used)
         mustChangePassword:
           type: boolean
           description: |
@@ -3108,17 +3183,36 @@ components:
           description: Send as X-CSRF-Token on state-changing requests (session only)
     CreateUserRequest:
       type: object
-      required: [username, password, role]
+      required: [username, role, firstName, lastName]
       properties:
         username: { type: string, maxLength: 64 }
-        password: { type: string, maxLength: 256 }
+        firstName: { type: string, maxLength: 64, description: "1–64 characters, no control characters" }
+        lastName: { type: string, maxLength: 64, description: "1–64 characters, no control characters" }
+        email: { type: string, maxLength: 254 }
+        password:
+          type: string
+          maxLength: 256
+          description: >-
+            Omitted (or empty): the user gets an invitation by e-mail to choose one (needs an
+            e-mail address and account e-mails set up; otherwise 400 says why).
         role: { $ref: "#/components/schemas/Role" }
     UpdateUserRequest:
       type: object
       properties:
+        firstName: { type: string, maxLength: 64, description: "\"\" clears it" }
+        lastName: { type: string, maxLength: 64, description: "\"\" clears it" }
+        email: { type: string, maxLength: 254, description: "\"\" removes it; not your own (Your account)" }
         role: { $ref: "#/components/schemas/Role" }
         disabled: { type: boolean }
         password: { type: string, maxLength: 256 }
+    AccountMailStatus:
+      type: object
+      required: [available, reason, publicUrl]
+      properties:
+        available: { type: boolean, description: "password reset, username reminders and invitations by e-mail work" }
+        missing: { $ref: "#/components/schemas/Missing" }
+        reason: { type: string, description: "why not, for people (\"\" when available)" }
+        publicUrl: { type: string, description: "the server's public address (CACTUSTRADE_PUBLIC_URL), \"\" when not set" }
     ApiKey:
       type: object
       required: [id, ownerId, name, role, createdAt]

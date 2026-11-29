@@ -9,6 +9,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -298,5 +300,64 @@ func TestProfileEmailNeedsPassword(t *testing.T) {
 	}
 	if codes != "400 400 400 400 400 429 " { // the right password above cleared the earlier wrong one
 		t.Fatalf("codes: %s", codes)
+	}
+}
+
+// anonymousOps are the only operations the contract opens to callers who are not signed in
+// (`security: []`). Adding one is a security decision: it belongs here on purpose, with the
+// plan step that made it. R54.6 added the username reminder (OD44: same answer for found and
+// not found, its own limits).
+var anonymousOps = []string{
+	"GET /healthz",
+	"GET /readyz",
+	"GET /api/v1/public/status",
+	"POST /api/v1/auth/login",
+	"POST /api/v1/auth/logout",
+	"POST /api/v1/public/password-reset",
+	"POST /api/v1/public/password-reset/confirm",
+	"GET /api/v1/oauth/saxo/callback",       // PLAN 7.1.13: bound to the browser by the OAuth cookie
+	"POST /api/v1/public/username-reminder", // R54.6
+}
+
+// specAnonymousOps reads the contract's operations with `security: []` (a line scan: paths are
+// indented two spaces, methods four, an operation's fields six).
+func specAnonymousOps(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile("../../../api/openapi/cactustrade.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := map[string]bool{"get": true, "put": true, "post": true, "patch": true, "delete": true, "head": true, "options": true}
+	var out []string
+	inPaths := false
+	path, method := "", ""
+	for line := range strings.SplitSeq(string(b), "\n") {
+		switch {
+		case line == "paths:":
+			inPaths = true
+		case inPaths && line != "" && !strings.HasPrefix(line, " "):
+			inPaths = false
+		case !inPaths:
+		case strings.HasPrefix(line, "  /") && strings.HasSuffix(line, ":"):
+			path, method = strings.TrimSuffix(strings.TrimSpace(line), ":"), ""
+		case strings.HasPrefix(line, "    ") && !strings.HasPrefix(line, "     ") && methods[strings.TrimSuffix(strings.TrimSpace(line), ":")]:
+			method = strings.ToUpper(strings.TrimSuffix(strings.TrimSpace(line), ":"))
+		case method != "" && strings.TrimSpace(line) == "security: []":
+			out = append(out, method+" "+path)
+		}
+	}
+	return out
+}
+
+// TestAnonymousEndpointList pins the operations open without signing in (PLAN 7.1, R54.6):
+// the contract's list and this one must be the same, so a new anonymous endpoint is a
+// deliberate change to this test.
+func TestAnonymousEndpointList(t *testing.T) {
+	got := specAnonymousOps(t)
+	want := slices.Clone(anonymousOps)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("anonymous operations in the contract:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
