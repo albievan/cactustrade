@@ -236,7 +236,9 @@ export function ProviderLogo({ provider, label }: { provider: string; label: str
   );
 }
 
-export function TestResult({ r }: { r: LlmTestResult }) {
+// TestResult: the outcome of a test. The full exchange is open on a failure (and for the
+// form's Test connection), so the whole message shows without another click.
+export function TestResult({ r, open }: { r: LlmTestResult; open?: boolean }) {
   return (
     <div className="mt-3" data-testid="test-result">
       {r.ok ? (
@@ -251,7 +253,7 @@ export function TestResult({ r }: { r: LlmTestResult }) {
           <TestUsage r={r} />
         </div>
       )}
-      {(r.request || r.response) && <Exchange r={r} />}
+      {(r.request || r.response) && <Exchange r={r} open={open || !r.ok} />}
     </div>
   );
 }
@@ -263,14 +265,14 @@ function pretty(s?: string): string {
 }
 
 // Exchange: exactly what was sent to the provider (never the key) and its raw answer.
-function Exchange({ r }: { r: LlmTestResult }) {
+function Exchange({ r, open }: { r: LlmTestResult; open: boolean }) {
   return (
-    <details className="small mt-2" data-testid="test-exchange">
+    <details className="small mt-2" data-testid="test-exchange" open={open}>
       <summary>Full request and answer</summary>
-      <div className="fw-semibold mt-2">Sent to the provider (the key is never shown)</div>
-      <pre className="llm-text border rounded p-2 mb-2" data-testid="test-request">{pretty(r.request)}</pre>
-      <div className="fw-semibold">The provider&apos;s answer, as received</div>
-      <pre className="llm-text border rounded p-2 mb-0" data-testid="test-response">{pretty(r.response)}</pre>
+      <div className="fw-semibold mt-2">The provider&apos;s answer, as received</div>
+      <pre className="llm-text border rounded p-2 mb-2" data-testid="test-response">{pretty(r.response)}</pre>
+      <div className="fw-semibold">Sent to the provider (the key is never shown)</div>
+      <pre className="llm-text border rounded p-2 mb-0" data-testid="test-request">{pretty(r.request)}</pre>
     </details>
   );
 }
@@ -467,7 +469,7 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
       {error && <div className="col-12"><div className="alert alert-danger mb-0 text-break" role="alert">{error}</div></div>}
       {test && <div className="col-12" data-testid="form-test">
         <div className="fw-semibold small">Test connection: {test.ok ? "it works" : "it failed"} (nothing was saved)</div>
-        <TestResult r={test} />
+        <TestResult r={test} open />
       </div>}
       <div className="col-12 d-flex flex-wrap gap-2">
         <button className="btn btn-success" disabled={!!busy}>{busy === "save" ? "Saving…" : id ? "Save profile" : "Add profile"}</button>

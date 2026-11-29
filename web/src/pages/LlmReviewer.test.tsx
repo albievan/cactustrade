@@ -205,6 +205,7 @@ describe("LlmReviewer test connection and prompt (D47)", () => {
     expect(await screen.findByText(/it failed/)).toBeInTheDocument();
     expect(screen.getByTestId("test-error-text").textContent).toBe(long);
     expect(screen.getByTestId("test-response").textContent).toContain("model not found");
+    expect(screen.getByTestId("test-exchange")).toHaveAttribute("open"); // shown without another click
   });
 
   it("shows the prompt and lets an admin change and restore the instructions", async () => {
