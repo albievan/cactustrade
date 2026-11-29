@@ -29,6 +29,17 @@ type tc struct {
 	svc   *app.Service
 }
 
+// settle waits for the work the service handed off after answering (C25: account mails), so
+// a test can look at the outbox.
+func (x *tc) settle() {
+	x.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := x.svc.WaitBackground(ctx); err != nil {
+		x.t.Fatalf("background work did not finish: %v", err)
+	}
+}
+
 func newTC(t *testing.T, web fstest.MapFS) *tc {
 	t.Helper()
 	st := fakes.NewStore()

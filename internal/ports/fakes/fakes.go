@@ -347,6 +347,18 @@ func (r users) Update(_ context.Context, u domain.User) error {
 	return nil
 }
 
+func (r users) SetPassword(_ context.Context, id, hash string, at time.Time) (bool, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	u, ok := r.s.users[id]
+	if !ok || u.Disabled {
+		return false, nil
+	}
+	u.PasswordHash, u.MustChangePassword, u.PendingActivation, u.UpdatedAt = hash, false, false, at
+	r.s.users[id] = u
+	return true, nil
+}
+
 func (r users) Delete(_ context.Context, id string) error {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()

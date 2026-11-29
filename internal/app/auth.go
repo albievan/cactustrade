@@ -147,13 +147,18 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 	if err := domain.ValidatePassword(next, u.Username); err != nil {
 		return err
 	}
-	if u.PasswordHash, err = s.d.Hasher.Hash(next); err != nil {
+	hash, err := s.d.Hasher.Hash(next)
+	if err != nil {
 		return fmt.Errorf("app.ChangePassword: %w", err)
 	}
-	u.MustChangePassword = false
-	u.UpdatedAt = s.d.Clock.Now().UTC()
-	if err := s.d.Store.Users().Update(ctx, u); err != nil {
+	// Only the password columns, only while the user is enabled (C27): an admin disabling
+	// the user meanwhile is not undone by this write.
+	ok, err = s.d.Store.Users().SetPassword(ctx, u.ID, hash, s.d.Clock.Now().UTC())
+	if err != nil {
 		return fmt.Errorf("app.ChangePassword: %w", err)
+	}
+	if !ok {
+		return domain.ErrForbidden
 	}
 	if err := s.d.Store.Sessions().DeleteForUser(ctx, u.ID); err != nil {
 		return fmt.Errorf("app.ChangePassword: %w", err)

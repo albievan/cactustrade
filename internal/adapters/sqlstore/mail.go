@@ -96,6 +96,10 @@ func (r outbox) List(ctx context.Context, limit int) ([]domain.OutboxMail, error
 }
 
 // CountTo compares the address lower-cased on both sides (SQLite's '=' is case-sensitive).
+// SQLite's LOWER() folds ASCII letters only, MariaDB's the full Unicode range: an address with
+// non-ASCII letters in different case counts as one address on MariaDB and as two on SQLite
+// (C31; addresses are almost always ASCII, and the HTTP limiter's per-address bucket folds
+// in Go either way).
 func (r outbox) CountTo(ctx context.Context, to, subject string, since time.Time) (int, error) {
 	var n int
 	if err := r.db.QueryRowContext(ctx,

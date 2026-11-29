@@ -39,6 +39,7 @@ func newMailTC(t *testing.T) (*tc, *fakes.Mailer) {
 	c := srv.Client()
 	c.Jar, _ = cookiejar.New(nil)
 	x := &tc{t: t, srv: srv, c: c, store: st, svc: svc}
+	t.Cleanup(x.settle) // no handed-off work outlives its test
 	x.setupAndLogin()
 	return x, m
 }
@@ -97,6 +98,7 @@ func TestEmailEndpoints(t *testing.T) {
 	if code, _, _ := x.do("POST", "/api/v1/public/password-reset", `{"username":"admin"}`); code != 202 {
 		t.Fatalf("reset %d", code)
 	}
+	x.settle()
 	if n, err := x.svc.DeliverMail(context.Background()); n != 1 || err != nil {
 		t.Fatalf("deliver %d %v", n, err)
 	}
@@ -191,6 +193,7 @@ func TestUsernameReminderEndpoint(t *testing.T) {
 	const path = "/api/v1/public/username-reminder"
 	cf, hf, bf := x.raw("198.51.100.7", "POST", path, `{"email":"bob@example.com"}`)
 	cn, hn, bn := x.raw("198.51.100.7", "POST", path, `{"email":"nobody@example.com"}`)
+	x.settle()
 	if cf != 202 || cn != 202 {
 		t.Fatalf("found %d, not found %d, want 202 both", cf, cn)
 	}
@@ -412,5 +415,42 @@ func TestAccountMailStatus(t *testing.T) {
 	code, m, _ = off.do("GET", "/api/v1/users/account-mail", "")
 	if code != 200 || m["available"] != false || m["missing"] != "public_url" || !strings.Contains(fmt.Sprint(m["reason"]), "CACTUSTRADE_PUBLIC_URL") || m["publicUrl"] != "" {
 		t.Fatalf("off %d %v", code, m)
+	}
+}
+
+// TestAnonymousMailKeysBounded is C28: a reset username longer than the contract's 64 bytes
+// or an e-mail address longer than 254 bytes is a 400 before the limiter, so no request can
+// make the limiter hold a long key; the longest allowed values still get the usual 202.
+func TestAnonymousMailKeysBounded(t *testing.T) {
+	x, s := newSecTC(t, nil)
+	long := strings.Repeat("a", 243) + "@example.com" // 255 bytes
+	tests := []struct {
+		name, path, body string
+		want             int
+		field            string
+	}{
+		{"username of 65", "/api/v1/public/password-reset", `{"username":"` + strings.Repeat("u", 65) + `"}`, 400, "username"},
+		{"username of 64", "/api/v1/public/password-reset", `{"username":"` + strings.Repeat("u", 64) + `"}`, 202, ""},
+		{"e-mail of 255", "/api/v1/public/username-reminder", `{"email":"` + long + `"}`, 400, "email"},
+		{"e-mail of 254", "/api/v1/public/username-reminder", `{"email":"` + long[1:] + `"}`, 202, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := s.limiter.Len()
+			code, _, b := x.raw("198.51.100.20", "POST", tt.path, tt.body)
+			if code != tt.want {
+				t.Fatalf("%s = %d %s, want %d", tt.name, code, b, tt.want)
+			}
+			grew := s.limiter.Len() > before
+			if tt.want == 400 {
+				if grew || !strings.Contains(string(b), `"field":"`+tt.field+`"`) {
+					t.Fatalf("400 %s, limiter grew %v", b, grew)
+				}
+				return
+			}
+			if !grew {
+				t.Fatal("an allowed request was not counted")
+			}
+		})
 	}
 }

@@ -81,8 +81,11 @@ const MaxPersonNameLen = 64
 func NormalizePersonName(s string) string { return strings.TrimSpace(s) }
 
 // ValidatePersonName checks a first or last name after trimming: 1–64 characters, valid
-// UTF-8, no control characters (no CR, LF or tab: a name goes into mail bodies). "" is
-// refused: a caller for whom a name is optional skips the check when it is empty.
+// UTF-8, no control characters (no CR, LF or tab: a name goes into mail bodies) and no
+// invisible format characters (Unicode Cf: bidi overrides such as U+202E, zero-width spaces
+// and joiners such as U+200B, C30), which could make a name in a mail or the Users page read
+// as something else. "" is refused: a caller for whom a name is optional skips the check when
+// it is empty.
 func ValidatePersonName(field, s string) error {
 	s = NormalizePersonName(s)
 	switch n := utf8.RuneCountInString(s); {
@@ -96,6 +99,9 @@ func ValidatePersonName(field, s string) error {
 	for _, r := range s {
 		if unicode.IsControl(r) {
 			return Invalid(field, "must not contain line breaks, tabs or other control characters")
+		}
+		if unicode.Is(unicode.Cf, r) {
+			return Invalid(field, "must not contain invisible formatting characters (such as text-direction marks or zero-width spaces)")
 		}
 	}
 	return nil

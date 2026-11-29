@@ -204,19 +204,20 @@ func (s *Service) UpdateUser(ctx context.Context, p Principal, id string, up Use
 			return domain.User{}, err
 		}
 	}
+	if emailChanged || up.Password != nil {
+		// Every open reset or invitation link goes: it was sent to an address that is no
+		// longer the user's, or the password it would set is now chosen (OD47). They go
+		// before the change is stored (C26): a failure here leaves the user unchanged.
+		if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
+			return domain.User{}, fmt.Errorf("app.UpdateUser: %w", err)
+		}
+	}
 	u.UpdatedAt = s.d.Clock.Now().UTC()
 	if err := s.d.Store.Users().Update(ctx, u); err != nil {
 		return domain.User{}, fmt.Errorf("app.UpdateUser: %w", err)
 	}
 	if u.Disabled || up.Password != nil {
 		if err := s.d.Store.Sessions().DeleteForUser(ctx, u.ID); err != nil {
-			return domain.User{}, fmt.Errorf("app.UpdateUser: %w", err)
-		}
-	}
-	if emailChanged || up.Password != nil {
-		// Every open reset or invitation link goes: it was sent to an address that is no
-		// longer the user's, or the password it would set is now chosen (OD47).
-		if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
 			return domain.User{}, fmt.Errorf("app.UpdateUser: %w", err)
 		}
 	}

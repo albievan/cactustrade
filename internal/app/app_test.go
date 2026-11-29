@@ -19,6 +19,17 @@ type env struct {
 	admin Principal
 }
 
+// settle waits for the work the service handed off after answering (C25: account mails), so
+// a test can look at the outbox and the audit log.
+func (e *env) settle(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := e.svc.WaitBackground(ctx); err != nil {
+		t.Fatalf("background work did not finish: %v", err)
+	}
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	st := fakes.NewStore()
@@ -31,6 +42,7 @@ func newEnv(t *testing.T) *env {
 	}
 	svc.SetAgentLoop(true) // as after a clean start-up (6.13); TestStartWithoutLoop covers the rest
 	e := &env{svc: svc, store: st, clock: clk, sec: sec}
+	t.Cleanup(func() { e.settle(t) }) // no handed-off work outlives its test
 	ctx := context.Background()
 	if created, err := svc.EnsureDefaultAdmin(ctx); err != nil || !created {
 		t.Fatalf("EnsureDefaultAdmin = %v %v", created, err)

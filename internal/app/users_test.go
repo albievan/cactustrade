@@ -279,6 +279,7 @@ func TestUpdateUserEmail(t *testing.T) {
 	if err := e.svc.RequestPasswordReset(ctx, "vera", ""); err != nil {
 		t.Fatal(err)
 	}
+	e.settle(t)
 	resetTok := linkToken(outboxTo(t, e, "old@example.com", domain.ResetMailSubject)[0].Body, "#token=")
 
 	if _, err := e.svc.UpdateUser(ctx, e.admin, vera.UserID, UserUpdate{Email: sp("not an address")}); !errors.Is(err, domain.ErrInvalid) {

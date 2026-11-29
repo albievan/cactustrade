@@ -107,6 +107,9 @@ func (r users) List(ctx context.Context) ([]domain.User, error) {
 
 // ListByEmail compares lower-cased on both sides: MariaDB's default collation is already
 // case-insensitive but SQLite's '=' is not, and a binary MariaDB collation would not be either.
+// SQLite's LOWER() folds ASCII letters only, MariaDB's the full Unicode range: on SQLite an
+// address with non-ASCII letters matches only in the same case (C31). Not worth a folded
+// column: addresses are almost always ASCII, and a miss only means no reminder is sent.
 func (r users) ListByEmail(ctx context.Context, email string) ([]domain.User, error) {
 	email = strings.TrimSpace(email)
 	if email == "" {
@@ -146,6 +149,22 @@ func (r users) Update(ctx context.Context, u domain.User) error {
 		return domain.ErrConflict
 	}
 	return err
+}
+
+// SetPassword writes only the password columns, and only for an enabled user (C27). One
+// statement both databases accept; affected rows are matched rows on both (ClientFoundRows).
+func (r users) SetPassword(ctx context.Context, id, hash string, at time.Time) (bool, error) {
+	res, err := r.db.ExecContext(ctx,
+		"UPDATE users SET password_hash = ?, must_change_password = 0, pending_activation = 0, updated_at = ? "+
+			"WHERE id = ? AND disabled = 0", hash, us(at), id)
+	if err != nil {
+		return false, fmt.Errorf("users.SetPassword: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("users.SetPassword: %w", err)
+	}
+	return n > 0, nil
 }
 
 func (r users) Delete(ctx context.Context, id string) error {

@@ -634,7 +634,9 @@ func Run(t *testing.T, s ports.Store) {
 		}
 
 		// ListByEmail: case-insensitive on both databases (the collation trap), shared
-		// addresses allowed, none for "".
+		// addresses allowed, none for "". ASCII addresses only: SQLite's LOWER() folds ASCII
+		// letters only and MariaDB's all of Unicode (C31), so a non-ASCII case pair would
+		// pass on one database and fail on the other; the suite pins only what both share.
 		bob := domain.User{
 			ID: "u-bob", Username: "bob", Role: domain.RoleViewer, PasswordHash: "hb", Email: "Bob@Example.com",
 			FirstName: "Bob", LastName: "Builder", CreatedAt: t0, UpdatedAt: t0,
@@ -675,6 +677,35 @@ func Run(t *testing.T, s ports.Store) {
 		}
 		if n, _ := s.Users().CountActiveAdmins(ctx); n != 2 {
 			t.Fatalf("CountActiveAdmins after activation = %d, want 2", n)
+		}
+		// C27: SetPassword writes only the password columns, only for an enabled user, and
+		// says whether it did.
+		bob2, _ = s.Users().Get(ctx, bob2.ID)
+		bob2.MustChangePassword, bob2.PendingActivation = true, true
+		if err := s.Users().Update(ctx, bob2); err != nil {
+			t.Fatal(err)
+		}
+		t2 := t0.Add(time.Hour)
+		if ok, err := s.Users().SetPassword(ctx, bob2.ID, "new-hash", t2); err != nil || !ok {
+			t.Fatalf("SetPassword = %v %v, want true", ok, err)
+		}
+		want := bob2
+		want.PasswordHash, want.MustChangePassword, want.PendingActivation, want.UpdatedAt = "new-hash", false, false, t2
+		if g, _ := s.Users().Get(ctx, bob2.ID); g != want {
+			t.Fatalf("after SetPassword = %+v, want %+v", g, want)
+		}
+		bob.Disabled = true
+		if err := s.Users().Update(ctx, bob); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.Users().SetPassword(ctx, bob.ID, "taken-over", t2); err != nil || ok {
+			t.Fatalf("SetPassword on a disabled user = %v %v, want false", ok, err)
+		}
+		if g, _ := s.Users().Get(ctx, bob.ID); g != bob {
+			t.Fatalf("disabled user after SetPassword = %+v, want %+v", g, bob)
+		}
+		if ok, err := s.Users().SetPassword(ctx, "u-nobody", "h", t2); err != nil || ok {
+			t.Fatalf("SetPassword on an unknown user = %v %v, want false", ok, err)
 		}
 		for _, id := range []string{bob.ID, bob2.ID} { // leave the suite's users as they were
 			if err := s.Users().Delete(ctx, id); err != nil {
@@ -730,7 +761,7 @@ func Run(t *testing.T, s ports.Store) {
 		}
 
 		// R54.3: CountTo (address without case, by subject, since), Scrub on MarkSent and
-		// ScrubUnsent.
+		// ScrubUnsent. ASCII addresses only, as for ListByEmail (C31).
 		t1 := t0.Add(time.Hour)
 		link := func(id, to, subject string, at time.Time, scrub bool) domain.OutboxMail {
 			return domain.OutboxMail{

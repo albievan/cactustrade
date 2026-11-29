@@ -160,6 +160,11 @@ type Service struct {
 	backups *backupState
 	// prefs serialises the read-merge-write of users' view preferences (R50).
 	prefs sync.Mutex
+	// bg tracks the work handed off after answering a request (C25); WaitBackground waits
+	// for it. acctMail serialises that work's check-then-queue of account mails, so the
+	// hourly limits hold within this process.
+	bg       sync.WaitGroup
+	acctMail sync.Mutex
 }
 
 // New builds the service.

@@ -119,13 +119,17 @@ func EmailSenderWarnings(s SMTPSettings) []string {
 	return out
 }
 
+// MaxEmailLen is the longest e-mail address in bytes (RFC 5321's path limit less the
+// brackets).
+const MaxEmailLen = 254
+
 // ValidateEmail checks one e-mail address ("" is allowed: no address).
 func ValidateEmail(field, addr string) error {
 	if addr == "" {
 		return nil
 	}
 	a, err := mail.ParseAddress(addr)
-	if err != nil || a.Address != addr || len(addr) > 254 {
+	if err != nil || a.Address != addr || len(addr) > MaxEmailLen {
 		return Invalid(field, "must be one plain e-mail address, such as you@example.com")
 	}
 	return nil

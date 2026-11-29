@@ -264,7 +264,7 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R51 | **Build number rises with every build** (D45). `scripts/build-number.sh`; `Makefile` `BUILD`; `deploy.sh` `CACTUSTRADE_BUILD` and the `--upgrade` guard; CLAUDE.md §6. | `scripts/build-number.sh`, `Makefile`, `deploy.sh`, `CLAUDE.md` | clean tree → commit count; changed tree → next number with `-local`; `bash -n deploy.sh`; deployed build shows the new number | done (2026-11-28) |
 | R52 | **Backups page: step-by-step setup guide** (owner, 2026-11-28: "what do i need to do here to create a schedule backup … i want step by step instructions"). A "How to set up scheduled backups" card on Setup → Backups: (1) create an encryption key, (2) choose when backups run, (3) test once with Back up now, (4) check on it and how to restore; steps 1–3 are ticked from the server's answer, each open step has a "Go there" link, open/closed follows the user (R50). The encryption-key box now comes before the schedule (the order of the steps; a schedule needs a key, OD29). Explains only, changes nothing. | `web/src/components/BackupGuide.tsx`, `web/src/pages/Backups.tsx`, `Backups.test.tsx` | Vitest: nothing ticked on a new setup, all ticked when set up, the key step ticks after a key is saved, fold/unfold, restore command per database | done (2026-11-28) |
 | R53 | **Exchanges page and JSE broker research** (owner, 2026-11-28: "add a menu item under the trading section called Exchanges … list all the exchanges and what trading platform i need an account with … research what brokers are available to trade on the JSE and if there's an API"). Trading → Exchanges: each exchange (LSE, NYSE/NASDAQ, ASX, JSE) with today's session, what cactusTrade does there through each platform (trades / practice only / holdings only) and which account you need (and whether you have one); each platform's account, key and API docs; the JSE brokers researched (IG CFDs + REST API; Saxo real shares + OpenAPI, not for SA residents; mystocks.africa partner API; IBKR unconfirmed; MT5-only and bank brokers without an API). Facts in `domain.ExchangeGuide` / `PlatformGuide` / `JSEBrokers`, pinned to the account rules by tests; `GET /api/v1/exchanges` (viewer). JSE is **not** traded: it needs a broker with an API, a JSE calendar, ZAc prices and the owner's written consent to extend CLAUDE.md §2. | `internal/domain/exchanges.go`, `internal/app/exchanges.go`, contract, `handlers_market.go`, `web/src/pages/Exchanges.tsx`, menu, route | `TestPlatformGuideMatchesTheAccountRules`, `TestExchangeGuide`, `TestJSEBrokers`, `TestExchanges`, `TestExchangesEndpoint`, `Exchanges.test.tsx` | done (2026-11-28) |
-| R54 | **Forgot password or username; names and e-mail on users; e-mailed invitations** (D46; owner, 2026-11-28). Users: first name, last name, e-mail set by the admin (create and edit), "invited" state with Resend. Sign-in page: "Forgot password or username?" → password (by username, the existing 30-minute link) or username (by e-mail: every enabled username on that address, with a link to the sign-in page); same answer whether or not anyone matched; per-IP, per-address and per-user limits; when e-mail is not set up the page says to ask an administrator. New user with an e-mail and e-mail available → no password, a one-time activation link (72 h, `/activate#token=`), no sign-in until used; otherwise the admin sets a password as before. Tokens: 256-bit, only the SHA-256 stored, single use, a purpose (reset / invite), cancelled by any password or e-mail change; link mails are blanked in the outbox once sent. Migrations 00019–00023 (both, one statement each; C1). Owner: a real mail server under Setup → E-mail and the right `CACTUSTRADE_PUBLIC_URL` (R54.10). | see R54 steps | see R54 steps | todo |
+| R54 | **Forgot password or username; names and e-mail on users; e-mailed invitations** (D46; owner, 2026-11-28). Users: first name, last name, e-mail set by the admin (create and edit), "invited" state with Resend. Sign-in page: "Forgot password or username?" → password (by username, the existing 30-minute link) or username (by e-mail: every enabled username on that address, with a link to the sign-in page); same answer whether or not anyone matched; per-IP, per-address and per-user limits; when e-mail is not set up the page says to ask an administrator. New user with an e-mail and e-mail available → no password, a one-time activation link (72 h, `/activate#token=`), no sign-in until used; otherwise the admin sets a password as before. Tokens: 256-bit, only the SHA-256 stored, single use, a purpose (reset / invite), cancelled by any password or e-mail change; link mails are blanked in the outbox once sent. Migrations 00019–00023 (both, one statement each; C1). Owner: a real mail server under Setup → E-mail and the right `CACTUSTRADE_PUBLIC_URL` (R54.10). | see R54 steps | see R54 steps | done (2026-11-29; review fixes C25–C31, make check green) |
 
 ### R48–R49: steps (planned 2026-11-28)
 
@@ -586,7 +586,10 @@ dialects. **No new dependency** (`net/mail`, `crypto/sha256`, `crypto/rand` are 
 - **C13 – Username reminders go to the stored address** of the first user found (it matched
   without case), not to the typed one; the per-address count uses the typed (trimmed)
   address, compared without case. Pending users are also left out of `notify` (OD49 spirit:
-  not yet a working account); the gate-change, backup and data-reset notices are unchanged.
+  not yet a working account). Since the review fixes (C29) the gate-change, backup and
+  data-reset notices leave pending users out as well: every mail cactusTrade sends on its own
+  goes to activated users only; only the account mails (invitation, reset, reminder) reach a
+  pending user.
 
 **Coder's decisions (R54.6, 2026-11-29).**
 - **C14 – The anonymous-endpoint list is new.** No such list existed; `TestAnonymousEndpointList`
@@ -664,6 +667,56 @@ dialects. **No new dependency** (`net/mail`, `crypto/sha256`, `crypto/rand` are 
   an unsent reset or invitation mail holds its link until sent or expired. The comment now says
   so and that callers must not expose bodies (the HTTP adapter already returns envelopes only).
   Comment only; no code changed.
+
+**Coder's decisions (review fixes, 2026-11-29).** The reviewer's MINOR findings on R54; each
+fix has a test that fails without it. No migration, no contract change, no new dependency.
+- **C25 – Anonymous account-mail requests answer after the lookup alone.**
+  `RequestPasswordReset` and `RequestUsernameReminder` answer once the user lookup is done; the
+  matched case's work (hourly limit check, token, scrubbed mail, audit) runs afterwards in
+  `Service.background`: a goroutine on a context detached from the request's cancellation
+  (`context.WithoutCancel`, values kept) and bounded by 30 s, tracked by a `sync.WaitGroup`;
+  a failure is logged by task name only (no token, link or body). The work is serialised by
+  `Service.acctMail`, so check-then-queue of the hourly limits holds within a process.
+  `Service.WaitBackground(ctx)` waits for it; `cmd/cactustrade` calls it at shutdown after the
+  web server stops and before the store closes. Semantics unchanged otherwise (same limits,
+  audit lines, scrub). Tests: `TestAccountMailAnsweredBeforeWrites` (a store that holds the
+  token, outbox and audit repositories: both requests return while held, with the same number
+  of store look-ups as a miss, and the mail and audit appear after release),
+  `TestBackgroundTaskErrorLogged`. Existing tests wait with `settle` before reading the outbox.
+- **C26 – Links are cancelled before the change is stored.** `UpdateUser` (admin e-mail change
+  or password set) and `SetMyProfile` (own e-mail) delete the user's tokens before
+  `Users().Update`: a failed delete leaves the user unchanged instead of a new address with the
+  old address's links open. Test: `TestEmailChangeCancelsLinksFirst` (failing delete, three
+  paths: user row unchanged, no notice queued).
+- **C27 – Password writes touch only the password columns.** New `Users().SetPassword(ctx, id,
+  hash, at) (ok, err)`: `UPDATE users SET password_hash, must_change_password = 0,
+  pending_activation = 0, updated_at WHERE id = ? AND disabled = 0` (one statement both
+  databases accept; MariaDB counts matched rows, `ClientFoundRows`). Port, sqlstore, fake and
+  the shared suite (SQLite in `make test`, MariaDB in `make test-int`). `ResetPassword` uses it
+  and refuses the link ("not valid") when the user was disabled while the password was hashed;
+  `ChangePassword` uses it too (same read-hash-write pattern) and answers `ErrForbidden` then.
+  An admin's concurrent role or e-mail change is kept. Test:
+  `TestPasswordWriteKeepsConcurrentChanges` (a hasher that changes the user mid-hash).
+- **C28 – Limiter keys are bounded.** The anonymous handlers answer 400 before the limiter when
+  `username` is longer than 64 bytes or `email` longer than 254 bytes — the contract's
+  `maxLength`s (`domain.MaxEmailLen`). No username is longer than 32 and no valid address longer
+  than 254, so the 400 tells nothing about who exists. Test: `TestAnonymousMailKeysBounded`
+  (400 and no new limiter key at 65 / 255; 202 and counted at 64 / 254).
+- **C29 – Pending users get no operational notices.** `mailAdmins` (backups),
+  `announceReset` (data reset) and `mailGateChange` (real gate) skip `PendingActivation`, as
+  `notify` already did (C13 updated). Test: `TestOperationalNoticesSkipPendingUsers` (an
+  invited admin gets none of the three; an active admin does).
+- **C30 – Names refuse invisible format characters.** `ValidatePersonName` also refuses Unicode
+  `Cf` (bidi overrides such as U+202E, zero-width space U+200B, joiners, BOM, direction marks),
+  which could make a name read as something else in a mail or the Users page. Trade-off: a name
+  that needs a zero-width joiner or non-joiner (some Indic and Persian spellings) must be
+  entered without it. Tests: new rows in `TestValidatePersonName`.
+- **C31 – Case-insensitive address matching is ASCII-only on SQLite.** SQLite's `LOWER()` folds
+  ASCII letters only, MariaDB's all of Unicode, so `ListByEmail` and `Outbox.CountTo` treat an
+  address with non-ASCII letters in different case as one on MariaDB and as two on SQLite. Not
+  fixed (no folded column): addresses are almost always ASCII, a miss only means no reminder or
+  a looser per-address mail count, and the HTTP per-address bucket folds in Go on both.
+  Documented at the port, both sqlstore methods and the shared suite (which pins ASCII only).
 
 ### R45 — Trading 212 trading (D41): steps (planned 2026-11-28)
 

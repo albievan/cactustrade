@@ -78,6 +78,7 @@ func newSecTC(t *testing.T, h ports.PasswordHasher) (*tc, *Server) {
 	c := srv.Client()
 	c.Jar, _ = cookiejar.New(nil)
 	x := &tc{t: t, srv: srv, c: c, store: st, svc: svc}
+	t.Cleanup(x.settle) // no handed-off work outlives its test
 	x.setupAndLogin()
 	x.c.Jar, _ = cookiejar.New(nil) // signed out
 	return x, s

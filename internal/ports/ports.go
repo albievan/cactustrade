@@ -24,9 +24,16 @@ type Users interface {
 	GetByUsername(ctx context.Context, username string) (domain.User, error)
 	List(ctx context.Context) ([]domain.User, error)
 	// ListByEmail returns the users whose e-mail address is email, compared without case
-	// (addresses are not unique, OD43), ordered by username; none for "".
+	// (addresses are not unique, OD43), ordered by username; none for "". Case folding is
+	// ASCII-only on SQLite and full Unicode on MariaDB (C31).
 	ListByEmail(ctx context.Context, email string) ([]domain.User, error)
 	Update(ctx context.Context, u domain.User) error
+	// SetPassword stores a new password hash for an enabled user and nothing else of the
+	// row: password_hash, must_change_password = false, pending_activation = false and
+	// updated_at = at, WHERE id = id AND the user is not disabled. A concurrent change of the
+	// user's role, e-mail or disabled flag is never overwritten (C27). ok is false when no
+	// row was changed (no such user, or disabled meanwhile).
+	SetPassword(ctx context.Context, id, hash string, at time.Time) (ok bool, err error)
 	Delete(ctx context.Context, id string) error
 	Count(ctx context.Context) (int, error)
 	// CountActiveAdmins counts enabled admins that have activated their account (the last
@@ -151,8 +158,9 @@ type Outbox interface {
 	MarkFailed(ctx context.Context, id string, attempts int, next time.Time, lastErr string) error
 	List(ctx context.Context, limit int) ([]domain.OutboxMail, error) // newest first
 	DeleteBefore(ctx context.Context, before time.Time) (int64, error)
-	// CountTo counts the mail to an address (compared without case) with this subject created
-	// at or after since, sent or not: the per-address limit of username reminders (OD44).
+	// CountTo counts the mail to an address (compared without case: ASCII-only on SQLite, full
+	// Unicode on MariaDB, C31) with this subject created at or after since, sent or not: the
+	// per-address limit of username reminders (OD44).
 	CountTo(ctx context.Context, to, subject string, since time.Time) (int, error)
 	// ScrubUnsent blanks the link of every unsent mail with Scrub set that was given up
 	// (attempts >= domain.MaxMailAttempts) or created at or before linksExpired: the body

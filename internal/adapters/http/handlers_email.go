@@ -125,6 +125,9 @@ func (s *Server) SetMyProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toProfile(p))
 }
 
+// maxResetUsernameLen is PasswordResetRequest.username's maxLength in the contract.
+const maxResetUsernameLen = 64
+
 // RequestPasswordReset e-mails a reset link. Requests are limited per address and per user
 // name in their own buckets: they never count as failed sign-ins (PLAN 7.1.5).
 func (s *Server) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +136,13 @@ func (s *Server) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := state(r).ip
+	// The contract's maxLength, enforced before the limiter so its keys stay bounded (C28).
+	// No username is that long (domain.ValidateUsername: at most 32), so the 400 tells
+	// nothing about who exists.
+	if len(req.Username) > maxResetUsernameLen {
+		s.fail(w, r, domain.Invalid("username", "is too long"))
+		return
+	}
 	if ok, wait := s.limiter.ResetRequest(ip, domain.NormalizeUsername(req.Username)); !ok {
 		tooMany(w, r, wait)
 		return
@@ -153,6 +163,12 @@ func (s *Server) RequestUsernameReminder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ip := state(r).ip
+	// The contract's maxLength (no valid address is longer), enforced before the limiter so
+	// its keys stay bounded (C28).
+	if len(req.Email) > domain.MaxEmailLen {
+		s.fail(w, r, domain.Invalid("email", "must be one plain e-mail address, such as you@example.com"))
+		return
+	}
 	if ok, wait := s.limiter.ReminderRequest(ip, req.Email); !ok {
 		tooMany(w, r, wait)
 		return

@@ -685,7 +685,7 @@ func (s *Service) mailGateChange(ctx context.Context, a domain.Account, actor, t
 		actor = "system"
 	}
 	for _, u := range users {
-		if u.Disabled || u.Email == "" || (u.Role != domain.RoleAdmin && u.ID != a.OwnerID) {
+		if u.Disabled || u.PendingActivation || u.Email == "" || (u.Role != domain.RoleAdmin && u.ID != a.OwnerID) {
 			continue
 		}
 		if notified[u.ID] && s.notifyPrefs(ctx, u.ID)[domain.NotifyAlerts] {

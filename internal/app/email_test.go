@@ -268,6 +268,7 @@ func TestPasswordResetTestMailbox(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := e.svc.RequestPasswordReset(ctx, "vera", "1.2.3.4")
+			e.settle(t)
 			if tt.available {
 				if err != nil {
 					t.Fatalf("request: %v", err)
@@ -313,6 +314,7 @@ func TestPasswordReset(t *testing.T) {
 		if err := e.svc.RequestPasswordReset(ctx, u, "1.2.3.4"); err != nil {
 			t.Fatalf("%s: %v", u, err)
 		}
+		e.settle(t)
 	}
 	if out, _ := e.svc.Outbox(ctx, e.admin, 0); len(out) != 0 {
 		t.Fatal("mail without an address")
@@ -321,6 +323,7 @@ func TestPasswordReset(t *testing.T) {
 	if err := e.svc.RequestPasswordReset(ctx, " Vera ", "1.2.3.4"); err != nil {
 		t.Fatal(err)
 	}
+	e.settle(t)
 	if n, err := e.svc.DeliverMail(ctx); n != 1 || err != nil {
 		t.Fatalf("deliver = %d %v", n, err)
 	}
@@ -352,6 +355,7 @@ func TestPasswordReset(t *testing.T) {
 	// expiry and the hourly cap
 	for range domain.PasswordResetPerHour + 2 {
 		_ = e.svc.RequestPasswordReset(ctx, "vera", "")
+		e.settle(t)
 	}
 	if out, _ := e.svc.Outbox(ctx, e.admin, 0); len(out) != 1+domain.PasswordResetPerHour {
 		t.Fatalf("hourly cap: %d mails", len(out))
@@ -371,6 +375,7 @@ func TestPasswordReset(t *testing.T) {
 	e.clock.T = e.clock.T.Add(2 * time.Hour)
 	before := len(m.Sent)
 	_ = e.svc.RequestPasswordReset(ctx, "vera", "")
+	e.settle(t)
 	_, _ = e.svc.DeliverMail(ctx)
 	if len(m.Sent) != before {
 		t.Fatal("disabled user mailed")
@@ -502,6 +507,7 @@ func TestUsernameReminder(t *testing.T) {
 				}
 			}
 			err := e.svc.RequestUsernameReminder(ctx, tt.ask, "1.2.3.4")
+			e.settle(t)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
@@ -542,6 +548,7 @@ func TestUsernameReminder(t *testing.T) {
 				if err := e.svc.RequestUsernameReminder(ctx, tt.ask, "1.2.3.4"); err != nil {
 					t.Fatal(err)
 				}
+				e.settle(t)
 			}
 			if n := len(outboxTo(t, e, strings.TrimSpace(tt.ask), domain.UsernameReminderSubject)); n != domain.UsernameReminderPerHour {
 				t.Fatalf("%d reminders in an hour", n)
@@ -550,6 +557,7 @@ func TestUsernameReminder(t *testing.T) {
 			if err := e.svc.RequestUsernameReminder(ctx, tt.ask, ""); err != nil {
 				t.Fatal(err)
 			}
+			e.settle(t)
 			if n := len(outboxTo(t, e, strings.TrimSpace(tt.ask), domain.UsernameReminderSubject)); n != domain.UsernameReminderPerHour+1 {
 				t.Fatalf("%d reminders after the hour", n)
 			}
@@ -626,6 +634,7 @@ func TestActivation(t *testing.T) {
 	if err := e.svc.RequestPasswordReset(ctx, "otto", ""); err != nil {
 		t.Fatal(err)
 	}
+	e.settle(t)
 	resets := outboxTo(t, e, "otto@example.com", domain.ResetMailSubject)
 	if len(resets) != 1 || !resets[0].Scrub {
 		t.Fatalf("reset mail = %+v", resets)
@@ -676,6 +685,7 @@ func TestLinksCancelledBySelfChanges(t *testing.T) {
 			if err := e.svc.RequestPasswordReset(ctx, "vera", ""); err != nil {
 				t.Fatal(err)
 			}
+			e.settle(t)
 			tok := linkToken(outboxTo(t, e, "vera@example.com", domain.ResetMailSubject)[0].Body, "#token=")
 			if err := tt.change(e, vera); err != nil {
 				t.Fatal(err)

@@ -434,6 +434,10 @@ func serve(ctx context.Context, cfg config, getenv func(string) string) error {
 		_ = redirect.Shutdown(sctx)
 	}
 	shutErr := srv.Shutdown(sctx) // requests in flight (a kill) finish first
+	// Then the account mails handed off after answering a request (C25) are queued.
+	if err := svc.WaitBackground(sctx); err != nil {
+		log.Warn("account mails still being queued at shutdown", "err", err)
+	}
 	// Then the loops stop and the leases are released; positions stay as they are (OD6).
 	stopTrading()
 	if serveErr != nil {

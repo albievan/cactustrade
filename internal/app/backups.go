@@ -308,7 +308,8 @@ func (s *Service) SetBackupRecipients(ctx context.Context, p Principal, recipien
 	return s.BackupStatus(ctx, p)
 }
 
-// mailAdmins e-mails every enabled admin with an address.
+// mailAdmins e-mails every enabled admin with an address who has activated the account (an
+// invited admin gets no operational notices until then, C13/C29).
 func (s *Service) mailAdmins(ctx context.Context, actor, title, body string) {
 	users, err := s.d.Store.Users().List(ctx)
 	if err != nil {
@@ -319,7 +320,7 @@ func (s *Service) mailAdmins(ctx context.Context, actor, title, body string) {
 		actor = "system"
 	}
 	for _, u := range users {
-		if u.Disabled || u.Email == "" || u.Role != domain.RoleAdmin {
+		if u.Disabled || u.PendingActivation || u.Email == "" || u.Role != domain.RoleAdmin {
 			continue
 		}
 		s.enqueue(ctx, u.Email, "[cactusTrade] "+title, title+"\n\n"+body+"\n\nWhen: "+

@@ -393,13 +393,14 @@ func (s *Service) SetMyProfile(ctx context.Context, p Principal, pr Profile, cur
 		}
 	}
 	if old := u.Email; old != pr.Email {
-		u.Email, u.UpdatedAt = pr.Email, s.d.Clock.Now().UTC()
-		if err := s.d.Store.Users().Update(ctx, u); err != nil {
+		// Open reset and invitation links went to the old address: they stop working (OD47),
+		// and the old address is told (OD42). They go first (C26): if that fails the address
+		// stays as it was, never a new address with the old address's links still open.
+		if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
 			return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 		}
-		// Open reset and invitation links went to the old address: they stop working (OD47),
-		// and the old address is told (OD42).
-		if err := s.d.Store.PasswordResets().DeleteForUser(ctx, u.ID); err != nil {
+		u.Email, u.UpdatedAt = pr.Email, s.d.Clock.Now().UTC()
+		if err := s.d.Store.Users().Update(ctx, u); err != nil {
 			return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 		}
 		s.audit(ctx, p, "user.email_changed", u.ID, "by=self old="+maskedOrNone(old)+" new="+maskedOrNone(pr.Email))
@@ -512,7 +513,9 @@ func (s *Service) resetBlocker(ctx context.Context) (what domain.Missing, msg st
 
 // RequestPasswordReset e-mails a reset link when the user exists, is enabled and has an
 // e-mail address. It answers the same in every case (no user enumeration) and sends at most
-// domain.PasswordResetPerHour links per user per hour.
+// domain.PasswordResetPerHour links per user per hour. The answer comes after the lookup
+// alone: the matched case's count, token, mail and audit run in the background (C25), so a
+// match does not take longer to answer than a miss.
 func (s *Service) RequestPasswordReset(ctx context.Context, username, remoteIP string) error {
 	if what, msg := s.resetBlocker(ctx); msg != "" {
 		// Asked before signing in: nobody here can fix it (CanFix false); an admin can.
@@ -528,6 +531,17 @@ func (s *Service) RequestPasswordReset(ctx context.Context, username, remoteIP s
 	if u.Disabled || u.Email == "" {
 		return nil
 	}
+	s.background(ctx, "password reset mail", func(ctx context.Context) error {
+		return s.sendPasswordReset(ctx, u, remoteIP)
+	})
+	return nil
+}
+
+// sendPasswordReset is RequestPasswordReset's matched case: the hourly limit, the token, the
+// scrubbed mail and the audit line. Its errors never hold the token or the link.
+func (s *Service) sendPasswordReset(ctx context.Context, u domain.User, remoteIP string) error {
+	s.acctMail.Lock()
+	defer s.acctMail.Unlock()
 	now := s.d.Clock.Now().UTC()
 	n, err := s.d.Store.PasswordResets().CountSince(ctx, u.ID, domain.TokenReset, now.Add(-time.Hour))
 	if err != nil {
@@ -579,16 +593,23 @@ func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP strin
 	if err := s.d.Store.PasswordResets().Use(ctx, h, now); err != nil {
 		return domain.Invalid("token", "the link has expired or was already used (ask for a new one)")
 	}
-	if u.PasswordHash, err = s.d.Hasher.Hash(next); err != nil {
+	hash, err := s.d.Hasher.Hash(next)
+	if err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
 	}
 	action := "auth.password_reset"
 	if r.Purpose == domain.TokenInvite {
 		action = "auth.activated"
 	}
-	u.MustChangePassword, u.PendingActivation, u.UpdatedAt = false, false, now
-	if err := s.d.Store.Users().Update(ctx, u); err != nil {
+	// Only the password columns, only while the user is enabled (C27): an admin's change made
+	// while the hash was computed (disable, role, e-mail) is kept, and a user disabled
+	// meanwhile gets no password from the link.
+	ok, err := s.d.Store.Users().SetPassword(ctx, u.ID, hash, now)
+	if err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
+	}
+	if !ok {
+		return domain.Invalid("token", "the link is not valid (ask for a new one)")
 	}
 	if err := s.d.Store.Sessions().DeleteForUser(ctx, u.ID); err != nil {
 		return fmt.Errorf("app.ResetPassword: %w", err)
@@ -604,7 +625,8 @@ func (s *Service) ResetPassword(ctx context.Context, token, next, remoteIP strin
 // address listing every enabled user on it (invited ones marked not activated yet) with a
 // link to the sign-in page, never a token. It answers the same whether 0, 1 or many users
 // match, and sends at most domain.UsernameReminderPerHour reminders to an address per hour
-// (counted from the outbox, so the limit lasts across restarts and replicas).
+// (counted from the outbox, so the limit lasts across restarts and replicas). As with a
+// password reset, the answer comes after the lookup alone; the rest runs in the background.
 func (s *Service) RequestUsernameReminder(ctx context.Context, email, remoteIP string) error {
 	if what, msg := s.resetBlocker(ctx); msg != "" {
 		// Asked before signing in: nobody here can fix it (CanFix false); an admin can.
@@ -631,6 +653,17 @@ func (s *Service) RequestUsernameReminder(ctx context.Context, email, remoteIP s
 	if len(found) == 0 {
 		return nil
 	}
+	s.background(ctx, "username reminder mail", func(ctx context.Context) error {
+		return s.sendUsernameReminder(ctx, email, found, named, remoteIP)
+	})
+	return nil
+}
+
+// sendUsernameReminder is RequestUsernameReminder's matched case (C25): the hourly limit per
+// address, the mail and one audit line per user found.
+func (s *Service) sendUsernameReminder(ctx context.Context, email string, found []domain.User, named []domain.NamedUser, remoteIP string) error {
+	s.acctMail.Lock()
+	defer s.acctMail.Unlock()
 	n, err := s.d.Store.Outbox().CountTo(ctx, email, domain.UsernameReminderSubject, s.d.Clock.Now().UTC().Add(-time.Hour))
 	if err != nil {
 		return fmt.Errorf("app.RequestUsernameReminder: %w", err)

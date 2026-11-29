@@ -29,6 +29,12 @@ func TestValidatePersonName(t *testing.T) {
 		{"cjk", "山田", true},
 		{"apostrophe and space", "Mary O'Brien", true},
 		{"invalid utf8", "Al\xffice", false},
+		// C30: invisible format characters (Unicode Cf)
+		{"right-to-left override U+202E", "Al\u202Eecila", false},
+		{"zero-width space U+200B", "Al\u200Bice", false},
+		{"zero-width joiner U+200D", "Al\u200Dice", false},
+		{"byte order mark U+FEFF", "\uFEFFAlice", false},
+		{"left-to-right mark U+200E", "Alice\u200E", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

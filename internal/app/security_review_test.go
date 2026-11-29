@@ -330,9 +330,11 @@ func TestNoTokenInLogs(t *testing.T) {
 	if err := e.svc.RequestPasswordReset(ctx, "ivy", "1.2.3.4"); err != nil {
 		t.Fatal(err)
 	}
+	e.settle(t)
 	if err := e.svc.RequestUsernameReminder(ctx, "ivy@example.com", "1.2.3.4"); err != nil {
 		t.Fatal(err)
 	}
+	e.settle(t)
 	if _, err := e.svc.UpdateUser(ctx, e.admin, ivy.ID, UserUpdate{Email: sp("ivy@new.example")}); err != nil {
 		t.Fatal(err)
 	}

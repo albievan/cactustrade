@@ -434,7 +434,7 @@ func (s *Service) announceReset(ctx context.Context, p Principal, as []domain.Ac
 	// category: they are not mailed twice (as mailGateChange).
 	cat := domain.CategoryOf(domain.Event{Kind: "data.reset", Severity: domain.SeverityWarning})
 	for _, u := range users {
-		if u.Disabled || u.Email == "" || (u.Role != domain.RoleAdmin && !owners[u.ID]) {
+		if u.Disabled || u.PendingActivation || u.Email == "" || (u.Role != domain.RoleAdmin && !owners[u.ID]) {
 			continue
 		}
 		if cat != "" && u.Role.Allows(domain.PermManageSettings) && s.notifyPrefs(ctx, u.ID)[cat] {
