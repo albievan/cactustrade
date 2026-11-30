@@ -658,6 +658,20 @@ type Reviewer interface {
 	Prompt(in ReviewInput) (system, user string)
 }
 
+// PullProgress is one progress line of a model download (R57): Ollama's status text and, while
+// a layer downloads, its size and the bytes done (0 when not reported).
+type PullProgress struct {
+	Status           string
+	Total, Completed int64
+}
+
+// ModelPuller asks an Ollama server to download a model (R57, D48). It talks only to the
+// configured address, sends no key and has nothing to do with any broker. progress is called
+// for every progress line; the error says why the download failed (nil = done).
+type ModelPuller interface {
+	PullModel(ctx context.Context, cfg domain.LLMConfig, model string, progress func(PullProgress)) error
+}
+
 // ResearchTheme is one of the account's themes as web research sees it.
 type ResearchTheme struct {
 	Name     string

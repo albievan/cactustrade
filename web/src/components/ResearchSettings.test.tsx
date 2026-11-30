@@ -6,7 +6,7 @@ import type { LlmSetup } from "../lib/api";
 
 const setup: LlmSetup = {
   settings: { enabled: true, activeProfileId: "gpt" },
-  defaultAnthropicModel: "claude-opus-5-5",
+  defaultAnthropicModel: "claude-opus-5-5", ollamaModels: [],
   providers: [
     { id: "anthropic", label: "Anthropic (Claude)", defaultBaseUrl: "", keyRequired: true, note: "", webSearch: true },
     { id: "openai", label: "OpenAI", defaultBaseUrl: "", keyRequired: true, note: "", webSearch: false },

@@ -40,6 +40,10 @@ func toLlmSetup(st app.LLMSetup) LlmSetup {
 	for _, p := range st.Profiles {
 		out.Profiles = append(out.Profiles, toLlmProfile(p))
 	}
+	out.OllamaModels = make([]OllamaModel, 0, len(domain.OllamaModels))
+	for _, m := range domain.OllamaModels {
+		out.OllamaModels = append(out.OllamaModels, OllamaModel{Name: m.Name, Maker: m.Maker, Size: m.Size, Note: m.Note})
+	}
 	for _, p := range domain.LLMProviders {
 		out.Providers = append(out.Providers, LlmProvider{
 			Id: string(p.ID), Label: p.Label, DefaultBaseUrl: p.DefaultBaseURL, KeyRequired: p.KeyRequired, Note: p.Note, WebSearch: p.WebSearch,
@@ -234,4 +238,57 @@ func (s *Server) SetReviewerPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, toReviewerPrompt(v))
+}
+
+func toLlmPullStatus(st app.LLMPullStatus) LlmPullStatus {
+	out := LlmPullStatus{State: LlmPullStatusState(st.State), StartedAt: optTime(st.StartedAt), FinishedAt: optTime(st.FinishedAt)}
+	opt := func(v string) *string {
+		if v == "" {
+			return nil
+		}
+		return ptr(v)
+	}
+	out.Model, out.Endpoint, out.By, out.Status, out.Error = opt(st.Model), opt(st.Endpoint), opt(st.By), opt(st.Status), opt(st.Error)
+	if st.Total > 0 {
+		out.Total, out.Completed = ptr(st.Total), ptr(st.Completed)
+	}
+	return out
+}
+
+// GetLlmPull shows the latest Ollama model download (R57).
+func (s *Server) GetLlmPull(w http.ResponseWriter, r *http.Request) {
+	st, err := s.svc.LLMPullStatus(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLlmPullStatus(st))
+}
+
+// StartLlmPull asks an Ollama server to download a model (R57).
+func (s *Server) StartLlmPull(w http.ResponseWriter, r *http.Request) {
+	var req LlmPullRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	in := app.LLMPullRequest{Provider: domain.LLMProviderID(req.Provider), Model: req.Model}
+	if req.BaseUrl != nil {
+		in.BaseURL = *req.BaseUrl
+	}
+	st, err := s.svc.StartLLMPull(r.Context(), state(r).principal, in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, toLlmPullStatus(st))
+}
+
+// CancelLlmPull stops the running download (R57).
+func (s *Server) CancelLlmPull(w http.ResponseWriter, r *http.Request) {
+	st, err := s.svc.CancelLLMPull(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLlmPullStatus(st))
 }

@@ -102,6 +102,23 @@ body[data-mode=real] .shell { outline: 4px solid var(--real); outline-offset: -4
 .ev.warning { border-left-color: #c98a12; } .ev.danger { border-left-color: var(--real); }
 .ev .when { font-size: .75rem; color: var(--muted); }
 
+/* ---- trading light (R56) ---- */
+.trading-light { display: inline-flex; align-items: center; gap: .1rem; border: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
+.trading-light .dot, .trading-light-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; background: var(--muted); flex: none; }
+.trading-light.trading { color: var(--act-success); border-color: var(--act-success); background: rgba(47, 158, 90, .1); }
+.trading-light.trading .dot, .trading-light-dot.trading { background: var(--act-success); }
+.trading-light.trading .dot { animation: trading-pulse 1.6s ease-in-out infinite; }
+.trading-light.waiting { color: var(--act-warning); border-color: var(--act-warning); background: rgba(201, 138, 18, .1); }
+.trading-light.waiting .dot, .trading-light-dot.waiting { background: var(--act-warning); }
+.trading-light.kill, .trading-light.unknown { color: var(--real); border-color: var(--real); background: var(--real-soft); }
+.trading-light.kill .dot, .trading-light-dot.kill, .trading-light.unknown .dot { background: var(--real); }
+.trading-light.stopped { color: var(--muted); }
+.trading-row.trading { border-left-color: #2f9e5a; } .trading-row.waiting { border-left-color: #c98a12; } .trading-row.kill { border-left-color: var(--real); }
+.trading-facts { display: grid; grid-template-columns: max-content 1fr; column-gap: .75rem; }
+.trading-facts dt { font-weight: 400; color: var(--muted); } .trading-facts dd { margin: 0; }
+@keyframes trading-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47, 158, 90, .6); } 50% { box-shadow: 0 0 0 .3rem rgba(47, 158, 90, 0); } }
+@media (prefers-reduced-motion: reduce) { .trading-light.trading .dot { animation: none; } }
+
 /* ---- review board ---- */
 .rule-pass { color: #2f9e5a; } .rule-fail { color: var(--real); } .rule-skip { color: var(--muted); }
 .probbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; min-width: 90px; background: var(--border); }

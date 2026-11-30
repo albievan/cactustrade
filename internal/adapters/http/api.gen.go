@@ -55,22 +55,22 @@ func (e AccountShareAccess) Valid() bool {
 
 // Defines values for AgentState.
 const (
-	Killed  AgentState = "killed"
-	Paused  AgentState = "paused"
-	Running AgentState = "running"
-	Stopped AgentState = "stopped"
+	AgentStateKilled  AgentState = "killed"
+	AgentStatePaused  AgentState = "paused"
+	AgentStateRunning AgentState = "running"
+	AgentStateStopped AgentState = "stopped"
 )
 
 // Valid indicates whether the value is a known member of the AgentState enum.
 func (e AgentState) Valid() bool {
 	switch e {
-	case Killed:
+	case AgentStateKilled:
 		return true
-	case Paused:
+	case AgentStatePaused:
 		return true
-	case Running:
+	case AgentStateRunning:
 		return true
-	case Stopped:
+	case AgentStateStopped:
 		return true
 	default:
 		return false
@@ -551,6 +551,33 @@ func (e LiveRegimeStance) Valid() bool {
 	case Unknown:
 		return true
 	case Wait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LlmPullStatusState.
+const (
+	LlmPullStatusStateCancelled LlmPullStatusState = "cancelled"
+	LlmPullStatusStateDone      LlmPullStatusState = "done"
+	LlmPullStatusStateFailed    LlmPullStatusState = "failed"
+	LlmPullStatusStateIdle      LlmPullStatusState = "idle"
+	LlmPullStatusStateRunning   LlmPullStatusState = "running"
+)
+
+// Valid indicates whether the value is a known member of the LlmPullStatusState enum.
+func (e LlmPullStatusState) Valid() bool {
+	switch e {
+	case LlmPullStatusStateCancelled:
+		return true
+	case LlmPullStatusStateDone:
+		return true
+	case LlmPullStatusStateFailed:
+		return true
+	case LlmPullStatusStateIdle:
+		return true
+	case LlmPullStatusStateRunning:
 		return true
 	default:
 		return false
@@ -1270,6 +1297,12 @@ type AgentCard struct {
 	Current bool `json:"current"`
 	Killed  bool `json:"killed"`
 
+	// LastOrderAt when cactusTrade created its newest order on the account (absent: none)
+	LastOrderAt *time.Time `json:"lastOrderAt,omitempty"`
+
+	// LastRound The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56)
+	LastRound *AgentRound `json:"lastRound,omitempty"`
+
 	// LimitsBlockedReason why not (absent when editable)
 	LimitsBlockedReason *string `json:"limitsBlockedReason,omitempty"`
 
@@ -1385,6 +1418,28 @@ type AgentPanel struct {
 
 	// Today the current risk day
 	Today string `json:"today"`
+}
+
+// AgentRound The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56)
+type AgentRound struct {
+	// AgeSeconds how long ago the round ran, by the server's clock
+	AgeSeconds int64     `json:"ageSeconds"`
+	At         time.Time `json:"at"`
+
+	// Checked watchlist shares the round looked at
+	Checked int `json:"checked"`
+
+	// Entries orders the round placed
+	Entries int `json:"entries"`
+
+	// Errors errors in the round (a decision not stored, a failed read)
+	Errors int `json:"errors"`
+
+	// InSession of those, shares whose market was in session
+	InSession int `json:"inSession"`
+
+	// Skipped why the round did nothing (absent: it ran)
+	Skipped *string `json:"skipped,omitempty"`
 }
 
 // AgentState defines model for AgentState.
@@ -3019,6 +3074,39 @@ type LlmProvider struct {
 	WebSearch bool `json:"webSearch"`
 }
 
+// LlmPullRequest defines model for LlmPullRequest.
+type LlmPullRequest struct {
+	// BaseUrl the form's address (empty = the provider's default)
+	BaseUrl *string `json:"baseUrl,omitempty"`
+
+	// Model e.g. llama3.2 or qwen2.5:7b
+	Model string `json:"model"`
+
+	// Provider ollama or ollama_local
+	Provider string `json:"provider"`
+}
+
+// LlmPullStatus defines model for LlmPullStatus.
+type LlmPullStatus struct {
+	By         *string            `json:"by,omitempty"`
+	Completed  *int64             `json:"completed,omitempty"`
+	Endpoint   *string            `json:"endpoint,omitempty"`
+	Error      *string            `json:"error,omitempty"`
+	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
+	Model      *string            `json:"model,omitempty"`
+	StartedAt  *time.Time         `json:"startedAt,omitempty"`
+	State      LlmPullStatusState `json:"state"`
+
+	// Status Ollama's latest progress text, e.g. pulling manifest, downloading, verifying sha256 digest, success
+	Status *string `json:"status,omitempty"`
+
+	// Total bytes of the part being downloaded (absent: not reported)
+	Total *int64 `json:"total,omitempty"`
+}
+
+// LlmPullStatusState defines model for LlmPullStatus.State.
+type LlmPullStatusState string
+
 // LlmSettings defines model for LlmSettings.
 type LlmSettings struct {
 	// ActiveProfileId the profile reviews use (empty = none)
@@ -3030,10 +3118,13 @@ type LlmSettings struct {
 
 // LlmSetup defines model for LlmSetup.
 type LlmSetup struct {
-	DefaultAnthropicModel string        `json:"defaultAnthropicModel"`
-	Profiles              []LlmProfile  `json:"profiles"`
-	Providers             []LlmProvider `json:"providers"`
-	Settings              LlmSettings   `json:"settings"`
+	DefaultAnthropicModel string `json:"defaultAnthropicModel"`
+
+	// OllamaModels models offered for download to an Ollama server (R59), smallest first
+	OllamaModels []OllamaModel `json:"ollamaModels"`
+	Profiles     []LlmProfile  `json:"profiles"`
+	Providers    []LlmProvider `json:"providers"`
+	Settings     LlmSettings   `json:"settings"`
 }
 
 // LlmTestResult defines model for LlmTestResult.
@@ -3203,6 +3294,18 @@ type NotifyPrefs struct {
 
 	// Watchlist shares added to or removed from a watchlist
 	Watchlist bool `json:"watchlist"`
+}
+
+// OllamaModel defines model for OllamaModel.
+type OllamaModel struct {
+	Maker string `json:"maker"`
+
+	// Name what ollama pull takes, e.g. llama3.2
+	Name string `json:"name"`
+	Note string `json:"note"`
+
+	// Size the download, as Ollama's library lists it (approximate)
+	Size string `json:"size"`
 }
 
 // Order defines model for Order.
@@ -4704,6 +4807,9 @@ type UpdateLlmProfileJSONRequestBody = LlmProfileInput
 // SetReviewerPromptJSONRequestBody defines body for SetReviewerPrompt for application/json ContentType.
 type SetReviewerPromptJSONRequestBody = ReviewerInstructions
 
+// StartLlmPullJSONRequestBody defines body for StartLlmPull for application/json ContentType.
+type StartLlmPullJSONRequestBody = LlmPullRequest
+
 // SetResearchSettingsJSONRequestBody defines body for SetResearchSettings for application/json ContentType.
 type SetResearchSettingsJSONRequestBody = ResearchConfig
 
@@ -4997,6 +5103,15 @@ type ServerInterface interface {
 	// SetReviewerPrompt Store the reviewer's instructions (admin, web UI; audited). Empty restores the built-in ones; the fixed rules always follow.
 	// (PUT /api/v1/llm/prompt)
 	SetReviewerPrompt(w http.ResponseWriter, r *http.Request)
+	// CancelLlmPull Cancel the running model download (admin, web session, audited)
+	// (DELETE /api/v1/llm/pull)
+	CancelLlmPull(w http.ResponseWriter, r *http.Request)
+	// GetLlmPull The latest Ollama model download of this server process (admin)
+	// (GET /api/v1/llm/pull)
+	GetLlmPull(w http.ResponseWriter, r *http.Request)
+	// StartLlmPull Ask an Ollama server to download a model (admin, web session, audited)
+	// (POST /api/v1/llm/pull)
+	StartLlmPull(w http.ResponseWriter, r *http.Request)
 	// GetResearchSettings Web research settings (R29) - the LLM profile, shares per run, runs per day (viewer)
 	// (GET /api/v1/llm/research)
 	GetResearchSettings(w http.ResponseWriter, r *http.Request)
@@ -7210,6 +7325,48 @@ func (siw *ServerInterfaceWrapper) SetReviewerPrompt(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// CancelLlmPull operation middleware
+func (siw *ServerInterfaceWrapper) CancelLlmPull(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelLlmPull(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLlmPull operation middleware
+func (siw *ServerInterfaceWrapper) GetLlmPull(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLlmPull(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartLlmPull operation middleware
+func (siw *ServerInterfaceWrapper) StartLlmPull(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartLlmPull(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetResearchSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetResearchSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -8851,6 +9008,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/llm/prompt", wrapper.GetReviewerPrompt)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/llm/prompt", wrapper.SetReviewerPrompt)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/llm/models", wrapper.ListLlmModels)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/llm/pull", wrapper.CancelLlmPull)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/llm/pull", wrapper.GetLlmPull)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/llm/pull", wrapper.StartLlmPull)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/llm/usage", wrapper.GetLlmUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/statements/schedules", wrapper.ListStatementSchedules)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/statements/schedules", wrapper.CreateStatementSchedule)

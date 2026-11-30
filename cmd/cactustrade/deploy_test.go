@@ -395,3 +395,48 @@ func TestDeployRenderBackupsPVC(t *testing.T) {
 		t.Fatalf("config map:\n%s", cm)
 	}
 }
+
+// TestComposeHostGateway is R57: the app reaches an LLM on the host (Ollama) by
+// host.docker.internal, which Docker Desktop does not always resolve by itself.
+func TestComposeHostGateway(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "docker-compose.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	app := s[strings.Index(s, "\n  app:\n"):strings.Index(s, "\n  mailpit:\n")]
+	if !strings.Contains(app, "extra_hosts:\n      - \"host.docker.internal:host-gateway\"") {
+		t.Error("the app service lacks host.docker.internal:host-gateway")
+	}
+}
+
+// TestDeployUpgradeWaitsForIdleTrading is R58 (D50): --upgrade asks the running build whether
+// it is trading (cactustrade deploy-check, exit 3 = trading) before anything changes, and
+// refuses when it is or when the answer is unclear.
+func TestDeployUpgradeWaitsForIdleTrading(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "deploy.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	up := s[strings.Index(s, "\nupgrade() {"):strings.Index(s, "\n# trading_guard")]
+	if !strings.Contains(up, "trading_guard") ||
+		strings.Index(up, "trading_guard") > strings.Index(up, "self --backup-now") || strings.Index(up, "trading_guard") > strings.Index(up, "git -C \"$ROOT\" merge --ff-only") {
+		t.Error("upgrade does not run trading_guard before the backup and the checkout change")
+	}
+	guard := s[strings.Index(s, "\ntrading_guard() {"):strings.Index(s, "\nupgrade_verify() {")]
+	for _, want := range []string{"self --trading-check", "0) ok", "3)", "die \"cactusTrade is trading now", `unknown command "deploy-check"`, "SKIP_TRADING_CHECK -eq 1", "die \"could not check whether cactusTrade is trading"} {
+		if !strings.Contains(guard, want) {
+			t.Errorf("trading_guard lacks %q", want)
+		}
+	}
+	for _, want := range []string{
+		"docker_trading_check() { compose exec -T app /cactustrade deploy-check </dev/null; }",
+		`k8s_trading_check() { kc -n "$K8S_NAMESPACE" exec deploy/cactustrade -- /cactustrade deploy-check </dev/null; }`,
+		"trading-check) docker_trading_check ;;", "trading-check) k8s_trading_check ;;",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("deploy.sh lacks %q", want)
+		}
+	}
+}

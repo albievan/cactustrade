@@ -5,6 +5,7 @@ import { useMode } from "../lib/mode";
 import { EventsBell } from "./EventsBell";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { RealBanner } from "./RealBanner";
+import { TradingLight } from "./TradingLight";
 import { usePrefsSaveFailed, usePrefsSignOut } from "../lib/prefs";
 
 interface Item { to: string; icon: string; label: string; perm?: string; end?: boolean }
@@ -63,6 +64,7 @@ export function Layout() {
         <span className="mode-pill" title="The mode of the account you are working on">
           {real ? <><i className="bi bi-exclamation-octagon-fill me-1" />REAL MONEY</> : <><i className="bi bi-mortarboard me-1" />DEMO · practice money</>}
         </span>
+        <TradingLight />
         <span className="flex-grow-1" />
         <EventsBell />
         {prefsFailed && (

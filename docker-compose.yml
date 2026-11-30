@@ -102,6 +102,11 @@ services:
       - ${BACKUP_DIR}/app:/backups
     ports:
       - "${HTTPS_PORT}:8443"
+    # host.docker.internal = this machine, for an LLM such as Ollama running on the host (R57):
+    # Docker Desktop did not resolve the name inside this container on the owner's Mac
+    # (2026-11-30). Podman needs 5.3 or newer for host-gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # Test mailbox (COMPOSE_PROFILES=mailpit): catches every e-mail the app sends and shows it
   # at http://localhost:${MAILPIT_PORT}. No sign-in, so it listens on this machine only.

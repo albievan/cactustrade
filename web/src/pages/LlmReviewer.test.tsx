@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { SessionProvider } from "../lib/session";
 import { PrefsStore, PrefsStoreProvider } from "../lib/prefs";
-import { LlmReviewer } from "./LlmReviewer";
+import { LlmReviewer, OllamaDownload } from "./LlmReviewer";
 
 const me = {
   user: { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
@@ -224,5 +224,75 @@ describe("LlmReviewer test connection and prompt (D47)", () => {
     expect(await screen.findByText(/Built-in instructions restored/)).toBeInTheDocument();
     expect(sent.filter((s) => s.url.endsWith("/api/v1/llm/prompt")).map((s) => s.body))
       .toEqual([{ instructions: "Be strict." }, { instructions: "" }]);
+  });
+});
+
+describe("OllamaDownload", () => {
+  it("starts a download, shows its progress and reports the model when done", async () => {
+    const posts: unknown[] = [];
+    let polls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+      if (url.endsWith("/api/v1/llm/pull") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return json({ state: "running", model: "llama3.2", status: "starting" }, 202);
+      }
+      if (url.endsWith("/api/v1/llm/pull")) {
+        polls++;
+        if (polls === 1) return json({ state: "idle" });
+        if (polls === 2) return json({ state: "running", model: "llama3.2", status: "pulling dde5", total: 2_000_000_000, completed: 500_000_000 });
+        return json({ state: "done", model: "llama3.2", endpoint: "http://host.docker.internal:11434/v1", status: "success" });
+      }
+      return new Response("{}", { status: 404 });
+    });
+    const done = vi.fn();
+    render(<OllamaDownload provider="ollama_local" baseUrl="http://host.docker.internal:11434/v1" placeholder="" onDone={done} />);
+    const btn = screen.getByRole("button", { name: /Download model/ });
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Download a model to this Ollama server"), { target: { value: "llama3.2" } });
+    fireEvent.click(btn);
+    await waitFor(() => expect(posts).toEqual([{ provider: "ollama_local", baseUrl: "http://host.docker.internal:11434/v1", model: "llama3.2" }]));
+    expect(await screen.findByRole("button", { name: /Cancel download/ })).toBeInTheDocument();
+    expect(await screen.findByText("500 MB of 2.0 GB (25 %)", {}, { timeout: 4000 })).toBeInTheDocument();
+    await waitFor(() => expect(done).toHaveBeenCalledWith("llama3.2", "http://host.docker.internal:11434/v1"), { timeout: 4000 });
+    expect(screen.getByText(/is downloaded/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it("shows why a download failed", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(JSON.stringify({ state: "failed", model: "nope", error: "ollama: pull model manifest: file does not exist" }), { status: 200 }));
+    render(<OllamaDownload provider="ollama" baseUrl="http://gpu-box:11434/v1" placeholder="" onDone={() => undefined} />);
+    expect(await screen.findByText(/pull model manifest: file does not exist/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});
+
+describe("OllamaDownload list", () => {
+  it("lists the models with their size, marks the ones on the server and downloads one with a click", async () => {
+    const posts: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/llm/pull") && init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ state: "running", model: "qwen2.5:7b", status: "starting" }), { status: 202 });
+      }
+      return new Response(JSON.stringify({ state: "idle" }), { status: 200 });
+    });
+    const catalogue = [
+      { name: "llama3.2", maker: "Meta", size: "2.0 GB", note: "3B. A good first choice." },
+      { name: "qwen2.5:7b", maker: "Alibaba", size: "4.7 GB", note: "7B; reliable JSON answers." },
+    ];
+    render(<OllamaDownload provider="ollama_local" baseUrl="" placeholder="http://localhost:11434/v1" catalogue={catalogue}
+      installed={["llama3.2:latest"]} onDone={() => undefined} />);
+    const table = screen.getByRole("table", { name: "Ollama models" });
+    expect(table).toHaveTextContent("4.7 GB");
+    expect(screen.getByText("on the server")).toBeInTheDocument(); // llama3.2 is listed as llama3.2:latest
+    expect(screen.queryByRole("button", { name: "Download llama3.2" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Download qwen2.5:7b" }));
+    await waitFor(() => expect(posts).toEqual([{ provider: "ollama_local", baseUrl: "", model: "qwen2.5:7b" }]));
+    expect(await screen.findByRole("button", { name: /Cancel download/ })).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });

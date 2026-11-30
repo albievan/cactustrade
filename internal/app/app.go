@@ -67,7 +67,9 @@ type Deps struct {
 	// LLM is the LLM reviewer: the agent's review of a trade, the scanner, the admin's test
 	// and the model list. Every review is logged with its trace (PLAN 5.5). nil = not
 	// available (with reviewing on, the agent then rejects every trade).
-	LLM      ports.Reviewer
+	LLM ports.Reviewer
+	// Puller downloads Ollama models from the LLM reviewer page (R57; nil = not available).
+	Puller   ports.ModelPuller
 	Research ports.Research // industries and the screen for the scanner (nil = not available)
 	// Watchlists reads the user's eToro watchlists for the import (R46; nil = not available).
 	Watchlists ports.PlatformWatchlists
@@ -165,6 +167,8 @@ type Service struct {
 	// hourly limits hold within this process.
 	bg       sync.WaitGroup
 	acctMail sync.Mutex
+	// pull is the Ollama model download of this process (R57): one at a time.
+	pull llmPull
 }
 
 // New builds the service.

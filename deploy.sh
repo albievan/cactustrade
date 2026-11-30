@@ -8,7 +8,11 @@
 #   --install            build and start (or reinstall) cactusTrade from this folder
 #   --upgrade [--to REF] upgrade to the newest version: fetch it from git (the branch's
 #                        upstream, or REF: a tag, branch or commit), show what changes, take a
-#                        backup, install it and check it runs; if not, go back to this version
+#                        backup, install it and check it runs; if not, go back to this version.
+#                        It waits for trading to be idle: it refuses while an order is in
+#                        flight, or an agent runs while a market of its watchlist is open or it
+#                        holds a position (stop the agents, or upgrade after the close)
+#   --trading-check      say whether the running cactusTrade is trading now (exit 3 if so)
 #   --version            show the running version and database schema
 #   --status             show what is running
 #   --backup-now         dump the database now into BACKUP_DIR: gzip, then age-encrypted to
@@ -38,6 +42,8 @@
 #
 # OPTIONS
 #   --ssh-access user@host   deploy to a remote machine over SSH, e.g. root@192.0.2.10
+#   --skip-trading-check     --upgrade only, and only when the RUNNING build is too old to answer
+#                            --trading-check: you checked in the app that no agent is trading
 #   --yes                    do not ask for confirmation (--delete-uninstall, --upgrade, --restore)
 #   --identity FILE          --restore: the age identity (private key) of an encrypted backup;
 #                            default CACTUSTRADE_BACKUP_IDENTITY_FILE
@@ -57,7 +63,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-ACTION="" TARGET="" SSH_HOST="" ASSUME_YES=0 UPGRADE_TO="" DOWN_TO="" RESTORE_FILE="" IDENTITY_FILE="" DRY_RUN=0
+ACTION="" TARGET="" SSH_HOST="" ASSUME_YES=0 SKIP_TRADING_CHECK=0 UPGRADE_TO="" DOWN_TO="" RESTORE_FILE="" IDENTITY_FILE="" DRY_RUN=0
 SCHEDULE="" OPT_BACKUP_DIR="" OPT_BACKUP_KEEP=""
 ENV_LOCAL="${CACTUSTRADE_ENV_LOCAL:-$ROOT/.env.local}"
 REMOTE_DIR="${CACTUSTRADE_REMOTE_DIR:-/opt/cactustrade}"
@@ -70,7 +76,7 @@ usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit "${1:-0}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --install | --uninstall | --delete-uninstall | --status | --backup-now | --upgrade | --version | --check-data | --render)
+    --install | --uninstall | --delete-uninstall | --status | --backup-now | --upgrade | --version | --check-data | --render | --trading-check)
       [[ -z "$ACTION" ]] || die "choose one action"; ACTION="${1#--}" ;;
     --to) UPGRADE_TO="${2:-}"; shift; [[ -n "$UPGRADE_TO" && "$UPGRADE_TO" != --* ]] || die "--to needs a tag, branch or commit" ;;
     --migrate-down-to)
@@ -91,6 +97,7 @@ while [[ $# -gt 0 ]]; do
     --backup-keep) OPT_BACKUP_KEEP="${2:-}"; shift; [[ "$OPT_BACKUP_KEEP" =~ ^[0-9]+$ ]] || die "--backup-keep needs a number (0 = keep all)" ;;
     --identity) IDENTITY_FILE="${2:-}"; shift; [[ -n "$IDENTITY_FILE" && "$IDENTITY_FILE" != --* ]] || die "--identity needs a file" ;;
     --dry-run) DRY_RUN=1 ;;
+    --skip-trading-check) SKIP_TRADING_CHECK=1 ;;
     --yes | -y) ASSUME_YES=1 ;;
     -h | --help) usage 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
@@ -184,6 +191,7 @@ upgrade() {
   run_line="$(printf '%s\n' "$running" | grep '(build ' | tail -1 || true)"
   run_schema="$(printf '%s\n' "$running" | sed -n 's/^schema \([0-9][0-9]*\),.*/\1/p' | tail -1)"
   [[ -n "$run_line" ]] || die "cactusTrade is not running on this target: install it with --install first (nothing was changed)"
+  trading_guard
 
   remote="$(git -C "$ROOT" config "branch.${branch}.remote" || echo origin)"
   info "fetching the newest version from ${remote}"
@@ -253,6 +261,28 @@ upgrade() {
     die "the upgrade failed and ${run_line} is running again (backup ${backup_name}); see above for why"
   fi
   die "the upgrade failed and could not be rolled back completely; restore ${backup_name} with --restore (README, \"Backups and restore\")"
+}
+
+# trading_guard stops an upgrade while the running cactusTrade is trading (R58, D50): an
+# order in flight, or an agent running while a market of its watchlist is open or it holds a
+# position. The running build answers (cactustrade deploy-check); anything else is a refusal.
+trading_guard() {
+  local out rc=0
+  info "checking that nothing is trading"
+  out="$(self --trading-check </dev/null 2>&1 | tr -d '\r')" || rc=$?
+  case "$rc" in
+    0) ok "$(printf '%s\n' "$out" | grep '^not trading' | tail -1 || echo "not trading")" ;;
+    3)
+      printf '%s\n' "$out" | grep '^trading:' >&2 || true
+      die "cactusTrade is trading now, so it was not upgraded (nothing was changed). Stop the agents (Dashboard or Risk limits) and let open orders finish, or upgrade after the markets close with no positions open" ;;
+    *)
+      if printf '%s\n' "$out" | grep -q 'unknown command "deploy-check"'; then
+        [[ $SKIP_TRADING_CHECK -eq 1 ]] && { warn "the running build cannot say whether it is trading; going ahead as you checked (--skip-trading-check)"; return 0; }
+        die "the running build is too old to say whether it is trading. Check in the app (the trading light in the header) that no agent is trading, then re-run with --skip-trading-check (nothing was changed)"
+      fi
+      printf '%s\n' "$out" >&2
+      die "could not check whether cactusTrade is trading, so it was not upgraded (nothing was changed)" ;;
+  esac
 }
 
 upgrade_verify() {
@@ -631,6 +661,15 @@ docker_preflight() {
     command -v podman >/dev/null || die "podman is not installed"
     podman info >/dev/null 2>&1 || die "podman does not work for this user (podman info fails)"
     podman compose version >/dev/null 2>&1 || die "podman compose needs docker-compose (v2) or podman-compose installed"
+    # docker-compose.yml maps host.docker.internal to host-gateway (R57): Podman 5.3 or newer.
+    local pv
+    pv="$(podman version --format '{{.Client.Version}}' 2>/dev/null || true)"
+    if [[ "$pv" =~ ^([0-9]+)\.([0-9]+) ]]; then
+      (( BASH_REMATCH[1] > 5 || (BASH_REMATCH[1] == 5 && BASH_REMATCH[2] >= 3) )) ||
+        die "podman $pv is too old: 5.3 or newer is needed (host.docker.internal:host-gateway in docker-compose.yml)"
+    else
+      die "could not read the podman version (podman version)"
+    fi
     return 0
   fi
   command -v docker >/dev/null || die "docker is not installed"
@@ -714,6 +753,8 @@ app_backup_status() {
   newest="$(find "$dir" -maxdepth 1 -type f -name 'cactustrade-*.age' 2>/dev/null | LC_ALL=C sort | tail -1)"
   printf 'app backups (Setup → Backups): folder %s, newest %s\n' "$dir" "$( [[ -n "$newest" ]] && basename "$newest" || printf none)"
 }
+
+docker_trading_check() { compose exec -T app /cactustrade deploy-check </dev/null; }
 
 docker_version() {
   docker_preflight
@@ -1016,6 +1057,8 @@ k8s_delete_uninstall() {
 
 k8s_status() { kc -n "$K8S_NAMESPACE" get deploy,pods,svc,pvc,ingress,networkpolicy; backup_schedule_status; }
 
+k8s_trading_check() { kc -n "$K8S_NAMESPACE" exec deploy/cactustrade -- /cactustrade deploy-check </dev/null; }
+
 k8s_version() {
   kc -n "$K8S_NAMESPACE" exec deploy/cactustrade -- /cactustrade version </dev/null || die "cactusTrade is not running in namespace ${K8S_NAMESPACE}"
   kc -n "$K8S_NAMESPACE" exec deploy/cactustrade -- /cactustrade migrate status </dev/null
@@ -1083,6 +1126,7 @@ main() {
       backup-now) docker_backup_now ;;
       restore) [[ $DRY_RUN -eq 1 ]] || docker_preflight; restore ;;
       version) docker_version ;;
+      trading-check) docker_trading_check ;;
       migrate-down-to) docker_migrate_down_to ;;
       check-data) docker_preflight; docker_data_guard ;;
       render) die "--render is for --k3s and --k8s" ;;
@@ -1097,6 +1141,7 @@ main() {
       backup-now) k8s_backup_now ;;
       restore) restore ;;
       version) k8s_version ;;
+      trading-check) k8s_trading_check ;;
       migrate-down-to) k8s_migrate_down_to ;;
       check-data) : ;;
     esac

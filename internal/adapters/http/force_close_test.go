@@ -232,6 +232,19 @@ func TestAgentsListAndWatchlistCounts(t *testing.T) {
 		first["controls"].(map[string]any)["forceClose"] != true || cards[1]["current"] != false {
 		t.Fatalf("cards %v", cards)
 	}
+	if _, ok := first["lastRound"]; ok {
+		t.Fatalf("a round before any tick: %v", first)
+	}
+	// R56: the latest round (here skipped: the agent is stopped) reaches the card
+	if _, err := x.svc.AgentTick(context.Background(), first["account"].(map[string]any)["id"].(string)); err != nil {
+		t.Fatal(err)
+	}
+	if code := x.getJSON("/api/v1/agents", &cards); code != 200 {
+		t.Fatalf("agents %d", code)
+	}
+	if r, ok := cards[0]["lastRound"].(map[string]any); !ok || r["skipped"] != "the agent is stopped" || r["checked"] != 0.0 || r["at"] == nil {
+		t.Fatalf("lastRound %v", cards[0]["lastRound"])
+	}
 	var counts []map[string]any
 	if code := x.getJSON("/api/v1/watchlist/counts", &counts); code != 200 || len(counts) != 2 ||
 		counts[0]["count"] != 0.0 || counts[1]["count"] != 1.0 || counts[1]["account"].(map[string]any)["name"] != "Second" {

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { api, errorText, type LlmProfile, type LlmProfileInput, type LlmSetup, type LlmTestResult, type LlmUsage, type LlmUsageRow, type ReviewerPrompt } from "../lib/api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, ApiError, errorText, type LlmProfile, type LlmPullStatus, type OllamaModel, type LlmProfileInput, type LlmSetup, type LlmTestResult, type LlmUsage, type LlmUsageRow, type ReviewerPrompt } from "../lib/api";
 import { useSession } from "../lib/session";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -368,15 +368,18 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
   const [test, setTest] = useState<LlmTestResult | null>(null);
   const provider = setup.providers.find((x) => x.id === p.provider);
   // a test result belongs to what was tested: any change clears it
-  const set = (patch: Partial<LlmProfileInput>) => { setP({ ...p, ...patch }); setTest(null); };
+  const set = (patch: Partial<LlmProfileInput>) => { setP((cur) => ({ ...cur, ...patch })); setTest(null); };
   const providerChanged = !!id && (p.provider !== initial.provider || p.baseUrl !== initial.baseUrl);
-  async function loadModels() {
+  // loadModels lists the provider's models; pick (a model just downloaded) is chosen when listed.
+  async function loadModels(pick?: string) {
     setBusy("models"); setError(""); setNote("");
     try {
       const m = await api.llmModels({ provider: p.provider, baseUrl: p.baseUrl, ...(key ? { apiKey: key } : id && !providerChanged ? { profileId: id } : {}) });
       setModels(m);
       setNote(`${m.length} models: pick one from the list or type it.`);
-      if (!p.model && m.length > 0) set({ model: m[0] });
+      const listed = pick && m.find((x) => x === pick || x === pick + ":latest");
+      if (listed) setP((cur) => ({ ...cur, model: listed })); // keeps what was typed meanwhile, and the test result
+      else if (!p.model && m.length > 0) set({ model: m[0] });
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   }
   // testConnection reviews the made-up trade with what is typed, before anything is saved
@@ -432,6 +435,15 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
         </div>
         <div className="form-text">{note || "Uses the key typed here, or the saved one."}</div>
       </div>
+      {(p.provider === "ollama" || p.provider === "ollama_local") && (
+        <OllamaDownload provider={p.provider} baseUrl={p.baseUrl} placeholder={provider?.defaultBaseUrl ?? ""}
+          catalogue={setup.ollamaModels ?? []} installed={models}
+          onDone={(name, endpoint) => {
+            // only when the download was on the server this form points at now
+            const here = (p.baseUrl || provider?.defaultBaseUrl || "").replace(/\/+$/, "");
+            if (endpoint === here) void loadModels(name);
+          }} />
+      )}
       <div className="col-md-4">
         <label className="form-label fw-semibold" htmlFor="baseUrl">Address</label>
         <input id="baseUrl" className="form-control" value={p.baseUrl} onChange={(e) => set({ baseUrl: e.target.value.trim() })}
@@ -479,5 +491,114 @@ function ProfileForm({ setup, initial, id, keySet, onCancel, onSaved }: {
         <button type="button" className="btn btn-outline-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </div></form>
+  );
+}
+
+function bytes(n: number): string {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + " GB";
+  if (n >= 1e6) return Math.round(n / 1e6) + " MB";
+  return Math.round(n / 1e3) + " kB";
+}
+
+// OllamaDownload asks the Ollama server at the form's address to download a model (R57). The
+// download runs on that server; this only starts, follows (every 1.5 s) and cancels it.
+export function OllamaDownload({ provider, baseUrl, placeholder, catalogue = [], installed = [], onDone }: {
+  provider: string; baseUrl: string; placeholder: string; catalogue?: OllamaModel[]; installed?: string[];
+  onDone: (model: string, endpoint: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [st, setSt] = useState<LlmPullStatus | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const running = st?.state === "running";
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => { api.llmPull().then(setSt).catch(() => undefined); }, []);
+  useEffect(() => {
+    if (!running) return;
+    const t = window.setInterval(() => {
+      if (document.hidden) return; // the download goes on; the page catches up when shown
+      api.llmPull().then((x) => {
+        setSt(x);
+        if (x.state === "done" && x.model) done.current(x.model, x.endpoint ?? "");
+      }).catch((e) => {
+        setError(errorText(e));
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) window.clearInterval(t);
+      });
+    }, 1500);
+    return () => window.clearInterval(t);
+  }, [running]);
+  async function start(model = name.trim()) {
+    setBusy(true); setError(""); setName(model);
+    try { setSt(await api.startLlmPull({ provider, baseUrl, model })); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  // a model counts as on the server when the loaded list has it (with or without ":latest")
+  const has = (m: string) => installed.includes(m) || installed.includes(m + ":latest");
+  async function cancel() {
+    setBusy(true); setError("");
+    try { setSt(await api.cancelLlmPull()); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  const pct = st?.total ? Math.min(100, Math.round(((st.completed ?? 0) / st.total) * 100)) : null;
+  return (
+    <div className="col-12" data-testid="ollama-download">
+      <label className="form-label fw-semibold" htmlFor="pullName">Download a model to this Ollama server</label>
+      <div className="input-group">
+        <input id="pullName" className="form-control" value={name} onChange={(e) => setName(e.target.value.trim())}
+          placeholder="e.g. llama3.2, qwen2.5:7b, mistral" disabled={running} />
+        {running
+          ? <button type="button" className="btn btn-outline-danger" disabled={busy} onClick={() => void cancel()}><i className="bi bi-x-circle me-1" />Cancel download</button>
+          : <button type="button" className="btn btn-outline-success" disabled={busy || !name.trim()} onClick={() => void start()}><i className="bi bi-download me-1" />Download model</button>}
+      </div>
+      <div className="form-text">
+        Names as on <a href="https://ollama.com/library" target="_blank" rel="noreferrer">ollama.com/library</a>. The Ollama server at{" "}
+        <span className="mono">{baseUrl || placeholder || "the address below"}</span> downloads it (from 1–2 GB for small models to tens of GB);
+        it can take many minutes and you may leave this page. Bigger models review better but answer slower, especially without a graphics card.
+      </div>
+      {catalogue.length > 0 && (
+        <details className="mt-2" open>
+          <summary className="small fw-semibold">Models you can download ({catalogue.length}, smallest first)</summary>
+          <div className="table-responsive">
+            <table className="table table-sm align-middle small mb-1" aria-label="Ollama models">
+              <thead><tr><th>Model</th><th>Maker</th><th className="text-end">Download</th><th>Good to know</th><th /></tr></thead>
+              <tbody>
+                {catalogue.map((m) => (
+                  <tr key={m.name}>
+                    <td className="mono">{m.name}</td>
+                    <td>{m.maker}</td>
+                    <td className="text-end text-nowrap">{m.size}</td>
+                    <td>{m.note}</td>
+                    <td className="text-end">
+                      {has(m.name)
+                        ? <span className="badge text-bg-success">on the server</span>
+                        : <button type="button" className="btn btn-sm btn-outline-success text-nowrap" disabled={busy || running}
+                            onClick={() => void start(m.name)} aria-label={`Download ${m.name}`}><i className="bi bi-download me-1" />Download</button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-text mt-0">Sizes are Ollama&apos;s, approximate; the server needs about that much memory plus 1–2 GB to run a model.
+            {installed.length === 0 && " Press Load models to mark the ones already on the server."}</div>
+        </details>
+      )}
+      {error && <div className="alert alert-danger mt-2 mb-0 text-break" role="alert">{error}</div>}
+      {st && st.state !== "idle" && (
+        <div className="mt-2 small" role="status">
+          {running && (
+            <>
+              <div className="d-flex justify-content-between"><span><strong>{st.model}</strong>: {st.status || "starting"}</span>
+                {pct !== null && <span>{bytes(st.completed ?? 0)} of {bytes(st.total ?? 0)} ({pct} %)</span>}</div>
+              <div className="progress mt-1" style={{ height: 8 }} aria-label="Download progress">
+                <div className={"progress-bar bg-success" + (pct === null ? " progress-bar-striped progress-bar-animated w-100" : "")} style={pct === null ? undefined : { width: pct + "%" }} />
+              </div>
+            </>
+          )}
+          {st.state === "done" && <div className="text-success"><i className="bi bi-check-circle me-1" /><strong>{st.model}</strong> is downloaded. It is now in the model list; choose it, then Test connection.</div>}
+          {st.state === "failed" && <div className="text-danger text-break"><i className="bi bi-x-circle me-1" />Downloading <strong>{st.model}</strong> failed: {st.error}</div>}
+          {st.state === "cancelled" && <div className="text-secondary"><i className="bi bi-slash-circle me-1" />The download of <strong>{st.model}</strong> was cancelled.</div>}
+        </div>
+      )}
+    </div>
   );
 }

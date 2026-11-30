@@ -196,6 +196,7 @@ func (s *Service) AgentTick(ctx context.Context, accountID string) (AgentTrace, 
 		}
 		tr.Killed = true
 	}
+	s.health.round(tr) // the trading light (R56)
 	// After everything was stored and the kill tripped; the bus never blocks (R26).
 	s.publishTick(tr)
 	return tr, nil

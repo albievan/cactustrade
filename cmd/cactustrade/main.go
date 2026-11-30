@@ -75,6 +75,9 @@ var (
 
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Getenv, os.Stdout); err != nil {
+		if errors.Is(err, errTrading) {
+			os.Exit(exitTrading) // deploy-check: the lines printed say why
+		}
 		fmt.Fprintln(os.Stderr, "cactustrade:", err)
 		os.Exit(1)
 	}
@@ -97,6 +100,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return backtestCmd(ctx, args, getenv, out)
 	case "llm-test":
 		return llmTestCmd(ctx, args, getenv, out)
+	case "deploy-check":
+		return deployCheckCmd(ctx, getenv, out)
 	case "etoro-lookup":
 		return etoroLookupCmd(ctx, args, getenv, out)
 	case "etoro-probe":
@@ -126,7 +131,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		return err
 	}
-	return fmt.Errorf("unknown command %q (serve, version, healthcheck, migrate, backtest, etoro-probe, etoro-lookup, t212-probe, llm-test, backup, restore, encrypt, decrypt, secrets)", cmd)
+	return fmt.Errorf("unknown command %q (serve, version, healthcheck, migrate, backtest, etoro-probe, etoro-lookup, t212-probe, llm-test, deploy-check, backup, restore, encrypt, decrypt, secrets)", cmd)
 }
 
 // newLogger writes JSON lines to stdout; every line logged with a context names the account
@@ -297,6 +302,7 @@ func serve(ctx context.Context, cfg config, getenv func(string) string) error {
 		},
 		Connectors: map[domain.Platform]ports.OAuthConnector{domain.PlatformSaxo: saxoClient},
 		LLM:        reviewer,
+		Puller:     reviewer,
 		Research:   broker,
 		Watchlists: broker,
 		// Web research (PLAN R29): the same LLM client, with its provider's web search as

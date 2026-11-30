@@ -101,6 +101,7 @@ type healthLog struct {
 	firstSeen map[string]time.Time // first tick that wanted to supervise the account
 	passes    map[string]passRecord
 	llm       map[llmKey]uint64
+	rounds    map[string]AgentRound // the latest agent round per account (R56, memory only)
 }
 
 type passRecord struct {
@@ -114,7 +115,7 @@ type llmKey struct {
 }
 
 func newHealthLog() *healthLog {
-	return &healthLog{firstSeen: map[string]time.Time{}, passes: map[string]passRecord{}, llm: map[llmKey]uint64{}}
+	return &healthLog{firstSeen: map[string]time.Time{}, passes: map[string]passRecord{}, llm: map[llmKey]uint64{}, rounds: map[string]AgentRound{}}
 }
 
 // tick records a supervisor loop tick.
@@ -151,6 +152,47 @@ func (h *healthLog) pass(accountID string, now time.Time, rep SupervisorReport, 
 		}
 	}
 	h.passes[accountID] = r
+}
+
+// AgentRound sums up an account's latest agent round for the trading light (R56, D49): when
+// it ran, how many watchlist shares it looked at, how many of those were in session, how many
+// orders it placed, and why it did nothing ("" = it ran). It is kept in memory only.
+type AgentRound struct {
+	At                          time.Time
+	Checked, InSession, Entries int
+	Skipped                     string
+	// Errors counts the round's errors (a decision that could not be stored, a failed read):
+	// the light shows such a round as not clean.
+	Errors int
+	// Age is how long ago the round ran, by the server's clock (set by AgentCards, so the
+	// light does not depend on the browser's clock).
+	Age time.Duration
+}
+
+// roundOf sums up a trace.
+func roundOf(tr AgentTrace) AgentRound {
+	r := AgentRound{At: tr.At, Checked: len(tr.Instruments), Entries: tr.Entries, Skipped: tr.Skipped, Errors: len(tr.Errors)}
+	for _, it := range tr.Instruments {
+		if slices.ContainsFunc(it.Checks, func(c TraceCheck) bool { return c.Step == StepSession && c.Pass }) {
+			r.InSession++
+		}
+	}
+	return r
+}
+
+// round records an account's latest agent round.
+func (h *healthLog) round(tr AgentTrace) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.rounds[tr.AccountID] = roundOf(tr)
+}
+
+// lastRound is an account's latest agent round (false: none since this process started).
+func (h *healthLog) lastRound(accountID string) (AgentRound, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, ok := h.rounds[accountID]
+	return r, ok
 }
 
 // llmCall counts one LLM call.

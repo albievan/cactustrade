@@ -1619,7 +1619,7 @@ paths:
       operationId: listAgents
       summary: The agent of every eToro account the caller can see, with the caller's controls (viewer)
       description: |
-        One card per account for the Risk limits page (R23): state, kill switch,
+        One card per account for the Risk limits page (R23) and the trading light (R56): state, kill switch,
         reconciliation, whether the caller may change its limits now, and `controls` decided
         by the server exactly as in `GET /api/v1/agent`. Reads no eToro data.
       responses:
@@ -2494,6 +2494,55 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/llm/pull:
+    get:
+      tags: [llm]
+      operationId: getLlmPull
+      summary: The latest Ollama model download of this server process (admin)
+      responses:
+        "200":
+          description: Download
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmPullStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [llm]
+      operationId: startLlmPull
+      summary: Ask an Ollama server to download a model (admin, web session, audited)
+      description: |
+        R57 (D48): Ollama providers only. The server at the form's address gets Ollama's native
+        `POST /api/pull` (the address without its trailing /v1); no key is sent. The download runs
+        after the answer (at most 2 hours); follow it with GET. One at a time: 409 while one runs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LlmPullRequest" }
+      responses:
+        "202":
+          description: Started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmPullStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [llm]
+      operationId: cancelLlmPull
+      summary: Cancel the running model download (admin, web session, audited)
+      responses:
+        "200":
+          description: The download after the cancel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LlmPullStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/llm/usage:
     get:
       tags: [llm]
@@ -3928,6 +3977,28 @@ components:
       properties:
         enabled: { type: boolean, description: "review every proposed trade (any reviewer failure rejects the trade)" }
         activeProfileId: { type: string, maxLength: 64, description: "the profile reviews use (empty = none)" }
+    LlmPullRequest:
+      type: object
+      required: [provider, model]
+      additionalProperties: false
+      properties:
+        provider: { type: string, maxLength: 32, description: "ollama or ollama_local" }
+        baseUrl: { type: string, maxLength: 500, description: "the form's address (empty = the provider's default)" }
+        model: { type: string, maxLength: 200, description: "e.g. llama3.2 or qwen2.5:7b" }
+    LlmPullStatus:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [idle, running, done, failed, cancelled] }
+        model: { type: string }
+        endpoint: { type: string }
+        by: { type: string }
+        status: { type: string, description: "Ollama's latest progress text, e.g. pulling manifest, downloading, verifying sha256 digest, success" }
+        total: { type: integer, format: int64, description: "bytes of the part being downloaded (absent: not reported)" }
+        completed: { type: integer, format: int64 }
+        error: { type: string }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
     LlmModelsRequest:
       type: object
       required: [provider, baseUrl]
@@ -3938,7 +4009,7 @@ components:
         profileId: { type: string, maxLength: 64 }
     LlmSetup:
       type: object
-      required: [settings, profiles, providers, defaultAnthropicModel]
+      required: [settings, profiles, providers, defaultAnthropicModel, ollamaModels]
       properties:
         settings: { $ref: "#/components/schemas/LlmSettings" }
         profiles:
@@ -3948,6 +4019,18 @@ components:
         providers:
           type: array
           items: { $ref: "#/components/schemas/LlmProvider" }
+        ollamaModels:
+          type: array
+          description: models offered for download to an Ollama server (R59), smallest first
+          items: { $ref: "#/components/schemas/OllamaModel" }
+    OllamaModel:
+      type: object
+      required: [name, maker, size, note]
+      properties:
+        name: { type: string, description: "what ollama pull takes, e.g. llama3.2" }
+        maker: { type: string }
+        size: { type: string, description: "the download, as Ollama's library lists it (approximate)" }
+        note: { type: string }
     LlmTestResult:
       type: object
       required: [ok, latencyMs]
@@ -4454,6 +4537,20 @@ components:
         controls: { $ref: "#/components/schemas/AgentControls" }
         openPositions: { type: integer }
         pendingOrders: { type: integer }
+        lastRound: { $ref: "#/components/schemas/AgentRound" }
+        lastOrderAt: { type: string, format: date-time, description: "when cactusTrade created its newest order on the account (absent: none)" }
+    AgentRound:
+      type: object
+      description: The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56)
+      required: [at, ageSeconds, checked, inSession, entries, errors]
+      properties:
+        at: { type: string, format: date-time }
+        ageSeconds: { type: integer, format: int64, description: "how long ago the round ran, by the server's clock" }
+        errors: { type: integer, description: "errors in the round (a decision not stored, a failed read)" }
+        checked: { type: integer, description: "watchlist shares the round looked at" }
+        inSession: { type: integer, description: "of those, shares whose market was in session" }
+        entries: { type: integer, description: "orders the round placed" }
+        skipped: { type: string, description: "why the round did nothing (absent: it ran)" }
     WatchlistCount:
       type: object
       required: [account, count, current]

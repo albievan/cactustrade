@@ -19,7 +19,7 @@ the risk engine, the agent (entries at each 5-minute bar close), the supervisor 
 kill switch, reconciliation with eToro and the Orders page, plus the **decision log** (every
 idea the agent had, what the LLM reviewer and the risk engine said, and the order it led to,
 with the reviewer's prompt and answer) and the LLM usage and cost per profile, from prices you
-enter (unknown without them). On the LLM reviewer page, **Test connection** checks a profile as typed before you save it and shows the whole request and answer; the **Review prompt** card shows exactly what the reviewer is told and lets an admin change its instructions (the answer rules stay fixed, and a verdict can still only shrink or reject a trade). Phase 6 adds the **live dashboard** and the **History** page
+enter (unknown without them). On the LLM reviewer page, **Test connection** checks a profile as typed before you save it and shows the whole request and answer; the **Review prompt** card shows exactly what the reviewer is told and lets an admin change its instructions (the answer rules stay fixed, and a verdict can still only shrink or reject a trade). For an Ollama profile, **Download model** asks that Ollama server to download a model, picked from a list with sizes or typed by name (e.g. `llama3.2`), and shows its progress; in Docker the address of Ollama on the same machine is `http://host.docker.internal:11434/v1`. The **trading light** next to the mode in the header says on every page whether cactusTrade is trading now (*Trading*: an agent's latest round looked at shares whose market is open; *Waiting*: running but its rounds are skipped or its markets closed, with the reason; *Not trading*; *Kill switch on*); click it for each account's latest round, latest order and open positions. Phase 6 adds the **live dashboard** and the **History** page
 with CSV exports (see below). **Demo accounts only:** a real-money
 account is refused in five places until the phase-7 gate. The execution code has been tested
 against a simulated eToro account; it has **not yet run against eToro's demo** (PLAN 4.17,
@@ -128,6 +128,13 @@ as `admin` / `admin` and choose a new password. Other actions:
 ./deploy.sh --version|--status|--backup-now|--upgrade [--to REF]|--uninstall|--delete-uninstall  --<target>
 ./deploy.sh --restore FILE [--identity FILE] [--dry-run]  --<target>
 ```
+
+`--upgrade` waits for trading to be idle: it asks the running version first
+(`./deploy.sh --trading-check --<target>` shows the answer) and changes nothing while an order is
+in flight, or while an agent runs and a market of its watchlist is open or it holds a position.
+Stop the agents, or upgrade after the markets close with no positions open. A running version
+too old to answer needs `--skip-trading-check`, after you have checked the trading light in the
+app.
 
 `.env` holds non-secret defaults. Put per-machine overrides in `.env.local`, for example
 `HTTPS_PORT=8453` when port 8443 is taken. On k3s/k8s the pod speaks HTTP behind the cluster's

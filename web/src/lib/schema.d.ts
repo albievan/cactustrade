@@ -1511,7 +1511,7 @@ export interface paths {
         };
         /**
          * The agent of every eToro account the caller can see, with the caller's controls (viewer)
-         * @description One card per account for the Risk limits page (R23): state, kill switch,
+         * @description One card per account for the Risk limits page (R23) and the trading light (R56): state, kill switch,
          *     reconciliation, whether the caller may change its limits now, and `controls` decided
          *     by the server exactly as in `GET /api/v1/agent`. Reads no eToro data.
          */
@@ -2244,6 +2244,30 @@ export interface paths {
         /** List the models a provider offers, with the key typed in or a profile's stored key (admin) */
         post: operations["listLlmModels"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/llm/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest Ollama model download of this server process (admin) */
+        get: operations["getLlmPull"];
+        put?: never;
+        /**
+         * Ask an Ollama server to download a model (admin, web session, audited)
+         * @description R57 (D48): Ollama providers only. The server at the form's address gets Ollama's native
+         *     `POST /api/pull` (the address without its trailing /v1); no key is sent. The download runs
+         *     after the answer (at most 2 hours); follow it with GET. One at a time: 409 while one runs.
+         */
+        post: operations["startLlmPull"];
+        /** Cancel the running model download (admin, web session, audited) */
+        delete: operations["cancelLlmPull"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3558,6 +3582,35 @@ export interface components {
             /** @description the profile reviews use (empty = none) */
             activeProfileId: string;
         };
+        LlmPullRequest: {
+            /** @description ollama or ollama_local */
+            provider: string;
+            /** @description the form's address (empty = the provider's default) */
+            baseUrl?: string;
+            /** @description e.g. llama3.2 or qwen2.5:7b */
+            model: string;
+        };
+        LlmPullStatus: {
+            /** @enum {string} */
+            state: "idle" | "running" | "done" | "failed" | "cancelled";
+            model?: string;
+            endpoint?: string;
+            by?: string;
+            /** @description Ollama's latest progress text, e.g. pulling manifest, downloading, verifying sha256 digest, success */
+            status?: string;
+            /**
+             * Format: int64
+             * @description bytes of the part being downloaded (absent: not reported)
+             */
+            total?: number;
+            /** Format: int64 */
+            completed?: number;
+            error?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
         LlmModelsRequest: {
             provider: string;
             baseUrl: string;
@@ -3570,6 +3623,16 @@ export interface components {
             profiles: components["schemas"]["LlmProfile"][];
             defaultAnthropicModel: string;
             providers: components["schemas"]["LlmProvider"][];
+            /** @description models offered for download to an Ollama server (R59), smallest first */
+            ollamaModels: components["schemas"]["OllamaModel"][];
+        };
+        OllamaModel: {
+            /** @description what ollama pull takes, e.g. llama3.2 */
+            name: string;
+            maker: string;
+            /** @description the download, as Ollama's library lists it (approximate) */
+            size: string;
+            note: string;
         };
         LlmTestResult: {
             ok: boolean;
@@ -4075,6 +4138,32 @@ export interface components {
             controls: components["schemas"]["AgentControls"];
             openPositions: number;
             pendingOrders: number;
+            lastRound?: components["schemas"]["AgentRound"];
+            /**
+             * Format: date-time
+             * @description when cactusTrade created its newest order on the account (absent: none)
+             */
+            lastOrderAt?: string;
+        };
+        /** @description The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56) */
+        AgentRound: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: int64
+             * @description how long ago the round ran, by the server's clock
+             */
+            ageSeconds: number;
+            /** @description errors in the round (a decision not stored, a failed read) */
+            errors: number;
+            /** @description watchlist shares the round looked at */
+            checked: number;
+            /** @description of those, shares whose market was in session */
+            inSession: number;
+            /** @description orders the round placed */
+            entries: number;
+            /** @description why the round did nothing (absent: it ran) */
+            skipped?: string;
         };
         WatchlistCount: {
             account: components["schemas"]["Account"];
@@ -8288,6 +8377,79 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getLlmPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmPullStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    startLlmPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmPullRequest"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmPullStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    cancelLlmPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The download after the cancel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmPullStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     getLlmUsage: {

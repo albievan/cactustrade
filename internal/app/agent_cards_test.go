@@ -113,3 +113,54 @@ func TestWatchlistCounts(t *testing.T) {
 		t.Fatalf("nobody: %v", err)
 	}
 }
+
+// TestAgentCardsLastRound is R56: the cards carry the agent's latest round (kept in memory by
+// AgentTick) and the time of the newest order, for the trading light.
+func TestAgentCardsLastRound(t *testing.T) {
+	ae := newAgentEnv(t)
+	card := func() AgentCard {
+		t.Helper()
+		cards, err := ae.svc.AgentCards(ae.ctx, ae.admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cards {
+			if c.Account.ID == ae.a.ID {
+				return c
+			}
+		}
+		t.Fatal("no card for the account")
+		return AgentCard{}
+	}
+	if c := card(); c.LastRound != nil || !c.LastOrderAt.IsZero() {
+		t.Fatalf("before any round: %+v, last order %s", c.LastRound, c.LastOrderAt)
+	}
+	tr := ae.tick(t)
+	c := card()
+	want := AgentRound{At: tr.At, Checked: 1, InSession: 1, Entries: 1, Age: ae.clock.Now().Sub(tr.At)} // by the server's clock
+	if c.LastRound == nil || *c.LastRound != want {
+		t.Fatalf("round = %+v, want %+v", c.LastRound, want)
+	}
+	if o := ae.order(t, ae.b.Intents[0].RequestID); !c.LastOrderAt.Equal(o.CreatedAt) {
+		t.Fatalf("last order at %s, want %s", c.LastOrderAt, o.CreatedAt)
+	}
+	// a paused agent's round is skipped, with the reason
+	if _, err := ae.svc.PauseAgent(ae.ctx, ae.admin, ae.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	tr = ae.tick(t)
+	if c := card(); c.LastRound == nil || c.LastRound.Skipped != "the agent is paused" || c.LastRound.Checked != 0 || !c.LastRound.At.Equal(tr.At) {
+		t.Fatalf("paused round = %+v", c.LastRound)
+	}
+}
+
+func TestRoundOfCountsSessions(t *testing.T) {
+	tr := AgentTrace{AccountID: "a", Entries: 0, Instruments: []InstrumentTrace{
+		{Checks: []TraceCheck{{Step: StepSession, Pass: true}, {Step: StepSignal}}},
+		{Checks: []TraceCheck{{Step: StepSession, Detail: "LSE is not in session"}}},
+		{},
+	}}
+	if r := roundOf(tr); r.Checked != 3 || r.InSession != 1 || r.Entries != 0 || r.Skipped != "" {
+		t.Fatalf("round = %+v", r)
+	}
+}

@@ -187,6 +187,10 @@ type AgentCard struct {
 	OpenPositions, Pending int
 	// Currency: as AgentView.Currency, without a broker read ("" = not known yet).
 	Currency string
+	// LastRound is the agent's latest round in this process (nil: none since the start);
+	// LastOrderAt the newest order of ours on the account (zero: none, or unreadable). R56.
+	LastRound   *AgentRound
+	LastOrderAt time.Time
 }
 
 // AgentCards lists the agent of every account the agent trades (eToro, Trading 212 practice;
@@ -222,6 +226,13 @@ func (s *Service) AgentCards(ctx context.Context, p Principal) ([]AgentCard, err
 		}
 		if os, err := s.d.Store.Orders().ListOpen(ctx, v.ID); err == nil {
 			c.Pending = len(os)
+		}
+		if r, ok := s.health.lastRound(v.ID); ok {
+			r.Age = max(0, s.d.Clock.Now().Sub(r.At))
+			c.LastRound = &r
+		}
+		if os, err := s.d.Store.Orders().List(ctx, v.ID, 1); err == nil && len(os) > 0 {
+			c.LastOrderAt = os[0].CreatedAt
 		}
 		out = append(out, c)
 	}
