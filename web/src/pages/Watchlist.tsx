@@ -614,8 +614,8 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
   return (
     <div className="card mb-4">
       <div className="card-body">
-        <form className="d-flex gap-2" onSubmit={search}>
-          <input className="form-control" placeholder="A name or symbol (Apple, BHP), or a question: the top 10 electric automotive companies"
+        <form className="d-flex flex-wrap gap-2" onSubmit={search}>
+          <input className="form-control flex-grow-1 w-auto" style={{ flexBasis: "16rem" }} placeholder="A name or symbol (Apple, BHP), or a question: the top 10 electric automotive companies"
             aria-label="Search instruments" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} required />
           <button className="btn btn-outline-primary text-nowrap" disabled={busy || q.length > 100}
             title={q.length > 100 ? "A name or symbol has at most 100 characters: use Ask for a question" : "Search by name or symbol on every market"}>

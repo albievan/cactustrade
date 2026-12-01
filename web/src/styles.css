@@ -118,6 +118,25 @@ body[data-mode=real] .shell { outline: 4px solid var(--real); outline-offset: -4
 .trading-facts dt { font-weight: 400; color: var(--muted); } .trading-facts dd { margin: 0; }
 @keyframes trading-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(47, 158, 90, .6); } 50% { box-shadow: 0 0 0 .3rem rgba(47, 158, 90, 0); } }
 @media (prefers-reduced-motion: reduce) { .trading-light.trading .dot { animation: none; } }
+/* D54: a green label per exchange open for trade, in the header */
+.head-status { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; min-width: 0; }
+.exchange-labels { display: inline-flex; gap: .3rem; flex-wrap: wrap; }
+.exchange-label { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 700; border-radius: 999px; padding: .2rem .6rem;
+  white-space: nowrap; text-decoration: none; border: 1px solid var(--border); }
+.exchange-label.open { background: var(--act-success); border-color: var(--act-success); color: #fff; }
+.exchange-label.open .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #fff; margin-right: .35rem; }
+.exchange-label.closed { color: var(--muted); background: transparent; }
+body[data-mode=real] .app-head .exchange-label.closed { color: #fff; border-color: rgba(255,255,255,.6); }
+/* A phone: the header wraps; the status labels take a row of their own (the mobile fix). */
+@media (max-width: 700px) {
+  .app-head { height: auto; min-height: 56px; flex-wrap: wrap; row-gap: .4rem; column-gap: .5rem; padding: .45rem .75rem; }
+  .app-head .brand-text, .head-docs, .app-head .who, .mode-pill .pill-long { display: none; }
+  .mode-pill { padding: .22rem .55rem; }
+  .head-status { order: 10; flex-basis: 100%; }
+  .account-switch { max-width: 9.5rem; }
+  /* a wide table scrolls inside itself instead of widening the page */
+  .main table.table:not(.table-responsive > table) { display: block; max-width: 100%; overflow-x: auto; }
+}
 
 /* ---- review board ---- */
 .rule-pass { color: #2f9e5a; } .rule-fail { color: var(--real); } .rule-skip { color: var(--muted); }

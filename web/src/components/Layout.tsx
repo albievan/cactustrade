@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { useMode } from "../lib/mode";
@@ -6,6 +6,7 @@ import { EventsBell } from "./EventsBell";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { RealBanner } from "./RealBanner";
 import { TradingLight } from "./TradingLight";
+import { ExchangeLights } from "./ExchangeLights";
 import { usePrefsSaveFailed, usePrefsSignOut } from "../lib/prefs";
 
 interface Item { to: string; icon: string; label: string; perm?: string; end?: boolean }
@@ -49,9 +50,20 @@ export function Layout() {
   const prefsFailed = usePrefsSaveFailed();
   const endPrefs = usePrefsSignOut();
   const location = useLocation();
+  // The header wraps to two rows on a phone: --head-h follows its real height, so the menu
+  // and the side panels start below it.
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = head.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty("--head-h", `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty("--head-h"); };
+  }, []);
   return (
     <>
-      <header className="app-head">
+      <header className="app-head" ref={head}>
         <button className="btn btn-sm btn-outline-secondary side-toggle" onClick={() => setNavOpen(!navOpen)} aria-label="Menu"><i className="bi bi-list" /></button>
         <a className="brand" href="/">
           <img src="/logo.svg" alt="" />
@@ -62,9 +74,12 @@ export function Layout() {
         </a>
         <AccountSwitcher />
         <span className="mode-pill" title="The mode of the account you are working on">
-          {real ? <><i className="bi bi-exclamation-octagon-fill me-1" />REAL MONEY</> : <><i className="bi bi-mortarboard me-1" />DEMO · practice money</>}
+          {real ? <><i className="bi bi-exclamation-octagon-fill me-1" />REAL<span className="pill-long"> MONEY</span></> : <><i className="bi bi-mortarboard me-1" />DEMO<span className="pill-long"> · practice money</span></>}
         </span>
-        <TradingLight />
+        <span className="head-status">
+          <TradingLight />
+          <ExchangeLights />
+        </span>
         <span className="flex-grow-1" />
         <EventsBell />
         {prefsFailed && (
@@ -72,10 +87,10 @@ export function Layout() {
             <i className="bi bi-cloud-slash" aria-hidden="true" /><span className="visually-hidden">View choices not saved yet</span>
           </span>
         )}
-        <a className="btn btn-sm btn-outline-secondary" href="/api/docs" title="API documentation (Swagger UI)"><i className="bi bi-braces" /></a>
+        <a className="btn btn-sm btn-outline-secondary head-docs" href="/api/docs" title="API documentation (Swagger UI)" aria-label="API documentation"><i className="bi bi-braces" /></a>
         <div className="dropdown">
-          <NavLink className="btn btn-sm btn-outline-secondary" to="/account" title="Your account">
-            <i className="bi bi-person-circle me-1" />{me?.user.username} <span className="opacity-75">({me?.user.role})</span>
+          <NavLink className="btn btn-sm btn-outline-secondary" to="/account" title="Your account" aria-label={`Your account: ${me?.user.username ?? ""}`}>
+            <i className="bi bi-person-circle" /><span className="who ms-1">{me?.user.username} <span className="opacity-75">({me?.user.role})</span></span>
           </NavLink>
         </div>
         <button className="btn btn-sm btn-outline-secondary" onClick={() => void endPrefs().finally(() => void signOut())} title="Sign out" aria-label="Sign out"><i className="bi bi-box-arrow-right" /></button>
