@@ -2851,6 +2851,8 @@ export interface components {
             startedAt: string;
             /** Format: date-time */
             now: string;
+            /** @description R71: the main script of the web app this server serves (e.g. main-Bkz9BxZQ.js; its name changes with the app). A page that loaded another one is older than the server and should be reloaded. Absent with the version (before the password change). */
+            webBundle?: string;
             account?: components["schemas"]["Account"];
             /** @description the accounts the caller can see whose real trading is armed (the banner on every page); always empty in this build */
             realArmed?: components["schemas"]["RealArmedAccount"][];

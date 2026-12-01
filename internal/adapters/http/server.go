@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -71,6 +72,9 @@ type Server struct {
 	metrics *metrics
 	streams *liveStreams
 	handler http.Handler
+	// webBundle is the main script of the embedded web app ("" = none), e.g.
+	// "main-Bkz9BxZQ.js": its name changes with every change of the app (content hash).
+	webBundle string
 }
 
 var (
@@ -89,6 +93,7 @@ func New(svc *app.Service, log *slog.Logger, cfg Config, reg *prometheus.Registr
 	cfg.Live = cfg.Live.withDefaults()
 	s := &Server{svc: svc, log: log, cfg: cfg, limiter: newLoginLimiter(), rates: newRateLimiter(cfg.RateLimits), metrics: newMetrics(reg)}
 	s.streams = newLiveStreams(cfg.Live, s.metrics.liveStreams)
+	s.webBundle = webBundle(cfg.Web)
 	reg.MustRegister(newTradingCollector(svc))
 	mux := http.NewServeMux()
 	HandlerWithOptions(s, StdHTTPServerOptions{
@@ -186,6 +191,26 @@ func (s *Server) webHandler() http.Handler {
 		}
 		serveFile(w, r, "index.html")
 	})
+}
+
+// mainScript finds the web app's main script in index.html.
+var mainScript = regexp.MustCompile(`<script type="module"[^>]*\ssrc="/assets/(main-[A-Za-z0-9_-]+\.js)"`)
+
+// webBundle is the name of the embedded web app's main script ("" = no web app). A page in a
+// browser compares it with the script it loaded: different = the server was upgraded under
+// it (R71), so the page offers a reload instead of showing another build's code as this one.
+func webBundle(web fs.FS) string {
+	if web == nil {
+		return ""
+	}
+	b, err := fs.ReadFile(web, "index.html")
+	if err != nil {
+		return ""
+	}
+	if m := mainScript.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
 }
 
 // clientIP is the caller's address: the TCP peer, or the last untrusted hop of

@@ -650,3 +650,28 @@ func TestHostPrefixedSessionCookie(t *testing.T) {
 		t.Fatal("plain-HTTP mode needs the unprefixed name")
 	}
 }
+
+// R71: the status names the web app's main script (from the embedded index.html), so a page
+// can tell when the server was upgraded under it; not before the password change, like the
+// version; none without a web app.
+func TestStatusWebBundle(t *testing.T) {
+	web := fstest.MapFS{"index.html": {Data: []byte(`<!doctype html><head>
+    <script type="module" crossorigin src="/assets/main-Bkz9BxZQ.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-B5Qt9EMX.js"></head>`)}}
+	x := newTC(t, web)
+	if _, err := x.svc.EnsureDefaultAdmin(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	x.login("admin", "admin")
+	if _, m, _ := x.do("GET", "/api/v1/system/status", ""); m["webBundle"] != nil || m["build"] != "" {
+		t.Fatalf("before the password change: %v", m)
+	}
+	x2 := newTC(t, web)
+	x2.setupAndLogin()
+	if _, m, _ := x2.do("GET", "/api/v1/system/status", ""); m["webBundle"] != "main-Bkz9BxZQ.js" || m["version"] != "9.9.9" {
+		t.Fatalf("status: %v", m)
+	}
+	if webBundle(nil) != "" || webBundle(fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}) != "" {
+		t.Fatal("a bundle without a main script")
+	}
+}

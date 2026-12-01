@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, errorText } from "../lib/api";
-import { useMode } from "../lib/mode";
+import { useAppVersion, useMode } from "../lib/mode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DataResetDialog } from "../components/DataResetDialog";
 import { TradingStatements } from "../components/TradingStatements";
@@ -11,6 +11,7 @@ import { useSession } from "../lib/session";
 // decides).
 export function System() {
   const status = useMode();
+  const app = useAppVersion();
   const { can } = useSession();
   const admin = can("settings.write");
   const [msg, setMsg] = useState("");
@@ -52,7 +53,9 @@ export function System() {
     <>
       <h1 className="h3">System</h1>
       <div className="row g-3 mb-4">
-        {[["Version", status ? `${status.version} (build ${status.build})` : "…"], ["Database", status?.database ?? "…"],
+        {[["Version", !app ? "…" : app.outdated
+          ? `this page: ${app.build ? `${app.version} (build ${app.build})` : "an older build"}; the server: ${app.server.version} (build ${app.server.build}) — reload`
+          : `${app.version} (build ${app.build})`], ["Database", status?.database ?? "…"],
           ["Mode", status?.mode ?? "…"], ["Running since", status ? new Date(status.startedAt).toLocaleString() : "…"]].map(([k, v]) => (
           <div className="col-6 col-lg-3" key={k}><div className="card stat h-100"><div className="card-body">
             <div className="text-secondary small">{k}</div><div className="value fs-6">{v}</div>

@@ -3252,6 +3252,12 @@ components:
         database: { type: string, enum: [sqlite, mariadb] }
         startedAt: { type: string, format: date-time }
         now: { type: string, format: date-time }
+        webBundle:
+          type: string
+          description: >-
+            R71: the main script of the web app this server serves (e.g. main-Bkz9BxZQ.js; its
+            name changes with the app). A page that loaded another one is older than the server
+            and should be reloaded. Absent with the version (before the password change).
         account: { $ref: "#/components/schemas/Account" }
         realArmed:
           type: array

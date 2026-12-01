@@ -4261,6 +4261,9 @@ type SystemStatus struct {
 	RealArmedUnknown *bool     `json:"realArmedUnknown,omitempty"`
 	StartedAt        time.Time `json:"startedAt"`
 	Version          string    `json:"version"`
+
+	// WebBundle R71: the main script of the web app this server serves (e.g. main-Bkz9BxZQ.js; its name changes with the app). A page that loaded another one is older than the server and should be reloaded. Absent with the version (before the password change).
+	WebBundle *string `json:"webBundle,omitempty"`
 }
 
 // SystemStatusDatabase defines model for SystemStatus.Database.

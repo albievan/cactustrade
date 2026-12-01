@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
-import { useMode } from "../lib/mode";
+import { useAppVersion, useMode } from "../lib/mode";
 import { EventsBell } from "./EventsBell";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { RealBanner } from "./RealBanner";
@@ -45,6 +45,7 @@ const sections: { title: string; items: Item[] }[] = [
 export function Layout() {
   const { me, can, signOut } = useSession();
   const mode = useMode();
+  const app = useAppVersion(); // R71: the build of the code in this page, not only the server's
   const real = mode?.mode === "real";
   const [navOpen, setNavOpen] = useState(false);
   const prefsFailed = usePrefsSaveFailed();
@@ -69,7 +70,11 @@ export function Layout() {
           <img src="/logo.svg" alt="" />
           <span className="brand-text">
             <span className="name">cactus<b>trade</b></span>
-            {mode?.version && <span className="brand-version" title="cactusTrade version">v{mode.version}{mode.build ? ` · build ${mode.build}` : ""}</span>}
+            {app && (
+              <span className="brand-version" title={app.outdated ? `This page runs an older build; the server runs v${app.server.version} · build ${app.server.build}` : "cactusTrade version and build"}>
+                {app.build ? `v${app.version} · build ${app.build}` : "older build"}{app.outdated && " ⟳"}
+              </span>
+            )}
           </span>
         </a>
         <AccountSwitcher />
@@ -95,6 +100,16 @@ export function Layout() {
         </div>
         <button className="btn btn-sm btn-outline-secondary" onClick={() => void endPrefs().finally(() => void signOut())} title="Sign out" aria-label="Sign out"><i className="bi bi-box-arrow-right" /></button>
       </header>
+      {app?.outdated && (
+        <div className="alert alert-info rounded-0 border-0 border-bottom d-flex flex-wrap align-items-center gap-2 py-2 mb-0" role="status" aria-label="New version">
+          <i className="bi bi-arrow-repeat" aria-hidden="true" />
+          <span className="me-auto">
+            cactusTrade was updated to <strong>v{app.server.version} · build {app.server.build}</strong> while this page was open
+            {app.build && <> (this page still runs build {app.build})</>}. Reload to use the new version.
+          </span>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => window.location.reload()}>Reload</button>
+        </div>
+      )}
       <RealBanner />
       {real && <div className="real-strip">REAL MONEY — orders use your live eToro account</div>}
       <div className="shell">
@@ -116,7 +131,7 @@ export function Layout() {
         </nav>
         <main className="main" key={location.pathname}>
           <Outlet />
-          <div className="main-foot">cactusTrade {mode?.version} · software, not financial advice — trading can lose money.</div>
+          <div className="main-foot">cactusTrade{app?.build ? ` v${app.version} · build ${app.build}` : ""} · software, not financial advice — trading can lose money.</div>
         </main>
       </div>
     </>

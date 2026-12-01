@@ -69,6 +69,10 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   shows when nothing arrived for 30 seconds. If the stream fails, the page refreshes every
   15 seconds instead and keeps retrying; the kill switch and the agent's buttons never depend
   on the stream. Nothing on the dashboard places an order.
+- **Version and build.** The header, the footer and the System page show the version and build
+  of the cactusTrade running in your page (the build is the commit count, higher for every new
+  version). If cactusTrade is upgraded while a page is open, a strip says so with a **Reload**
+  button, and the page keeps showing its own build until you reload.
 - **Open exchanges.** The top bar shows a green label for each exchange open for trade now
   (LSE, NYSE — also NASDAQ — and ASX) with its closing time in your own time zone ("LSE open ·
   until 16:30"; the tooltip says how long is left), or a grey "Markets closed" whose tooltip

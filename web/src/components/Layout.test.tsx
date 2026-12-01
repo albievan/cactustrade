@@ -117,4 +117,38 @@ describe("Layout", () => {
     expect(maxInFlight).toBe(1);
     expect(localStorage.getItem("cactustrade.prefs.1")).toBeNull();
   });
+
+  it("shows this page's build, and offers a reload when the server was upgraded under it (R71)", async () => {
+    const script = document.createElement("script");
+    script.type = "module"; script.src = "/assets/main-old111.js";
+    document.head.appendChild(script); // the bundle this page loaded
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let served = { ...status, build: "131", webBundle: "main-old111.js" };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(served);
+      if (url.endsWith("/api/v1/accounts")) return json([]);
+      if (url.includes("/api/v1/events")) return json({ events: [], unseen: 0 });
+      return new Response("{}", { status: 404 });
+    });
+    try {
+      render(<MemoryRouter><SessionProvider><ModeProvider><Layout /></ModeProvider></SessionProvider></MemoryRouter>);
+      expect(await screen.findByText("v0.1.0 · build 131")).toBeInTheDocument();
+      expect(screen.getByText(/cactusTrade v0\.1\.0 · build 131 · software/)).toBeInTheDocument(); // the footer too
+      expect(screen.queryByRole("status", { name: "New version" })).not.toBeInTheDocument();
+      // the server is upgraded; the page still runs build 131's code
+      served = { ...status, build: "140", webBundle: "main-new222.js" };
+      await vi.advanceTimersByTimeAsync(30_000);
+      const strip = await screen.findByRole("status", { name: "New version" });
+      expect(strip).toHaveTextContent("cactusTrade was updated to v0.1.0 · build 140 while this page was open (this page still runs build 131)");
+      expect(screen.getByText(/v0\.1\.0 · build 131/, { selector: ".brand-version" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      script.remove();
+      vi.restoreAllMocks();
+    }
+  });
 });

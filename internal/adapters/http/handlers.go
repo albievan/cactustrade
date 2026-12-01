@@ -231,6 +231,9 @@ func (s *Server) GetSystemStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	out.RealArmed = &armed
 	out.RealArmedUnknown = &st.RealArmedUnknown
+	if st.Version != "" && s.webBundle != "" { // with the version only (not before the password change)
+		out.WebBundle = ptr(s.webBundle)
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
