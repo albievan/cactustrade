@@ -1770,6 +1770,20 @@ type ArmRealRequest struct {
 	Password string `json:"password"`
 }
 
+// AskRequest defines model for AskRequest.
+type AskRequest struct {
+	Question string `json:"question"`
+}
+
+// AskedShare defines model for AskedShare.
+type AskedShare struct {
+	Instrument Instrument `json:"instrument"`
+
+	// Reason the model's reason (untrusted text)
+	Reason  string   `json:"reason"`
+	Sources []string `json:"sources"`
+}
+
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
 	Action   string    `json:"action"`
@@ -2674,6 +2688,24 @@ type Instrument struct {
 	Type   string `json:"type"`
 }
 
+// InstrumentAnswer defines model for InstrumentAnswer.
+type InstrumentAnswer struct {
+	// CallId the logged LLM call (purpose search)
+	CallId *string `json:"callId,omitempty"`
+
+	// CostUsd US dollars to the micro-dollar (absent = unknown, OD13)
+	CostUsd *UsdCost `json:"costUsd,omitempty"`
+
+	// Error the provider failed: no shares
+	Error        *string           `json:"error,omitempty"`
+	InputTokens  int64             `json:"inputTokens"`
+	Model        *string           `json:"model,omitempty"`
+	OutputTokens int64             `json:"outputTokens"`
+	Question     string            `json:"question"`
+	Refused      []ResearchRefusal `json:"refused"`
+	Shares       []AskedShare      `json:"shares"`
+}
+
 // KillReport defines model for KillReport.
 type KillReport struct {
 	AccountId string `json:"accountId"`
@@ -2996,7 +3028,7 @@ type LlmCall struct {
 	Prompt   string `json:"prompt"`
 	Provider string `json:"provider"`
 
-	// Purpose agent, scanner or test
+	// Purpose agent, scanner, test, research or search
 	Purpose string `json:"purpose"`
 
 	// Response the raw response body (cut at 32 KiB)
@@ -4792,6 +4824,9 @@ type SetEmailSetupJSONRequestBody = EmailSetupInput
 // SendTestEmailJSONRequestBody defines body for SendTestEmail for application/json ContentType.
 type SendTestEmailJSONRequestBody = TestEmailRequest
 
+// AskInstrumentsJSONRequestBody defines body for AskInstruments for application/json ContentType.
+type AskInstrumentsJSONRequestBody = AskRequest
+
 // SetLlmSettingsJSONRequestBody defines body for SetLlmSettings for application/json ContentType.
 type SetLlmSettingsJSONRequestBody = LlmSettings
 
@@ -5070,6 +5105,9 @@ type ServerInterface interface {
 	// ListIndustries eToro's stock industries (view)
 	// (GET /api/v1/industries)
 	ListIndustries(w http.ResponseWriter, r *http.Request)
+	// AskInstruments Answer a plain-language question with shares (trade access; R61)
+	// (POST /api/v1/instruments/ask)
+	AskInstruments(w http.ResponseWriter, r *http.Request)
 	// SearchInstruments Search eToro instruments by name or symbol (admin)
 	// (GET /api/v1/instruments/search)
 	SearchInstruments(w http.ResponseWriter, r *http.Request, params SearchInstrumentsParams)
@@ -7097,6 +7135,20 @@ func (siw *ServerInterfaceWrapper) ListIndustries(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// AskInstruments operation middleware
+func (siw *ServerInterfaceWrapper) AskInstruments(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskInstruments(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SearchInstruments operation middleware
 func (siw *ServerInterfaceWrapper) SearchInstruments(w http.ResponseWriter, r *http.Request) {
 
@@ -8935,6 +8987,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/market/status", wrapper.GetMarketStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/exchanges", wrapper.GetExchanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/instruments/search", wrapper.SearchInstruments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/instruments/ask", wrapper.AskInstruments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist", wrapper.ListWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist", wrapper.AddToWatchlist)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/counts", wrapper.ListWatchlistCounts)

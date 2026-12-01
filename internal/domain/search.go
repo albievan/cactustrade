@@ -2,7 +2,10 @@ package domain
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // tickerRoot is a bare ticker as eToro spells it on any market: "CBA", "BARC", "BRK".
@@ -35,4 +38,34 @@ func SearchQueries(text string) []string {
 		}
 	}
 	return out
+}
+
+// A question asked in the watchlist search (R61): plain language answered by the research
+// LLM with web search, e.g. "the top 10 electric automotive companies".
+const (
+	MaxQuestionRunes   = 300
+	DefaultQuestionMax = 10 // shares asked for when the question names no number
+)
+
+// ValidateQuestion trims a question and checks it: 3-300 characters, no control characters.
+func ValidateQuestion(q string) (string, error) {
+	q = strings.TrimSpace(q)
+	if n := utf8.RuneCountInString(q); n < 3 || n > MaxQuestionRunes || strings.ContainsFunc(q, unicode.IsControl) {
+		return "", Invalid("question", "3-300 characters, no control characters")
+	}
+	return q, nil
+}
+
+// QuestionCount is how many shares a question asks for: the first whole number in it from 1
+// to MaxResearchShares ("top 10" = 10, "5 banks" = 5); DefaultQuestionMax otherwise. A larger
+// number is capped at MaxResearchShares.
+func QuestionCount(q string) int {
+	for _, f := range strings.FieldsFunc(q, func(r rune) bool { return r < '0' || r > '9' }) {
+		n, err := strconv.Atoi(f)
+		if err != nil || n < 1 {
+			continue
+		}
+		return min(n, MaxResearchShares)
+	}
+	return DefaultQuestionMax
 }

@@ -1075,6 +1075,34 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/instruments/ask:
+    post:
+      tags: [market]
+      operationId: askInstruments
+      summary: Answer a plain-language question with shares (trade access; R61)
+      description: >-
+        The web research profile (an LLM with its provider's web search as its only tool)
+        names shares that answer the question, e.g. "the top 10 electric automotive
+        companies"; every one is checked and looked up on eToro. Nothing is added or traded:
+        the user adds what they choose. One question at a time per account, at most 50 in 24
+        hours; each is logged as an LLM call with purpose "search".
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AskRequest" }
+      responses:
+        "200":
+          description: The answer; `error` set when the provider failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstrumentAnswer" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/watchlist:
     get:
       tags: [market]
@@ -3874,6 +3902,35 @@ components:
           type: array
           maxItems: 3
           items: { type: string, description: "an http(s) link, shown as text" }
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 3, maxLength: 300 }
+    AskedShare:
+      type: object
+      required: [instrument, reason, sources]
+      properties:
+        instrument: { $ref: "#/components/schemas/Instrument" }
+        reason: { type: string, description: "the model's reason (untrusted text)" }
+        sources: { type: array, items: { type: string } }
+    InstrumentAnswer:
+      type: object
+      required: [question, shares, refused, inputTokens, outputTokens]
+      properties:
+        question: { type: string }
+        shares:
+          type: array
+          items: { $ref: "#/components/schemas/AskedShare" }
+        refused:
+          type: array
+          items: { $ref: "#/components/schemas/ResearchRefusal" }
+        error: { type: string, description: "the provider failed: no shares" }
+        callId: { type: string, description: "the logged LLM call (purpose search)" }
+        model: { type: string }
+        inputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64 }
+        costUsd: { $ref: "#/components/schemas/UsdCost" }
     ResearchRefusal:
       type: object
       required: [symbol, reason]
@@ -4715,7 +4772,7 @@ components:
       required: [id, purpose, profileId, provider, model, prompt, response, inputTokens, outputTokens, latencyMs, error, at]
       properties:
         id: { type: string }
-        purpose: { type: string, description: "agent, scanner or test" }
+        purpose: { type: string, description: "agent, scanner, test, research or search" }
         profileId: { type: string }
         provider: { type: string }
         model: { type: string, description: "the model that answered" }

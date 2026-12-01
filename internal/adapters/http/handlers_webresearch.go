@@ -141,3 +141,28 @@ func (s *Server) SetResearchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, toResearchSetup(st))
 }
+
+// AskInstruments answers a plain-language question with shares (R61). Nothing is added.
+func (s *Server) AskInstruments(w http.ResponseWriter, r *http.Request) {
+	var req AskRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	a, err := s.svc.AskInstruments(r.Context(), state(r).principal, req.Question)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := InstrumentAnswer{
+		Question: a.Question, Shares: make([]AskedShare, 0, len(a.Shares)), Refused: make([]ResearchRefusal, 0, len(a.Refused)),
+		Error: optText(a.Error), CallId: optText(a.CallID), Model: optText(a.Model),
+		InputTokens: a.InputTokens, OutputTokens: a.OutputTokens, CostUsd: usd(a.Cost),
+	}
+	for _, x := range a.Shares {
+		out.Shares = append(out.Shares, AskedShare{Instrument: toInstrument(x.Instrument), Reason: x.Reason, Sources: append([]string{}, x.Sources...)})
+	}
+	for _, x := range a.Refused {
+		out.Refused = append(out.Refused, ResearchRefusal{Symbol: x.Symbol, Reason: x.Reason})
+	}
+	writeJSON(w, http.StatusOK, out)
+}

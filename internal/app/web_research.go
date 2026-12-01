@@ -46,9 +46,12 @@ func researchStateKey(accountID string) string { return "research.state." + acco
 type researchLocks struct {
 	mu      sync.Mutex
 	running map[string]bool
+	asked   map[string][]time.Time // questions asked per account in the last 24 hours (R61)
 }
 
-func newResearchLocks() *researchLocks { return &researchLocks{running: map[string]bool{}} }
+func newResearchLocks() *researchLocks {
+	return &researchLocks{running: map[string]bool{}, asked: map[string][]time.Time{}}
+}
 
 type researchConfigJSON struct {
 	ProfileID  string `json:"profileId"`
@@ -423,9 +426,15 @@ func researchRefusal(err error) string {
 // researchInstrument finds eToro's share with the pick's symbol on its exchange by eToro's
 // search (read-only). why is the reason when there is none.
 func (s *Service) researchInstrument(ctx context.Context, v domain.AccountView, p domain.ResearchPick) (domain.Instrument, string) {
+	return s.pickListing(ctx, brokerCtx(ctx, v), v, p)
+}
+
+// pickListing is researchInstrument with the market-data context given (mctx: the account's
+// own eToro keys, or a Trading 212 account's price source).
+func (s *Service) pickListing(ctx, mctx context.Context, v domain.AccountView, p domain.ResearchPick) (domain.Instrument, string) {
 	sym := p.EToroSymbol()
 	want, _ := domain.ExchangeMarket(p.Exchange)
-	res, err := s.d.Market.Search(brokerCtx(ctx, v), sym)
+	res, err := s.d.Market.Search(mctx, sym)
 	if err != nil {
 		s.d.Log.WarnContext(ctx, "research: eToro search failed", "account", v.ID, "symbol", sym, "err", err)
 		return domain.Instrument{}, "eToro could not be asked just now"

@@ -158,4 +158,16 @@ func TestResearchRefusedBeforeSending(t *testing.T) {
 	if p := ResearchPrompt(ports.ResearchRequest{Max: 3, Exchanges: []string{"LSE"}}); !strings.Contains(p, "no themes") {
 		t.Fatalf("prompt without themes: %s", p)
 	}
+	// R61: a user's question replaces the themes, quoted
+	p := ResearchPrompt(ports.ResearchRequest{
+		Max: 10, Exchanges: domain.ResearchExchanges, Question: `top 10 "EV" makers`,
+		Themes: []ports.ResearchTheme{{Name: "Banks"}},
+	})
+	if !strings.Contains(p, `The user's question: "top 10 \"EV\" makers"`) || strings.Contains(p, "Banks") || strings.Contains(p, "no themes") ||
+		!strings.Contains(p, "at most 10 shares") {
+		t.Fatalf("prompt with a question: %s", p)
+	}
+	if !strings.Contains(researchSystemPrompt, "user's question") {
+		t.Fatal("the system prompt does not say how to answer a question")
+	}
 }

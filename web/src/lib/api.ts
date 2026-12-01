@@ -40,6 +40,7 @@ export type RegimeText = components["schemas"]["RegimeText"];
 export type LlmSetup = components["schemas"]["LlmSetup"];
 export type Account = components["schemas"]["Account"];
 export type Theme = components["schemas"]["Theme"];
+export type InstrumentAnswer = components["schemas"]["InstrumentAnswer"];
 export type ThemeInput = components["schemas"]["ThemeInput"];
 export type Industry = components["schemas"]["Industry"];
 export type Review = components["schemas"]["Review"];
@@ -260,6 +261,8 @@ export const api = {
   marketStatus: () => request<MarketSession[]>("GET", "/api/v1/market/status"),
   exchanges: () => request<ExchangesGuide>("GET", "/api/v1/exchanges"),
   searchInstruments: (q: string) => request<Instrument[]>("GET", `/api/v1/instruments/search?q=${encodeURIComponent(q)}`),
+  // R61: a plain-language question answered by the research LLM; nothing is added
+  askInstruments: (question: string) => request<InstrumentAnswer>("POST", "/api/v1/instruments/ask", { question }),
   watchlist: () => request<WatchItem[]>("GET", "/api/v1/watchlist"),
   addToWatchlist: (instrumentId: number) => request<WatchItem>("POST", "/api/v1/watchlist", { instrumentId }),
   removeFromWatchlist: (instrumentId: number) => request<void>("DELETE", `/api/v1/watchlist/${instrumentId}`),

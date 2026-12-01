@@ -291,6 +291,14 @@ describe("Watchlist search and new themes (R60)", () => {
       if (url.includes("/api/v1/instruments/search?q=bhp")) {
         return json([share(1, "BHP", "NYSE"), share(2, "BHP.L", "LSE"), share(3, "BHP.ASX", "ASX"), share(4, "BHP.DE")]);
       }
+      if (url.endsWith("/api/v1/instruments/ask")) {
+        return json({ question: body.question, model: "claude-test", costUsd: "0.0123", inputTokens: 1, outputTokens: 1,
+          shares: [
+            { instrument: share(5, "TSLA", "NYSE"), reason: "<b>Largest</b> EV maker by value", sources: ["https://news.example/tsla"] },
+            { instrument: share(1, "BHP", "NYSE"), reason: "already watched", sources: [] },
+          ],
+          refused: [{ symbol: "BYD", reason: "exchange: must be LSE, NYSE, NASDAQ or ASX" }] });
+      }
       if (url.endsWith("/api/v1/watchlist") && init?.method === "POST") {
         const added = { instrument: share(body.instrumentId, body.instrumentId === 2 ? "BHP.L" : "BHP.ASX", body.instrumentId === 2 ? "LSE" : "ASX"), eligibility: { realLong: true }, addedBy: "admin", addedAt: "" };
         items.push(added);
@@ -358,5 +366,24 @@ describe("Watchlist search and new themes (R60)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Put BHP into this theme" }));
     await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist/theme-assignments", body: { assignments: [{ instrumentId: 1, themeId: "t1" }] } }));
     expect(posts.some((p) => p.url === "/api/v1/themes")).toBe(false);
+  });
+
+  it("answers a question in plain words with shares to add, and adds nothing by itself", async () => {
+    const posts = serve();
+    fireEvent.change(await screen.findByLabelText("Search instruments"), { target: { value: "the top 10 electric automotive companies" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ask/ }));
+    const list = await screen.findByRole("list", { name: "Search results" });
+    expect(posts).toContainEqual({ url: "/api/v1/instruments/ask", body: { question: "the top 10 electric automotive companies" } });
+    expect(posts.some((p) => p.url === "/api/v1/watchlist")).toBe(false);
+    expect(list.querySelectorAll("li")).toHaveLength(2);
+    // the model's text is plain text: no markup, sources are not links
+    expect(within(list).getByText("<b>Largest</b> EV maker by value")).toBeInTheDocument();
+    expect(within(list).getByText("https://news.example/tsla").tagName).toBe("SPAN");
+    expect(list.querySelector("a")).toBeNull();
+    expect(screen.getByLabelText("BHP is on the watchlist")).toBeInTheDocument();
+    expect(screen.getByLabelText("About the answer")).toHaveTextContent("2 shares for “the top 10 electric automotive companies” · answered by claude-test · cost $0.0123");
+    expect(screen.getByText("1 named but not shown")).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole("button", { name: "Add TSLA" }));
+    await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist", body: { instrumentId: 5 } }));
   });
 });

@@ -686,6 +686,10 @@ type ResearchRequest struct {
 	Exchanges []string        // the exchanges allowed (domain.ResearchExchanges)
 	Watchlist []string        // symbols already on the watchlist or proposed (not to repeat)
 	Max       int             // at most this many shares
+	// Question, when set, is a user's plain-language question from the watchlist search
+	// (R61, e.g. "the top 10 electric automotive companies"): the model answers it instead
+	// of looking for the themes' news.
+	Question string
 }
 
 // ResearchResult is what web research returned after the strict parse

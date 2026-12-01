@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
-  amount, api, errorText, WATCHLIST_EXPORT_URL, type Instrument, type Quote, type Theme, type ThemeProposals, type WatchHolding,
+  amount, api, errorText, WATCHLIST_EXPORT_URL, type Instrument, type InstrumentAnswer, type Quote, type Theme, type ThemeProposals, type WatchHolding,
   type PlatformWatchlist, type WatchItem, type WatchlistCount, type WatchlistImportResult, type WatchlistOverview,
 } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -549,9 +549,11 @@ function ThemePicker({ symbol, value, themes, busy, onPick, onNew }: {
   );
 }
 
-// AddInstrument searches eToro on every market (the server runs the searches, R60) and adds a
-// share. The results stay after an add, and a share already on the watchlist says so, with
-// its theme picker when the user may set themes.
+// AddInstrument searches eToro on every market (the server runs the searches, R60), or asks a
+// plain-language question (R61: "the top 10 electric automotive companies", answered by the
+// research LLM with web search), and adds a share. The results stay after an add, and a share
+// already on the watchlist says so, with its theme picker when the user may set themes. The
+// model's reasons and sources are untrusted text, shown as plain text (never links).
 function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onTheme, onNewTheme }: {
   items: WatchItem[]; themes: Theme[]; canTheme: boolean; busy: boolean; onAdded: () => void;
   onTheme: (instrumentId: number, themeId: string) => void; onNewTheme: (instrumentId: number, name: string) => void;
@@ -562,17 +564,38 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<number | null>(null);
   const [added, setAdded] = useState<number[]>([]); // until the reloaded watchlist has them
+  const [answer, setAnswer] = useState<InstrumentAnswer | null>(null);
+  const [asking, setAsking] = useState(false);
   const watched = new Map(items.map((w) => [w.instrument.instrumentId, w]));
+  const why = new Map((answer?.shares ?? []).map((s) => [s.instrument.instrumentId, s]));
   async function search(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
       setResults(await api.searchInstruments(q));
+      setAnswer(null);
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
+    }
+  }
+  async function ask() {
+    if (q.trim().length < 3) { setError("Ask a question of at least 3 characters, e.g. the top 10 electric automotive companies."); return; }
+    setBusy(true);
+    setAsking(true);
+    setError("");
+    try {
+      const a = await api.askInstruments(q);
+      setAnswer(a);
+      setResults(a.shares.map((s) => s.instrument));
+      if (a.error) setError(`The question could not be answered: ${a.error}`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+      setAsking(false);
     }
   }
   async function add(id: number) {
@@ -592,13 +615,29 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
     <div className="card mb-4">
       <div className="card-body">
         <form className="d-flex gap-2" onSubmit={search}>
-          <input className="form-control" placeholder="Search London, New York and Sydney by name or symbol (e.g. Apple, BHP)" aria-label="Search instruments" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} required />
-          <button className="btn btn-outline-primary" disabled={busy}><i className="bi bi-search me-1" />Search</button>
-          {results.length > 0 && (
+          <input className="form-control" placeholder="A name or symbol (Apple, BHP), or a question: the top 10 electric automotive companies"
+            aria-label="Search instruments" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} required />
+          <button className="btn btn-outline-primary text-nowrap" disabled={busy || q.length > 100}
+            title={q.length > 100 ? "A name or symbol has at most 100 characters: use Ask for a question" : "Search by name or symbol on every market"}>
+            <i className="bi bi-search me-1" />Search
+          </button>
+          <button type="button" className="btn btn-outline-primary text-nowrap" disabled={busy} onClick={() => void ask()}
+            title="Ask in plain words, e.g. the top 10 electric automotive companies. Uses the web research LLM (a paid call with web searches); nothing is added until you click Add.">
+            <i className="bi bi-stars me-1" />{asking ? "Asking…" : "Ask"}
+          </button>
+          {(results.length > 0 || answer) && (
             <button type="button" className="btn btn-outline-secondary" title="Clear the results" aria-label="Clear the results"
-              onClick={() => { setResults([]); setQ(""); setAdded([]); }}><i className="bi bi-x-lg" /></button>
+              onClick={() => { setResults([]); setQ(""); setAdded([]); setAnswer(null); }}><i className="bi bi-x-lg" /></button>
           )}
         </form>
+        {asking && <p className="small text-secondary mt-2 mb-0" role="status">Searching the web for an answer; this can take a minute…</p>}
+        {answer && !answer.error && (
+          <p className="small text-secondary mt-2 mb-0" aria-label="About the answer">
+            {answer.shares.length} share{answer.shares.length === 1 ? "" : "s"} for “{answer.question}”
+            {answer.model && <> · answered by {answer.model}</>}{answer.costUsd && <> · cost ${answer.costUsd}</>}.
+            {" "}Picked by an LLM from the web: check before adding. Nothing is added until you click Add.
+          </p>
+        )}
         {error && <div className="alert alert-danger mt-3 mb-0" role="alert">{error}</div>}
         {results.length > 0 && (
           <ul className="list-group mt-3" aria-label="Search results">
@@ -608,7 +647,11 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
                 <li className={"list-group-item d-flex flex-wrap align-items-center gap-2" + (w || added.includes(r.instrumentId) ? " list-group-item-light" : "")} key={r.instrumentId}>
                   <span className="fw-semibold">{r.symbol}</span>
                   {r.market && <ExchangeBadge market={r.market} />}
-                  <span className="me-auto text-secondary">{r.name} · {r.type}</span>
+                  <span className="me-auto text-secondary">
+                    {r.name} · {r.type}
+                    {why.get(r.instrumentId)?.reason && <span className="d-block small">{why.get(r.instrumentId)?.reason}</span>}
+                    {why.get(r.instrumentId)?.sources.map((src) => <span key={src} className="d-block small text-break font-monospace">{src}</span>)}
+                  </span>
                   {w || added.includes(r.instrumentId) ? (
                     <>
                       <span className="badge text-bg-success" aria-label={`${r.symbol} is on the watchlist`}><i className="bi bi-check-lg me-1" />on the watchlist</span>
@@ -629,6 +672,12 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
               );
             })}
           </ul>
+        )}
+        {answer && answer.refused.length > 0 && (
+          <details className="small mt-2">
+            <summary>{answer.refused.length} named but not shown</summary>
+            <ul className="mb-0">{answer.refused.map((x, i) => <li key={x.symbol + i}><strong>{x.symbol}</strong>: {x.reason}</li>)}</ul>
+          </details>
         )}
       </div>
     </div>

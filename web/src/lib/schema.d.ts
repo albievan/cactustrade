@@ -963,6 +963,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/instruments/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a plain-language question with shares (trade access; R61)
+         * @description The web research profile (an LLM with its provider's web search as its only tool) names shares that answer the question, e.g. "the top 10 electric automotive companies"; every one is checked and looked up on eToro. Nothing is added or traded: the user adds what they choose. One question at a time per account, at most 50 in 24 hours; each is logged as an LLM call with purpose "search".
+         */
+        post: operations["askInstruments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist": {
         parameters: {
             query?: never;
@@ -3487,6 +3507,30 @@ export interface components {
             reason: string;
             sources: string[];
         };
+        AskRequest: {
+            question: string;
+        };
+        AskedShare: {
+            instrument: components["schemas"]["Instrument"];
+            /** @description the model's reason (untrusted text) */
+            reason: string;
+            sources: string[];
+        };
+        InstrumentAnswer: {
+            question: string;
+            shares: components["schemas"]["AskedShare"][];
+            refused: components["schemas"]["ResearchRefusal"][];
+            /** @description the provider failed: no shares */
+            error?: string;
+            /** @description the logged LLM call (purpose search) */
+            callId?: string;
+            model?: string;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            costUsd?: components["schemas"]["UsdCost"];
+        };
         ResearchRefusal: {
             symbol: string;
             reason: string;
@@ -4357,7 +4401,7 @@ export interface components {
         /** @description One call to an LLM reviewer as sent and received (never a key or a header) */
         LlmCall: {
             id: string;
-            /** @description agent, scanner or test */
+            /** @description agent, scanner, test, research or search */
             purpose: string;
             profileId: string;
             provider: string;
@@ -6491,6 +6535,36 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    askInstruments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description The answer; `error` set when the provider failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentAnswer"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };
