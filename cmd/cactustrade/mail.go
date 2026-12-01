@@ -86,7 +86,8 @@ func (m *mailFallback) load(getenv func(string) string) error {
 	return nil
 }
 
-// mailLoop sends the outbox's due mail every interval.
+// mailLoop queues the users' due e-mail summaries (R67) and sends the outbox's due mail every
+// interval.
 func mailLoop(ctx context.Context, svc *app.Service, log *slog.Logger, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -95,6 +96,11 @@ func mailLoop(ctx context.Context, svc *app.Service, log *slog.Logger, every tim
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if n, err := svc.SendDigests(ctx); err != nil && ctx.Err() == nil {
+				log.WarnContext(ctx, "e-mail summaries failed", "err", err)
+			} else if n > 0 {
+				log.InfoContext(ctx, "e-mail summaries queued", "count", n)
+			}
 			if n, err := svc.DeliverMail(ctx); err != nil && ctx.Err() == nil {
 				log.WarnContext(ctx, "mail delivery failed", "err", err)
 			} else if n > 0 {

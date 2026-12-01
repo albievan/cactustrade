@@ -7,7 +7,7 @@ const me = {
   user: { id: "1", username: "vera", role: "operator", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
   permissions: ["view"], via: "session", csrfToken: "c",
 };
-const profile = { email: "vera@example.com", notify: { trades: true, watchlist: false, alerts: true } };
+const profile = { email: "vera@example.com", notify: { trades: true, watchlist: false, alerts: true }, notifyIntervalMinutes: 5 };
 
 // serve answers the profile endpoints; a PUT answers refusal when given, else the body back.
 function serve(refusal?: { status: number; body: unknown }) {
@@ -20,7 +20,7 @@ function serve(refusal?: { status: number; body: unknown }) {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       puts.push(body);
       if (refusal) return json(refusal.body, refusal.status);
-      return json({ email: body.email, notify: body.notify });
+      return json({ email: body.email, notify: body.notify, notifyIntervalMinutes: body.notifyIntervalMinutes });
     }
     if (url.endsWith("/api/v1/me/profile")) return json(profile);
     return json({}, 404);
@@ -57,5 +57,16 @@ describe("Account e-mail (PLAN 7.1.11)", () => {
     fireEvent.change(screen.getByLabelText("Current password (to change the address)"), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: "Save e-mail settings" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("is not correct");
+  });
+
+  it("sets how often the summary e-mail comes (R67)", async () => {
+    const puts = serve();
+    const sel = await screen.findByLabelText("Send at most one summary e-mail every") as HTMLSelectElement;
+    expect(sel.value).toBe("5");
+    expect(Array.from(sel.options).map((o) => o.text)).toEqual(["1 minute", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours", "1 day"]);
+    fireEvent.change(sel, { target: { value: "60" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save e-mail settings" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ notifyIntervalMinutes: 60 });
   });
 });

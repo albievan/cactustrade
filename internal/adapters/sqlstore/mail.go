@@ -14,7 +14,7 @@ import (
 
 type outbox struct{ db *sql.DB }
 
-const outboxCols = "id, to_addr, subject, body, created_at, next_at, attempts, sent_at, last_error, scrub"
+const outboxCols = "id, to_addr, subject, body, created_at, next_at, attempts, sent_at, last_error, scrub, html"
 
 func (r outbox) list(ctx context.Context, query string, args ...any) ([]domain.OutboxMail, error) {
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -26,7 +26,7 @@ func (r outbox) list(ctx context.Context, query string, args ...any) ([]domain.O
 	for rows.Next() {
 		var m domain.OutboxMail
 		var c, n, s int64
-		if err := rows.Scan(&m.ID, &m.To, &m.Subject, &m.Body, &c, &n, &m.Attempts, &s, &m.LastError, &m.Scrub); err != nil {
+		if err := rows.Scan(&m.ID, &m.To, &m.Subject, &m.Body, &c, &n, &m.Attempts, &s, &m.LastError, &m.Scrub, &m.HTML); err != nil {
 			return nil, err
 		}
 		m.CreatedAt, m.NextAt = fromUS(c), fromUS(n)

@@ -82,7 +82,7 @@ func (s *Server) ListOutbox(w http.ResponseWriter, r *http.Request) {
 func toProfile(p app.Profile) Profile {
 	return Profile{Email: p.Email, Notify: NotifyPrefs{
 		Trades: p.Notify[domain.NotifyTrades], Watchlist: p.Notify[domain.NotifyWatchlist], Alerts: p.Notify[domain.NotifyAlerts],
-	}}
+	}, NotifyIntervalMinutes: p.IntervalMinutes}
 }
 
 // GetMyProfile returns the caller's e-mail and notification choices.
@@ -102,6 +102,10 @@ func (s *Server) SetMyProfile(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if n := req.NotifyIntervalMinutes; n != nil && *n < domain.MinNotifyInterval { // absent = the default; 0 sent is wrong
+		s.fail(w, r, domain.ValidateNotifyInterval(*n))
+		return
+	}
 	st := state(r)
 	pw := deref(req.CurrentPassword)
 	if pw != "" && !s.signInAttempt(w, r, st.ip, st.principal.Username) {
@@ -109,7 +113,7 @@ func (s *Server) SetMyProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.svc.SetMyProfile(r.Context(), st.principal, app.Profile{Email: req.Email, Notify: domain.NotifyPrefs{
 		domain.NotifyTrades: req.Notify.Trades, domain.NotifyWatchlist: req.Notify.Watchlist, domain.NotifyAlerts: req.Notify.Alerts,
-	}}, pw)
+	}, IntervalMinutes: intOr0(req.NotifyIntervalMinutes)}, pw)
 	if pw != "" {
 		switch {
 		case err == nil:
@@ -219,4 +223,12 @@ func (s *Server) ConfirmPasswordReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// intOr0 is *p, or 0 when absent.
+func intOr0(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
 }

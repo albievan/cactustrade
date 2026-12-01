@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -348,6 +349,8 @@ func (s *Service) notifyPrefs(ctx context.Context, userID string) domain.NotifyP
 type Profile struct {
 	Email  string
 	Notify domain.NotifyPrefs
+	// IntervalMinutes is how often at most the summary e-mail is sent (R67; 0 = the default).
+	IntervalMinutes int
 }
 
 // MyProfile returns the caller's e-mail and notification choices.
@@ -356,7 +359,7 @@ func (s *Service) MyProfile(ctx context.Context, p Principal) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	return Profile{Email: u.Email, Notify: s.notifyPrefs(ctx, u.ID)}, nil
+	return Profile{Email: u.Email, Notify: s.notifyPrefs(ctx, u.ID), IntervalMinutes: s.notifyInterval(ctx, u.ID)}, nil
 }
 
 // SetMyProfile changes the caller's e-mail and notification choices (web session; audited).
@@ -371,6 +374,12 @@ func (s *Service) SetMyProfile(ctx context.Context, p Principal, pr Profile, cur
 	}
 	pr.Email = strings.TrimSpace(pr.Email)
 	if err := domain.ValidateEmail("email", pr.Email); err != nil {
+		return Profile{}, err
+	}
+	if pr.IntervalMinutes == 0 { // a client that does not send it keeps the default
+		pr.IntervalMinutes = domain.DefaultNotifyInterval
+	}
+	if err := domain.ValidateNotifyInterval(pr.IntervalMinutes); err != nil {
 		return Profile{}, err
 	}
 	u, err := s.d.Store.Users().Get(ctx, p.UserID)
@@ -420,62 +429,10 @@ func (s *Service) SetMyProfile(ctx context.Context, p Principal, pr Profile, cur
 	if err := s.d.Store.Settings().Set(ctx, notifyKey(u.ID), string(b), s.d.Clock.Now().UTC()); err != nil {
 		return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 	}
+	if err := s.d.Store.Settings().Set(ctx, notifyIntervalKey(u.ID), strconv.Itoa(pr.IntervalMinutes), s.d.Clock.Now().UTC()); err != nil {
+		return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
+	}
 	return s.MyProfile(ctx, p)
-}
-
-// notify e-mails an event to the users who can see it, have an address and asked for its
-// category. System-wide events go to administrators only. Failures are logged.
-func (s *Service) notify(ctx context.Context, e domain.Event) {
-	cat := domain.CategoryOf(e)
-	if cat == "" {
-		return
-	}
-	var users []domain.User
-	if e.AccountID == "" {
-		all, err := s.d.Store.Users().List(ctx)
-		if err != nil {
-			s.d.Log.WarnContext(ctx, "notify: listing users failed", "err", err)
-			return
-		}
-		for _, u := range all {
-			if u.Role.Allows(domain.PermManageSettings) {
-				users = append(users, u)
-			}
-		}
-	} else {
-		a, err := s.d.Store.Accounts().Get(ctx, e.AccountID)
-		if err != nil {
-			s.d.Log.WarnContext(ctx, "notify: account lookup failed", "account", e.AccountID, "err", err)
-			return
-		}
-		ids := []string{a.OwnerID}
-		shares, err := s.d.Store.Accounts().Shares(ctx, a.ID)
-		if err != nil {
-			s.d.Log.WarnContext(ctx, "notify: shares lookup failed", "account", a.ID, "err", err)
-			return
-		}
-		for _, sh := range shares {
-			ids = append(ids, sh.UserID)
-		}
-		for _, id := range ids {
-			if u, err := s.d.Store.Users().Get(ctx, id); err == nil {
-				users = append(users, u)
-			}
-		}
-	}
-	for _, u := range users {
-		if u.Disabled || u.PendingActivation || u.Email == "" || !s.notifyPrefs(ctx, u.ID)[cat] {
-			continue
-		}
-		body := e.Title + "\n"
-		if e.Detail != "" {
-			body += "\n" + e.Detail + "\n"
-		}
-		body += "\nWhen: " + e.At.Format("Mon 2 Jan 2006 15:04 MST") + "\nBy: " + e.Actor +
-			"\n\nYou get this because you asked for " + string(cat) + " e-mails (Your account in cactusTrade).\n" +
-			"cactusTrade is software, not financial advice — trading can lose money."
-		s.enqueue(ctx, u.Email, "[cactusTrade] "+e.Title, body)
-	}
 }
 
 // ---- password reset -------------------------------------------------------------------

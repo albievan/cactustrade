@@ -2766,11 +2766,15 @@ export interface components {
             /** @description empty = no e-mail */
             email: string;
             notify: components["schemas"]["NotifyPrefs"];
+            /** @description R67: notifications come as one summary e-mail (HTML and plain text) at most this often; default 5 */
+            notifyIntervalMinutes: number;
         };
         ProfileInput: {
             /** @description empty = no e-mail */
             email: string;
             notify: components["schemas"]["NotifyPrefs"];
+            /** @description absent = 5 minutes */
+            notifyIntervalMinutes?: number;
             /** @description Your current password; required when the e-mail address changes, never stored or returned */
             currentPassword?: string;
         };

@@ -194,6 +194,16 @@ func (x *Mailer) build(fromHeader string, m domain.Mail) (from, to string, msg [
 	header("Date", x.clock().Format(time.RFC1123Z))
 	header("Message-ID", "<"+m.ID+"@"+x.hostname+">")
 	header("MIME-Version", "1.0")
+	if len(m.Attachments) == 0 && m.HTML != "" {
+		// R67: plain text and HTML as alternatives; a client shows the last one it can.
+		aw := multipart.NewWriter(&b)
+		header("Content-Type", `multipart/alternative; boundary="`+aw.Boundary()+`"`)
+		b.WriteString("\r\n")
+		if err := writeAlternatives(aw, m); err != nil {
+			return "", "", nil, err
+		}
+		return fa.Address, ta.Address, b.Bytes(), nil
+	}
 	if len(m.Attachments) == 0 {
 		header("Content-Type", "text/plain; charset=utf-8")
 		header("Content-Transfer-Encoding", "quoted-printable")
@@ -211,14 +221,29 @@ func (x *Mailer) build(fromHeader string, m domain.Mail) (from, to string, msg [
 	mw := multipart.NewWriter(&b) // writes nothing until the first part
 	header("Content-Type", `multipart/mixed; boundary="`+mw.Boundary()+`"`)
 	b.WriteString("\r\n")
-	tw, err := mw.CreatePart(textproto.MIMEHeader{
-		"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"},
-	})
-	if err != nil {
-		return "", "", nil, fmt.Errorf("mail: %w", err)
-	}
-	if err := writeText(tw, m.Body); err != nil {
-		return "", "", nil, err
+	if m.HTML != "" {
+		inner := multipart.NewWriter(io.Discard) // only for a fresh boundary
+		pw, err := mw.CreatePart(textproto.MIMEHeader{"Content-Type": {`multipart/alternative; boundary="` + inner.Boundary() + `"`}})
+		if err != nil {
+			return "", "", nil, fmt.Errorf("mail: %w", err)
+		}
+		aw := multipart.NewWriter(pw)
+		if err := aw.SetBoundary(inner.Boundary()); err != nil {
+			return "", "", nil, fmt.Errorf("mail: %w", err)
+		}
+		if err := writeAlternatives(aw, m); err != nil {
+			return "", "", nil, err
+		}
+	} else {
+		tw, err := mw.CreatePart(textproto.MIMEHeader{
+			"Content-Type": {"text/plain; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"},
+		})
+		if err != nil {
+			return "", "", nil, fmt.Errorf("mail: %w", err)
+		}
+		if err := writeText(tw, m.Body); err != nil {
+			return "", "", nil, err
+		}
 	}
 	for _, a := range m.Attachments {
 		// The name is SafeAttachmentName (checked above): no quoting or encoding needed.
@@ -238,6 +263,25 @@ func (x *Mailer) build(fromHeader string, m domain.Mail) (from, to string, msg [
 		return "", "", nil, fmt.Errorf("mail: %w", err)
 	}
 	return fa.Address, ta.Address, b.Bytes(), nil
+}
+
+// writeAlternatives writes the plain text, then the HTML, as the parts of aw, and closes it.
+func writeAlternatives(aw *multipart.Writer, m domain.Mail) error {
+	for _, part := range []struct{ typ, body string }{{"text/plain", m.Body}, {"text/html", m.HTML}} {
+		w, err := aw.CreatePart(textproto.MIMEHeader{
+			"Content-Type": {part.typ + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"},
+		})
+		if err != nil {
+			return fmt.Errorf("mail: %w", err)
+		}
+		if err := writeText(w, part.body); err != nil {
+			return err
+		}
+	}
+	if err := aw.Close(); err != nil {
+		return fmt.Errorf("mail: %w", err)
+	}
+	return nil
 }
 
 // writeText writes body as quoted-printable text with CRLF line breaks, ending in one.

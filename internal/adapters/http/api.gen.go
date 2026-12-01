@@ -3601,6 +3601,9 @@ type Profile struct {
 	// Email empty = no e-mail
 	Email  string      `json:"email"`
 	Notify NotifyPrefs `json:"notify"`
+
+	// NotifyIntervalMinutes R67: notifications come as one summary e-mail (HTML and plain text) at most this often; default 5
+	NotifyIntervalMinutes int `json:"notifyIntervalMinutes"`
 }
 
 // ProfileInput defines model for ProfileInput.
@@ -3611,6 +3614,9 @@ type ProfileInput struct {
 	// Email empty = no e-mail
 	Email  string      `json:"email"`
 	Notify NotifyPrefs `json:"notify"`
+
+	// NotifyIntervalMinutes absent = 5 minutes
+	NotifyIntervalMinutes *int `json:"notifyIntervalMinutes,omitempty"`
 }
 
 // PublicStatus defines model for PublicStatus.

@@ -3153,16 +3153,22 @@ components:
         alerts: { type: boolean, description: "warnings and errors: kill switch, limits, failures" }
     Profile:
       type: object
-      required: [email, notify]
+      required: [email, notify, notifyIntervalMinutes]
       properties:
         email: { type: string, maxLength: 254, description: "empty = no e-mail" }
         notify: { $ref: "#/components/schemas/NotifyPrefs" }
+        notifyIntervalMinutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+          description: "R67: notifications come as one summary e-mail (HTML and plain text) at most this often; default 5"
     ProfileInput:
       type: object
       required: [email, notify]
       properties:
         email: { type: string, maxLength: 254, description: "empty = no e-mail" }
         notify: { $ref: "#/components/schemas/NotifyPrefs" }
+        notifyIntervalMinutes: { type: integer, minimum: 1, maximum: 1440, description: "absent = 5 minutes" }
         currentPassword:
           type: string
           maxLength: 1024

@@ -3,6 +3,12 @@ import { api, errorText, type Profile } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ProblemAlert } from "../components/ProblemAlert";
 
+// R67: the summary e-mail interval choices, in minutes (the server accepts 1-1440)
+const intervals: { minutes: number; label: string }[] = [
+  { minutes: 1, label: "1 minute" }, { minutes: 5, label: "5 minutes" }, { minutes: 15, label: "15 minutes" },
+  { minutes: 30, label: "30 minutes" }, { minutes: 60, label: "1 hour" }, { minutes: 240, label: "4 hours" }, { minutes: 1440, label: "1 day" },
+];
+
 const kinds: { key: keyof Profile["notify"]; label: string; help: string }[] = [
   { key: "trades", label: "Trades", help: "buying, selling and shorting: orders, fills and closes" },
   { key: "watchlist", label: "Watchlist", help: "shares added to or removed from a watchlist (also by the scanner)" },
@@ -69,7 +75,19 @@ export function Account() {
               <label className="form-check-label" htmlFor={"n-" + k.key}>{k.label} <span className="text-secondary small">— {k.help}</span></label>
             </div>
           ))}
-          <div className="form-text">For the eToro accounts you own or that are shared with you. An administrator sets up the mail server under E-mail.</div>
+          <label className="form-label fw-semibold mt-3" htmlFor="n-interval">Send at most one summary e-mail every</label>
+          <select id="n-interval" className="form-select w-auto mb-1" value={profile.notifyIntervalMinutes}
+            onChange={(e) => setProfile({ ...profile, notifyIntervalMinutes: Number(e.target.value) })}>
+            {!intervals.some((i) => i.minutes === profile.notifyIntervalMinutes) && (
+              <option value={profile.notifyIntervalMinutes}>{profile.notifyIntervalMinutes} minutes</option>
+            )}
+            {intervals.map((i) => <option key={i.minutes} value={i.minutes}>{i.label}</option>)}
+          </select>
+          <div className="form-text">
+            Updates are gathered into one e-mail (a clear HTML summary, with plain text for mail apps that show no HTML) at most
+            this often; nothing is sent when nothing happened. For the trading accounts you own or that are shared with you. An
+            administrator sets up the mail server under E-mail.
+          </div>
           <ProblemAlert error={perr} className="py-2 mt-2" />
           {pmsg && <div className="alert alert-success py-2 mt-2" role="status">{pmsg}</div>}
           <button className="btn btn-success mt-2">Save e-mail settings</button>

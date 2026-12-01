@@ -72,8 +72,15 @@ func TestEmailEndpoints(t *testing.T) {
 	m.Err = nil
 
 	// profile and notifications
-	if code, p, _ := x.do("GET", "/api/v1/me/profile", ""); code != 200 || p["email"] != "" || p["notify"].(map[string]any)["trades"] != true {
+	if code, p, _ := x.do("GET", "/api/v1/me/profile", ""); code != 200 || p["email"] != "" || p["notify"].(map[string]any)["trades"] != true || p["notifyIntervalMinutes"] != 5.0 {
 		t.Fatalf("profile %d %v", code, p)
+	}
+	// R67: the summary interval, 1-1440 minutes
+	if code, p, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"","notify":{"trades":true,"watchlist":false,"alerts":true},"notifyIntervalMinutes":30}`, csrf...); code != 200 || p["notifyIntervalMinutes"] != 30.0 {
+		t.Fatalf("interval %d %v", code, p)
+	}
+	if code, _, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"","notify":{"trades":true,"watchlist":false,"alerts":true},"notifyIntervalMinutes":0}`, csrf...); code != 400 {
+		t.Fatalf("interval 0 %d", code)
 	}
 	if code, p, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"nope","notify":{"trades":true,"watchlist":false,"alerts":true}}`, csrf...); code != 400 || p["field"] != "email" {
 		t.Fatalf("bad profile %d %v", code, p)

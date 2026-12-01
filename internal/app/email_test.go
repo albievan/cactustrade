@@ -164,24 +164,52 @@ func TestNotificationsAndOutbox(t *testing.T) {
 		t.Fatal("garbage prefs not defaulted")
 	}
 
+	// R67: the first run only starts each user's window (no history is mailed)
+	if n, err := e.svc.SendDigests(ctx); n != 0 || err != nil {
+		t.Fatalf("first digest run = %d %v", n, err)
+	}
+	e.clock.T = e.clock.T.Add(time.Second)
 	// a watchlist change: admin asked for it, vera did not
 	if _, err := e.svc.AddToWatchlist(ctx, e.admin, 1); err != nil {
 		t.Fatal(err)
 	}
 	// a trade event reaches vera only; a system-wide alert reaches administrators only
-	e.svc.emitFor(ctx, acct.ID, "agent", "order.filled", domain.SeverityInfo, "Bought AAPL", "100 USD")
+	e.svc.emitFor(ctx, acct.ID, "agent", "order.filled", domain.SeverityInfo, "Bought <AAPL>", "100 USD")
 	e.svc.emit(ctx, "system", "killswitch", domain.SeverityDanger, "Kill switch on", "")
 	e.svc.emit(ctx, "system", "system.restart", domain.SeverityInfo, "Restarted", "") // no category: never mailed
+	// nothing goes out per event, and nothing before the interval (5 minutes by default)
+	if out, _ := e.svc.Outbox(ctx, e.admin, 0); len(out) != 0 {
+		t.Fatalf("mailed at once: %+v", out)
+	}
+	e.clock.T = e.clock.T.Add(4 * time.Minute)
+	if n, _ := e.svc.SendDigests(ctx); n != 0 {
+		t.Fatal("a summary before the interval")
+	}
+	e.clock.T = e.clock.T.Add(time.Minute)
+	if n, err := e.svc.SendDigests(ctx); n != 2 || err != nil {
+		t.Fatalf("digests = %d %v", n, err)
+	}
 	out, err := e.svc.Outbox(ctx, e.admin, 0)
-	if err != nil || len(out) != 3 {
+	if err != nil || len(out) != 2 {
 		t.Fatalf("outbox = %+v %v", out, err)
 	}
-	to := map[string][]string{}
+	mail := map[string]domain.OutboxMail{}
 	for _, o := range out {
-		to[o.To] = append(to[o.To], o.Subject)
+		mail[o.To] = o
 	}
-	if len(to["admin@example.com"]) != 2 || len(to["vera@example.com"]) != 1 || !strings.Contains(to["vera@example.com"][0], "Bought AAPL") {
-		t.Fatalf("recipients = %v", to)
+	adm, ver := mail["admin@example.com"], mail["vera@example.com"]
+	if !strings.Contains(adm.Subject, "2 updates, 1 alert") || !strings.Contains(adm.Body, "Kill switch on") || !strings.Contains(adm.Body, "AAPL") ||
+		strings.Contains(adm.Body, "Bought") || strings.Contains(adm.Body, "Restarted") {
+		t.Fatalf("admin's summary %q\n%s", adm.Subject, adm.Body)
+	}
+	if ver.Subject != "cactusTrade: Bought <AAPL>" || strings.Contains(ver.Body, "Kill switch") || !strings.Contains(ver.HTML, "Bought &lt;AAPL&gt;") ||
+		strings.Contains(ver.HTML, "<AAPL>") || !strings.Contains(ver.HTML, "<!doctype html>") || !strings.Contains(ver.Body, "every 5 minutes") {
+		t.Fatalf("vera's summary %q\n%s", ver.Subject, ver.HTML)
+	}
+	// nothing new: no mail; the window moves on
+	e.clock.T = e.clock.T.Add(5 * time.Minute)
+	if n, _ := e.svc.SendDigests(ctx); n != 0 {
+		t.Fatal("an empty summary")
 	}
 	if _, err := e.svc.Outbox(ctx, vera, 0); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("operator read the outbox")
@@ -205,10 +233,10 @@ func TestNotificationsAndOutbox(t *testing.T) {
 	}
 	m.Err = nil
 	e.clock.T = e.clock.T.Add(2 * time.Minute)
-	if n, err := e.svc.DeliverMail(ctx); n != 3 || err != nil || m.Count() != 3 {
+	if n, err := e.svc.DeliverMail(ctx); n != 2 || err != nil || m.Count() != 2 {
 		t.Fatalf("deliver = %d %v (sent %d)", n, err, m.Count())
 	}
-	if n, _ := e.svc.DeliverMail(ctx); n != 0 || m.Count() != 3 {
+	if n, _ := e.svc.DeliverMail(ctx); n != 0 || m.Count() != 2 {
 		t.Fatal("accepted mail sent again")
 	}
 	cctx, cancel := context.WithCancel(ctx)
@@ -219,7 +247,7 @@ func TestNotificationsAndOutbox(t *testing.T) {
 	}
 	// purge after 30 days
 	e.clock.T = e.clock.T.Add(31 * 24 * time.Hour)
-	if n, err := e.svc.PurgeOldMail(ctx); err != nil || n != 4 {
+	if n, err := e.svc.PurgeOldMail(ctx); err != nil || n != 3 {
 		t.Fatalf("purge = %d %v", n, err)
 	}
 	e.svc.d.Mailer = nil
@@ -702,5 +730,50 @@ func TestLinksCancelledBySelfChanges(t *testing.T) {
 				t.Fatalf("notice = %q", notices[0].Body)
 			}
 		})
+	}
+}
+
+// R67: the summary interval is the user's (1-1440 minutes, default 5), and a longer one
+// gathers more events into one mail.
+func TestDigestInterval(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withMail(t)
+	acct, err := e.svc.CreateAccount(ctx, e.admin, "Main", domain.ModeDemo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := e.svc.MyProfile(ctx, e.admin); p.IntervalMinutes != domain.DefaultNotifyInterval {
+		t.Fatalf("default interval %d", p.IntervalMinutes)
+	}
+	for _, bad := range []int{-1, 1441} {
+		if _, err := e.svc.SetMyProfile(ctx, e.admin, Profile{Email: "admin@example.com", Notify: domain.DefaultNotifyPrefs(), IntervalMinutes: bad}, "admin password 1"); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("interval %d accepted", bad)
+		}
+	}
+	p, err := e.svc.SetMyProfile(ctx, e.admin, Profile{Email: "admin@example.com", Notify: domain.DefaultNotifyPrefs(), IntervalMinutes: 60}, "admin password 1")
+	if err != nil || p.IntervalMinutes != 60 {
+		t.Fatalf("profile %+v %v", p, err)
+	}
+	_, _ = e.svc.SendDigests(ctx)
+	for i := range 3 {
+		e.clock.T = e.clock.T.Add(10 * time.Minute)
+		e.svc.emitFor(ctx, acct.ID, "agent", "order.filled", domain.SeverityInfo, "Fill "+string(rune('A'+i)), "")
+		if n, _ := e.svc.SendDigests(ctx); n != 0 {
+			t.Fatalf("a summary after %d minutes", (i+1)*10)
+		}
+	}
+	e.clock.T = e.clock.T.Add(30 * time.Minute)
+	if n, _ := e.svc.SendDigests(ctx); n != 1 {
+		t.Fatal("no summary after an hour")
+	}
+	out, _ := e.svc.Outbox(ctx, e.admin, 0)
+	if len(out) != 1 || !strings.Contains(out[0].Subject, "3 updates") || !strings.Contains(out[0].Body, "every 1 hour") ||
+		strings.Index(out[0].Body, "Fill A") > strings.Index(out[0].Body, "Fill C") {
+		t.Fatalf("summary %q\n%s", out[0].Subject, out[0].Body)
+	}
+	// a garbage stored interval falls back to the default
+	_ = e.store.Settings().Set(ctx, notifyIntervalKey(e.admin.UserID), "soon", e.clock.T)
+	if e.svc.notifyInterval(ctx, e.admin.UserID) != domain.DefaultNotifyInterval {
+		t.Fatal("garbage interval used")
 	}
 }

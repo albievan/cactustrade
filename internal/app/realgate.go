@@ -666,34 +666,31 @@ func (s *Service) sweepRealGates(ctx context.Context, as []domain.Account) {
 	}
 }
 
-// mailGateChange e-mails an arming or disarming to every admin and to the account's owner
-// who has an e-mail address, whatever their notification choices, unless the event's own
-// alert e-mail (emitFor → notify) already went to them.
+// mailGateChange e-mails an arming or disarming at once to every admin, the account's owner
+// and the users it is shared with who have an e-mail address, whatever their notification
+// choices: a real-money gate change is not left for the summary (R67), which lists it too.
 func (s *Service) mailGateChange(ctx context.Context, a domain.Account, actor, title, body string) {
 	users, err := s.d.Store.Users().List(ctx)
 	if err != nil {
 		s.d.Log.WarnContext(ctx, "real gate: listing users for the e-mail failed", "err", err)
 		return
 	}
-	notified := map[string]bool{a.OwnerID: true}
+	told := map[string]bool{a.OwnerID: true}
 	if shares, err := s.d.Store.Accounts().Shares(ctx, a.ID); err == nil {
 		for _, sh := range shares {
-			notified[sh.UserID] = true
+			told[sh.UserID] = true
 		}
 	}
 	if actor == "" {
 		actor = "system"
 	}
 	for _, u := range users {
-		if u.Disabled || u.PendingActivation || u.Email == "" || (u.Role != domain.RoleAdmin && u.ID != a.OwnerID) {
+		if u.Disabled || u.PendingActivation || u.Email == "" || (u.Role != domain.RoleAdmin && !told[u.ID]) {
 			continue
-		}
-		if notified[u.ID] && s.notifyPrefs(ctx, u.ID)[domain.NotifyAlerts] {
-			continue // the event's alert e-mail reached them
 		}
 		s.enqueue(ctx, u.Email, "[cactusTrade] "+title, title+"\n\n"+body+"\n\nWhen: "+
 			s.d.Clock.Now().UTC().Format("Mon 2 Jan 2006 15:04 MST")+"\nBy: "+actor+
-			"\n\nYou get this because you are an administrator or the account's owner.\n"+
+			"\n\nYou get this at once because you are an administrator or can see this real-money account.\n"+
 			"cactusTrade is software, not financial advice — trading can lose money.")
 	}
 }

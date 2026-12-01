@@ -430,14 +430,10 @@ func (s *Service) announceReset(ctx context.Context, p Principal, as []domain.Ac
 	for _, a := range as {
 		owners[a.OwnerID] = true
 	}
-	// The event's own alert e-mail (notify) already reached the admins who take that
-	// category: they are not mailed twice (as mailGateChange).
-	cat := domain.CategoryOf(domain.Event{Kind: "data.reset", Severity: domain.SeverityWarning})
+	// At once, whatever their notification choices: a reset is not left for the summary
+	// (R67), which lists it too.
 	for _, u := range users {
 		if u.Disabled || u.PendingActivation || u.Email == "" || (u.Role != domain.RoleAdmin && !owners[u.ID]) {
-			continue
-		}
-		if cat != "" && u.Role.Allows(domain.PermManageSettings) && s.notifyPrefs(ctx, u.ID)[cat] {
 			continue
 		}
 		s.enqueue(ctx, u.Email, "[cactusTrade] All trading data was reset", "All trading data was reset\n\n"+body+

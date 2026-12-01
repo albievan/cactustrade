@@ -452,7 +452,11 @@ administrator, and the Users and E-mail pages tell the admin why;
 `CACTUSTRADE_SMTP_TEST_MAILBOX_RESETS=true` overrides it for a single-machine trial). The
 account e-mails also need `CACTUSTRADE_PUBLIC_URL`, the address users open the app at
 (`deploy.sh` uses `https://<LAN address>:${HTTPS_PORT}` when it is empty). Each user chooses
-what to be e-mailed about (trades, watchlist changes, alerts) under **Your account**. Mail waits
+what to be e-mailed about (trades, watchlist changes, alerts) under **Your account**, and how
+often: updates come as **one summary e-mail** (a clear HTML layout, with plain text for mail
+apps without HTML) at most every 5 minutes by default, or 1 minute to 1 day as chosen; nothing
+is sent when nothing happened. Password-reset links, invitations, statements and two safety
+notices (a real-money gate armed or disarmed, a data reset) still go at once. Mail waits
 in an outbox and is retried; the outbox is on the E-mail page (envelopes only: a mail with a
 link has its body blanked once sent).
 

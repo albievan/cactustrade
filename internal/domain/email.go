@@ -141,6 +141,9 @@ type Mail struct {
 	To      string
 	Subject string
 	Body    string
+	// HTML is an optional HTML version of Body (R67): sent as multipart/alternative, so a
+	// client that shows no HTML reads Body. "" = plain text only.
+	HTML string
 	// Attachments are sent as a MIME multipart/mixed message (R30: statement PDFs). At most
 	// MaxMailAttachmentBytes in total, each with a safe file name and an allowed type.
 	Attachments []Attachment

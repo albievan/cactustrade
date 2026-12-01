@@ -197,6 +197,7 @@ func TestForceCloseDemoAccount(t *testing.T) {
 	if _, err := ae.svc.SetMyProfile(ae.ctx, ae.admin, Profile{Email: "admin@example.com", Notify: domain.NotifyPrefs{domain.NotifyAlerts: true}}, adminPassword); err != nil {
 		t.Fatal(err)
 	}
+	_, _ = ae.svc.SendDigests(ae.ctx) // R67: the admin's summary window starts here
 	for _, inst := range []domain.InstrumentID{instNYSE, instLSE, instASX} {
 		ae.openPosition(t, inst, domain.Long)
 	}
@@ -236,9 +237,14 @@ func TestForceCloseDemoAccount(t *testing.T) {
 	}) {
 		t.Fatalf("no danger event: %v", ae.eventKinds(t))
 	}
+	// the alert comes in the admin's next summary e-mail (R67)
+	ae.clock.Advance(5 * time.Minute)
+	if _, err := ae.svc.SendDigests(ae.ctx); err != nil {
+		t.Fatal(err)
+	}
 	mail, err := ae.svc.Outbox(ae.ctx, ae.admin, 0)
-	if err != nil || !slices.ContainsFunc(mail, func(m domain.OutboxMail) bool { return strings.Contains(m.Subject, "Force close on Demo") }) {
-		t.Fatalf("no alert e-mail: %+v %v", mail, err)
+	if err != nil || !slices.ContainsFunc(mail, func(m domain.OutboxMail) bool { return strings.Contains(m.Body, "Force close on Demo") && m.HTML != "" }) {
+		t.Fatalf("no alert in the summary: %+v %v", mail, err)
 	}
 	// the limits can change at once, and the agent starts again without an admin reset
 	ae.supervise(t) // follows the closes up
