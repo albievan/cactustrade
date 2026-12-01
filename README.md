@@ -82,6 +82,9 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   (e.g. Tech › AI › Chips › Memory › HBM). Theme pickers and the watchlist's filter chips show the
   tree; filtering by a theme also shows the shares of its sub-themes. Deleting a theme moves its
   sub-themes up a level. The watchlist JSON file carries each theme's parent by name.
+- **Removing a share** from the watchlist asks for confirmation first, and is refused while the
+  share is in use: cactusTrade holds an open position in it or has an order in it in flight
+  (the lock icon says why). Your own holdings in a share do not block it.
 - **Ask in plain words.** Type a question such as "the top 10 electric automotive companies"
   and press **Ask**: the web research profile (LLM page) searches the web and names shares,
   each looked up on eToro on London, New York or Sydney and shown with its reason and sources.

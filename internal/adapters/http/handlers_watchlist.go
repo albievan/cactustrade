@@ -45,6 +45,9 @@ func (s *Server) ListWatchlist(w http.ResponseWriter, r *http.Request) {
 		if it.Holding != nil {
 			x.Holding = ptr(toWatchHolding(*it.Holding))
 		}
+		if it.InUse != "" {
+			x.InUse = ptr(it.InUse)
+		}
 		out = append(out, x)
 	}
 	writeJSON(w, http.StatusOK, out)

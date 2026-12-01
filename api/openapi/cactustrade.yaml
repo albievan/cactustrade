@@ -1363,12 +1363,18 @@ paths:
     delete:
       tags: [market]
       operationId: removeFromWatchlist
-      summary: Remove an instrument (admin)
+      summary: Remove an instrument (trade access)
+      description: >-
+        R69: refused (409) while the share is in use on the account: cactusTrade holds an open
+        position in it or an order of it is in flight (WatchItem.inUse says which); 503 when
+        that cannot be read (fail closed).
       responses:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/system/reload:
     post:
       tags: [system]
@@ -3558,6 +3564,7 @@ components:
         themeId: { type: string, description: "the account's theme this share is in (absent = none; R27)" }
         holding: { $ref: "#/components/schemas/WatchHolding" }
         brokerMatch: { $ref: "#/components/schemas/BrokerMatch" }
+        inUse: { type: string, description: "R69: why the share cannot be removed now (absent = it can)" }
     BrokerMatch:
       type: object
       description: The Trading 212 instrument matched to a watchlist share of a Trading 212 practice account (D42)

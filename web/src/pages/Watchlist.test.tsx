@@ -428,3 +428,59 @@ describe("Watchlist search and new themes (R60)", () => {
     expect((screen.getByLabelText("Search instruments") as HTMLInputElement).value).toBe("the top 10 electric automotive companies");
   });
 });
+
+describe("Watchlist removal (R69)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const status = { version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "", now: "",
+    account: { id: "a1", name: "Main", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "2026-11-23T09:00:00Z" } };
+  function serve(refuse = false) {
+    const deletes: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown, code = 200) => new Response(JSON.stringify(v), { status: code });
+      if (init?.method === "DELETE") {
+        deletes.push(url);
+        if (refuse) return json({ title: "Conflict", status: 409, detail: "BARC.L is in use and was not removed: cactusTrade holds 1 open position in it" }, 409);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(status);
+      if (url.endsWith("/api/v1/watchlist")) return json([
+        { instrument: { instrumentId: 1001, symbol: "EXMP", name: "Example Corp", type: "Stocks", market: "NYSE" }, eligibility: { realLong: true }, addedBy: "admin", addedAt: "", origin: "user",
+          inUse: "cactusTrade holds 1 open position in it" },
+        { instrument: { instrumentId: 1002, symbol: "BARC.L", name: "Barclays", type: "Stocks", market: "LSE" }, eligibility: { realLong: true }, addedBy: "admin", addedAt: "", origin: "user" },
+      ]);
+      if (url.endsWith("/api/v1/watchlist/overview")) return json({ canEdit: true, holdings: { known: false, stale: false, currency: "USD", watchlistValueCents: 0, watchlistPnlCents: 0, watchlistPositions: 0, notOnWatchlist: [] } });
+      if (url.endsWith("/api/v1/themes") || url.endsWith("/api/v1/watchlist/quotes") || url.endsWith("/api/v1/instruments/ask")) return json([]);
+      return new Response("{}", { status: 404 });
+    });
+    render(<SessionProvider><ModeProvider><Watchlist /></ModeProvider></SessionProvider>);
+    return deletes;
+  }
+
+  it("asks before removing, and only removes on confirm", async () => {
+    const deletes = serve();
+    fireEvent.click(await screen.findByRole("button", { name: "Remove BARC.L" }));
+    expect(await screen.findByText("Remove BARC.L from the watchlist?")).toBeInTheDocument();
+    expect(deletes).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(deletes).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Remove BARC.L" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(deletes).toEqual(["/api/v1/watchlist/1002"]));
+  });
+
+  it("does not offer to remove a share in use, and says why", async () => {
+    serve();
+    const btn = await screen.findByRole("button", { name: "Remove EXMP" });
+    expect(btn).toBeDisabled();
+    expect(btn.parentElement).toHaveAttribute("title", "Cannot be removed now: cactusTrade holds 1 open position in it");
+  });
+
+  it("shows the server's refusal", async () => {
+    serve(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove BARC.L" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(await screen.findByText(/is in use and was not removed/)).toBeInTheDocument();
+  });
+});

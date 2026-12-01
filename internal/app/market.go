@@ -315,6 +315,16 @@ func (s *Service) RemoveFromWatchlist(ctx context.Context, p Principal, id domai
 		return err
 	}
 	in, _, _ := s.d.Store.Instruments().Get(ctx, id)
+	// R69: not while it is in use; what cannot be read counts as in use (fail closed)
+	inUse, err := s.watchlistInUse(ctx, v.ID)
+	if err != nil {
+		return fmt.Errorf("could not check whether %s is in use, so it was not removed: %w: %w",
+			cmp.Or(in.Symbol, "the share"), err, domain.ErrUnavailable)
+	}
+	if why, ok := inUse[id]; ok {
+		return fmt.Errorf("%s is in use and was not removed: %s. Remove it once its positions are closed and no order is in flight: %w",
+			cmp.Or(in.Symbol, "the share"), why, domain.ErrConflict)
+	}
 	if err := s.d.Store.Watchlist().Remove(ctx, v.ID, id); err != nil {
 		return fmt.Errorf("app.RemoveFromWatchlist: %w", err)
 	}

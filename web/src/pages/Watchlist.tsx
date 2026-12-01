@@ -49,6 +49,7 @@ export function Watchlist() {
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
   const [confirming, setConfirming] = useState<WatchItem | null>(null);
+  const [removing, setRemoving] = useState<WatchItem | null>(null); // R69: removal asks first
   const load = useCallback(() => {
     api.watchlist().then((ws) => { setItems(ws); setLoaded(true); }).catch(setError);
     api.themes().then(setThemes).catch(() => undefined);
@@ -73,7 +74,9 @@ export function Watchlist() {
     try { await f(); } catch (e) { setError(e); } finally { setBusy(false); }
   }
   async function remove(id: number) {
-    await run(async () => { await api.removeFromWatchlist(id); load(); });
+    await run(async () => {
+      try { await api.removeFromWatchlist(id); } finally { setRemoving(null); load(); }
+    });
   }
   async function confirmMatch(id: number) {
     await run(async () => { await api.confirmBrokerMatch(id); setConfirming(null); load(); });
@@ -120,6 +123,15 @@ export function Watchlist() {
           currency and type); its owner then confirms the match once, having checked both names and the ISIN. Prices and signals
           come from eToro (the account's price source); orders go to Trading 212.
         </p>
+      )}
+      {removing && (
+        <ConfirmDialog title={`Remove ${removing.instrument.symbol} from the watchlist?`} confirmLabel="Remove" busyLabel="Removing…"
+          icon="trash" busy={busy} onCancel={() => setRemoving(null)} onConfirm={() => remove(removing.instrument.instrumentId)}>
+          <p className="mb-0">
+            The agent stops looking at <strong>{removing.instrument.symbol}</strong> ({removing.instrument.name}) on this account.
+ You can add it again at any time.
+          </p>
+        </ConfirmDialog>
       )}
       {confirming?.brokerMatch && (
         <ConfirmDialog title={`Confirm the Trading 212 match of ${confirming.instrument.symbol}`} confirmLabel="Confirm the match"
@@ -222,8 +234,11 @@ export function Watchlist() {
                     </td>
                     <td className="small"><HoldingCell holding={w.holding} currency={cur} /></td>
                     {admin && <td className="text-end">
-                      <button className="btn btn-sm btn-outline-danger" title={`Remove ${w.instrument.symbol}`} aria-label={`Remove ${w.instrument.symbol}`}
-                        onClick={() => void remove(w.instrument.instrumentId)}><i className="bi bi-trash" /></button>
+                      {/* the span carries the reason as a tooltip: a disabled button shows none */}
+                      <span title={w.inUse ? `Cannot be removed now: ${w.inUse}` : `Remove ${w.instrument.symbol}`}>
+                        <button className="btn btn-sm btn-outline-danger" aria-label={`Remove ${w.instrument.symbol}`} disabled={busy || !!w.inUse}
+                          onClick={() => setRemoving(w)}><i className={"bi " + (w.inUse ? "bi-lock" : "bi-trash")} /></button>
+                      </span>
                     </td>}
                   </tr>
                 );

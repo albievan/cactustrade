@@ -4472,8 +4472,11 @@ type WatchItem struct {
 	Eligibility Eligibility  `json:"eligibility"`
 
 	// Holding What the account holds of one instrument, from the portfolio view cache (a view only)
-	Holding    *WatchHolding `json:"holding,omitempty"`
-	Instrument Instrument    `json:"instrument"`
+	Holding *WatchHolding `json:"holding,omitempty"`
+
+	// InUse R69: why the share cannot be removed now (absent = it can)
+	InUse      *string    `json:"inUse,omitempty"`
+	Instrument Instrument `json:"instrument"`
 
 	// Origin who put it on the watchlist: a person, the scanner or web research (R29)
 	Origin WatchItemOrigin `json:"origin"`
@@ -5409,7 +5412,7 @@ type ServerInterface interface {
 	// ProposeWatchlistThemes Propose the closest theme for each watchlist share without one (trade access; changes nothing)
 	// (GET /api/v1/watchlist/theme-proposals)
 	ProposeWatchlistThemes(w http.ResponseWriter, r *http.Request)
-	// RemoveFromWatchlist Remove an instrument (admin)
+	// RemoveFromWatchlist Remove an instrument (trade access)
 	// (DELETE /api/v1/watchlist/{instrumentId})
 	RemoveFromWatchlist(w http.ResponseWriter, r *http.Request, instrumentId int64)
 	// ConfirmBrokerMatch Confirm the Trading 212 instrument matched to a watchlist share (owner of the current Trading 212 practice account, web UI)

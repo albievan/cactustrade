@@ -30,6 +30,8 @@ type WatchlistEntry struct {
 	domain.WatchItem
 	ThemeID string
 	Holding *WatchHolding
+	// InUse says why the share cannot be removed now ("" = it can; R69).
+	InUse string
 }
 
 // WatchlistHoldings sums up the account's holdings for the watchlist page. Known is false
@@ -71,9 +73,13 @@ func (s *Service) WatchlistEntries(ctx context.Context, p Principal) ([]Watchlis
 	}
 	themeOf := shareThemes(themes)
 	held, _ := s.watchHoldings(ctx, v)
+	inUse, err := s.watchlistInUse(ctx, v.ID)
+	if err != nil { // display only: the removal checks again and refuses
+		s.d.Log.WarnContext(ctx, "watchlist: reading what is in use failed", "account", v.ID, "err", err)
+	}
 	out := make([]WatchlistEntry, 0, len(items))
 	for _, it := range items {
-		e := WatchlistEntry{WatchItem: it, ThemeID: themeOf[it.Instrument.ID]}
+		e := WatchlistEntry{WatchItem: it, ThemeID: themeOf[it.Instrument.ID], InUse: inUse[it.Instrument.ID]}
 		if h, ok := held[it.Instrument.ID]; ok {
 			e.Holding = &WatchHolding{InstrumentHolding: h, Symbol: it.Instrument.Symbol, Name: it.Instrument.Name, Market: it.Instrument.Market}
 		}
