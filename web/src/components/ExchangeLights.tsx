@@ -57,7 +57,7 @@ export function ExchangeLights() {
         return (
           <Link key={s.market} to="/exchanges" className="exchange-label open" aria-label={`${name} open${until ? ` until ${until}` : ""}`}
             title={`${LONG[s.market] ?? s.market} is open for trade` + (until ? ` until ${until} your time${zone ? ` (${zone})` : ""}` : "") + (left ? ` — closes in ${left}` : "")}>
-            <span className="dot" aria-hidden="true" />{name} open{until && <span className="until"> · until {until}</span>}
+            <span className="dot" aria-hidden="true" />{name} open{until && <span className="until">{"\u00a0· until\u00a0"}{until}</span>}
           </Link>
         );
       })}

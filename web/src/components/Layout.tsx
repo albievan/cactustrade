@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../lib/session";
 import { useAppVersion, useMode } from "../lib/mode";
@@ -7,7 +7,8 @@ import { AccountSwitcher } from "./AccountSwitcher";
 import { RealBanner } from "./RealBanner";
 import { TradingLight } from "./TradingLight";
 import { ExchangeLights } from "./ExchangeLights";
-import { usePrefsSaveFailed, usePrefsSignOut } from "../lib/prefs";
+import { usePref, usePrefsSaveFailed, usePrefsSignOut } from "../lib/prefs";
+import { applyTiles, isKeyList, toggled } from "../lib/tiles";
 
 interface Item { to: string; icon: string; label: string; perm?: string; end?: boolean }
 
@@ -51,6 +52,22 @@ export function Layout() {
   const prefsFailed = usePrefsSaveFailed();
   const endPrefs = usePrefsSignOut();
   const location = useLocation();
+  // R72: every card can be collapsed to its title; the choice is a view preference
+  const [collapsed, setCollapsed] = usePref<string[]>("tiles.collapsed", [], isKeyList);
+  const mainRef = useRef<HTMLElement>(null);
+  const collapsedRef = useRef(new Set(collapsed));
+  collapsedRef.current = new Set(collapsed);
+  const flip = useCallback((key: string) => { if (key) setCollapsed((cur) => toggled(cur, key)); }, [setCollapsed]);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const apply = () => applyTiles(main, location.pathname, collapsedRef.current, flip);
+    apply();
+    // cards come and go as pages load and change: give each new one its toggle
+    const mo = new MutationObserver(apply);
+    mo.observe(main, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [location.pathname, flip, collapsed]);
   // The header wraps to two rows on a phone: --head-h follows its real height, so the menu
   // and the side panels start below it.
   const head = useRef<HTMLElement>(null);
@@ -129,7 +146,7 @@ export function Layout() {
             );
           })}
         </nav>
-        <main className="main" key={location.pathname}>
+        <main className="main" key={location.pathname} ref={mainRef}>
           <Outlet />
           <div className="main-foot">cactusTrade{app?.build ? ` v${app.version} · build ${app.build}` : ""} · software, not financial advice — trading can lose money.</div>
         </main>

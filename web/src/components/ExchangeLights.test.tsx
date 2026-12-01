@@ -28,7 +28,7 @@ describe("ExchangeLights (D54)", () => {
     const group = await screen.findByRole("group", { name: "Open exchanges" });
     const labels = group.querySelectorAll("a.exchange-label.open");
     const until = new Date("2026-12-01T16:30:00Z").toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); // the browser's own time
-    expect(Array.from(labels).map((a) => a.textContent)).toEqual([`LSE open · until ${until}`]);
+    expect(Array.from(labels).map((a) => a.textContent)).toEqual([`LSE open\u00a0· until\u00a0${until}`]);
     expect(labels[0]).toHaveAttribute("href", "/exchanges");
     expect(labels[0]).toHaveAccessibleName(`LSE open until ${until}`);
     expect(labels[0].getAttribute("title")).toMatch(new RegExp(`^London \\(LSE\\) is open for trade until ${until} your time.* — closes in 4 h 30 min$`));

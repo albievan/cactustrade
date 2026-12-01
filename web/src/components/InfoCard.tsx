@@ -8,7 +8,7 @@ export function InfoCard({ id, title, children }: { id: string; title: string; c
   const key = "cactustrade.info." + id;
   const [open, setOpen] = usePref<boolean>(`infoCard.${id}.open`, true);
   return (
-    <div className="card mb-4">
+    <div className="card mb-4" data-tile="own">
       <button type="button" className="card-header info-card-toggle d-flex align-items-center gap-2 border-0 text-start"
         aria-expanded={open} aria-controls={key} onClick={() => setOpen((o) => !o)}>
         <i className={`bi ${open ? "bi-chevron-down" : "bi-chevron-right"}`} aria-hidden="true" />

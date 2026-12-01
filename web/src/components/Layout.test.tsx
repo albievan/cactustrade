@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { useState } from "react";
 import { SessionProvider } from "../lib/session";
 import { ModeProvider } from "../lib/mode";
 import { PrefsProvider, usePref } from "../lib/prefs";
@@ -150,5 +151,43 @@ describe("Layout", () => {
       script.remove();
       vi.restoreAllMocks();
     }
+  });
+
+  it("makes every card collapsible to its title, and remembers it (R72)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(status);
+      if (url.endsWith("/api/v1/accounts")) return json([]);
+      if (url.includes("/api/v1/events")) return json({ events: [], unseen: 0 });
+      return new Response("{}", { status: 404 });
+    });
+    function Page() {
+      const [more, setMore] = useState(false);
+      return (
+        <>
+          <div className="card" aria-label="Holdings"><div className="card-body">£ 400 on watchlist shares
+            <div className="card"><div className="card-body">nested</div></div></div></div>
+          <div className="card"><div className="card-body"><h2 className="h5">Agent</h2><button onClick={() => setMore(true)}>More</button></div></div>
+          {more && <div className="card"><div className="card-body"><h2 className="h5">Later</h2></div></div>}
+        </>
+      );
+    }
+    render(<MemoryRouter><SessionProvider><ModeProvider><Routes><Route element={<Layout />}><Route path="/" element={<Page />} /></Route></Routes></ModeProvider></SessionProvider></MemoryRouter>);
+    const holdings = await screen.findByRole("button", { name: "Collapse Holdings" });
+    expect(screen.getByRole("button", { name: "Collapse Agent" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelectorAll("button.tile-toggle")).toHaveLength(2); // not on the nested card
+    fireEvent.click(holdings);
+    const card = holdings.closest(".card");
+    await waitFor(() => expect(card).toHaveAttribute("data-collapsed"));
+    expect(screen.getByRole("button", { name: "Expand Holdings" })).toHaveAttribute("aria-expanded", "false");
+    // a card that appears later gets its toggle; the collapsed one stays collapsed
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(await screen.findByRole("button", { name: "Collapse Later" })).toBeInTheDocument();
+    expect(card).toHaveAttribute("data-collapsed");
+    fireEvent.click(screen.getByRole("button", { name: "Expand Holdings" }));
+    await waitFor(() => expect(card).not.toHaveAttribute("data-collapsed"));
+    vi.restoreAllMocks();
   });
 });

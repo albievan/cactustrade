@@ -69,6 +69,8 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   shows when nothing arrived for 30 seconds. If the stream fails, the page refreshes every
   15 seconds instead and keeps retrying; the kill switch and the agent's buttons never depend
   on the stream. Nothing on the dashboard places an order.
+- **Collapsible tiles.** Every card has a small chevron on its top edge: collapse it to its
+  title, expand it again. Your choice is kept per page, in every browser you sign in with.
 - **Version and build.** The header, the footer and the System page show the version and build
   of the cactusTrade running in your page (the build is the commit count, higher for every new
   version). If cactusTrade is upgraded while a page is open, a strip says so with a **Reload**
