@@ -22,6 +22,10 @@ type Broker struct {
 	Eligible    map[domain.InstrumentID]domain.Eligibility
 	Prices      map[domain.InstrumentID]domain.Quote
 	SearchCalls int
+	Searches    []string // every query Search was asked, in order
+	// SearchFor answers a query (exact text) instead of Known; SearchErr fails one query.
+	SearchFor map[string][]domain.Instrument
+	SearchErr map[string]error
 	// SeeAccount makes Portfolio record the account in the context (LastAccount).
 	SeeAccount  bool
 	LastAccount domain.Account
@@ -175,12 +179,21 @@ func (b *Broker) Candles(_ context.Context, id domain.InstrumentID, _ time.Durat
 }
 
 // Search returns every Known instrument (sorted by id).
-func (b *Broker) Search(context.Context, string) ([]domain.Instrument, error) {
+func (b *Broker) Search(_ context.Context, query string) ([]domain.Instrument, error) {
 	b.mu.Lock()
 	b.SearchCalls++
+	b.Searches = append(b.Searches, query)
+	res, answered := b.SearchFor[query]
+	qerr := b.SearchErr[query]
 	b.mu.Unlock()
 	if err := b.fail(); err != nil {
 		return nil, err
+	}
+	if qerr != nil {
+		return nil, qerr
+	}
+	if answered {
+		return slices.Clone(res), nil
 	}
 	var out []domain.Instrument
 	for _, in := range b.Known {

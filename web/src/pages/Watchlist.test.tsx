@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "../lib/session";
 import { ModeProvider } from "../lib/mode";
@@ -148,7 +148,7 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     expect(heads).toContain("Exchange");
     expect(heads).toContain("Holding");
     expect((screen.getByLabelText("Theme for EXMP") as HTMLSelectElement).value).toBe("t1");
-    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(["— none —", "Tech", "Banks"]);
+    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(["— none —", "Tech", "Banks", "+ New theme…"]);
     fireEvent.change(select, { target: { value: "t2" } });
     await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist/theme-assignments", body: { assignments: [{ instrumentId: 1002, themeId: "t2" }] } }));
   });
@@ -270,5 +270,93 @@ describe("Watchlist on a Trading 212 practice account (R45.11)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Confirm the match/ }));
     await waitFor(() => expect(posts).toEqual(["/api/v1/watchlist/1/match/confirm"]));
     expect(await screen.findByText("confirmed")).toBeInTheDocument();
+  });
+});
+
+describe("Watchlist search and new themes (R60)", () => {
+  const status = { version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "", now: "",
+    account: { id: "a1", name: "Main", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "2026-11-23T09:00:00Z" } };
+  const share = (instrumentId: number, symbol: string, market?: string) => ({ instrumentId, symbol, name: "BHP Group", type: "Stocks", market });
+  function serve() {
+    const items: unknown[] = [{ instrument: share(1, "BHP", "NYSE"), eligibility: { realLong: true }, addedBy: "admin", addedAt: "2026-11-23T09:00:00Z" }];
+    const themes = [{ id: "t1", name: "Mining", keywords: ["mining"], industryId: 0, enabled: true, instruments: [], shares: [], createdAt: "", updatedAt: "" }];
+    const posts: { url: string; body: unknown }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      if (init?.method === "POST") posts.push({ url, body });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(status);
+      if (url.includes("/api/v1/instruments/search?q=bhp")) {
+        return json([share(1, "BHP", "NYSE"), share(2, "BHP.L", "LSE"), share(3, "BHP.ASX", "ASX"), share(4, "BHP.DE")]);
+      }
+      if (url.endsWith("/api/v1/watchlist") && init?.method === "POST") {
+        const added = { instrument: share(body.instrumentId, body.instrumentId === 2 ? "BHP.L" : "BHP.ASX", body.instrumentId === 2 ? "LSE" : "ASX"), eligibility: { realLong: true }, addedBy: "admin", addedAt: "" };
+        items.push(added);
+        return json(added);
+      }
+      if (url.endsWith("/api/v1/watchlist")) return json(items);
+      if (url.endsWith("/api/v1/themes") && init?.method === "POST") {
+        const t = { ...body, id: "t2", shares: [], createdAt: "", updatedAt: "" };
+        themes.push(t);
+        return json(t);
+      }
+      if (url.endsWith("/api/v1/themes")) return json(themes);
+      if (url.endsWith("/api/v1/watchlist/overview")) return json({ canEdit: true, holdings: { known: false, stale: false, currency: "USD", watchlistValueCents: 0, watchlistPnlCents: 0, watchlistPositions: 0, notOnWatchlist: [] } });
+      if (url.endsWith("/api/v1/watchlist/quotes")) return json([]);
+      if (url.endsWith("/api/v1/watchlist/theme-assignments")) return json({ changedThemes: 1 });
+      return new Response("{}", { status: 404 });
+    });
+    render(<SessionProvider><ModeProvider><Watchlist /></ModeProvider></SessionProvider>);
+    return posts;
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  async function search() {
+    fireEvent.change(await screen.findByLabelText("Search instruments"), { target: { value: "bhp" } });
+    fireEvent.click(screen.getByRole("button", { name: /Search/ }));
+    return screen.findByRole("list", { name: "Search results" });
+  }
+
+  it("labels shares already on the watchlist and keeps the results after an add", async () => {
+    const posts = serve();
+    const list = await search();
+    expect(list.querySelectorAll("li")).toHaveLength(4);
+    expect(screen.getByLabelText("BHP is on the watchlist")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add BHP" })).not.toBeInTheDocument();
+    expect(screen.getByText("not tradable here")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add BHP.L" }));
+    expect(await screen.findByLabelText("BHP.L is on the watchlist")).toBeInTheDocument();
+    expect(posts).toContainEqual({ url: "/api/v1/watchlist", body: { instrumentId: 2 } });
+    // the list is still there, with the other listing still to add
+    expect(screen.getByRole("list", { name: "Search results" }).querySelectorAll("li")).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Add BHP.ASX" })).toBeEnabled();
+    expect((screen.getByLabelText("Search instruments") as HTMLInputElement).value).toBe("bhp");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the results" }));
+    expect(screen.queryByRole("list", { name: "Search results" })).not.toBeInTheDocument();
+  });
+
+  it("creates a theme that does not exist and puts the share in it", async () => {
+    const posts = serve();
+    await search();
+    const results = screen.getByRole("list", { name: "Search results" });
+    const picker = results.querySelector("select[aria-label='Theme for BHP']") as HTMLSelectElement;
+    fireEvent.change(picker, { target: { value: "__new_theme__" } });
+    const name = within(results).getByLabelText("New theme for BHP");
+    fireEvent.change(name, { target: { value: " Australia " } });
+    fireEvent.click(within(results).getByRole("button", { name: "Put BHP into this theme" }));
+    await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist/theme-assignments", body: { assignments: [{ instrumentId: 1, themeId: "t2" }] } }));
+    expect(posts).toContainEqual({ url: "/api/v1/themes", body: { name: "Australia", keywords: [], industryId: 0, enabled: true, instruments: [1] } });
+  });
+
+  it("uses a theme of that name when it exists (any case)", async () => {
+    const posts = serve();
+    const select = await screen.findByRole("combobox", { name: "Theme for BHP" });
+    fireEvent.change(select, { target: { value: "__new_theme__" } });
+    fireEvent.change(screen.getByLabelText("New theme for BHP"), { target: { value: "mining" } });
+    fireEvent.click(screen.getByRole("button", { name: "Put BHP into this theme" }));
+    await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist/theme-assignments", body: { assignments: [{ instrumentId: 1, themeId: "t1" }] } }));
+    expect(posts.some((p) => p.url === "/api/v1/themes")).toBe(false);
   });
 });

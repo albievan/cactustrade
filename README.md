@@ -69,6 +69,11 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   shows when nothing arrived for 30 seconds. If the stream fails, the page refreshes every
   15 seconds instead and keeps retrying; the kill switch and the agent's buttons never depend
   on the stream. Nothing on the dashboard places an order.
+- **Watchlist search.** A search looks on London, New York and Sydney at once: "BHP" also
+  finds BHP.L and BHP.ASX, "CBA.ASX" also finds CBA. The results stay after **Add**, so more
+  listings can be added; a share already on the watchlist is labelled **on the watchlist** and
+  shows its theme picker. **+ New theme…** in any theme picker puts the share into the theme of
+  that name, creating it (holding that share) when there is none.
 - **History** (Trading → History). Closed trades are read from eToro every 15 minutes
   (read-only; the first read covers 90 days). The page shows neutral counts and sums of the
   trades of positions cactusTrade opened (trades, wins / losses / breakeven, win rate, fees,

@@ -134,11 +134,42 @@ func (s *Service) SearchInstruments(ctx context.Context, p Principal, query stri
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.d.Market.Search(mctx, query)
-	if err != nil {
-		return nil, fmt.Errorf("app.SearchInstruments: %w", err)
+	qs := domain.SearchQueries(query)
+	if len(qs) == 0 {
+		return nil, domain.Invalid("query", "must be 1-100 characters")
 	}
-	return res, nil
+	// R60: the text as typed, then its ticker on every market; the first search must work,
+	// a failed extra one only leaves its market's listings out.
+	var out []domain.Instrument
+	seen := map[domain.InstrumentID]bool{}
+	for i, q := range qs {
+		res, err := s.d.Market.Search(mctx, q)
+		if err != nil {
+			if i == 0 {
+				return nil, fmt.Errorf("app.SearchInstruments: %w", err)
+			}
+			s.d.Log.WarnContext(ctx, "instrument search on another market", "query", q, "err", err)
+			continue
+		}
+		for _, in := range res {
+			if !seen[in.ID] {
+				seen[in.ID] = true
+				out = append(out, in)
+			}
+		}
+	}
+	// shares on a market cactusTrade trades first, in eToro's order within each group
+	slices.SortStableFunc(out, func(a, b domain.Instrument) int {
+		return boolRank(a.Market == "") - boolRank(b.Market == "")
+	})
+	return out, nil
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // marketCtx is ctx carrying the account whose eToro keys read market data for v: v itself, or

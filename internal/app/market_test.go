@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -222,5 +223,48 @@ func TestWatchlist(t *testing.T) {
 	}
 	if _, err := e.svc.Watchlist(ctx, Principal{}); !errors.Is(err, domain.ErrUnauthenticated) {
 		t.Fatal("anonymous watchlist")
+	}
+}
+
+// R60: a search looks for the company on every market, keeps eToro's order, lists a share
+// once, puts shares cactusTrade trades first and survives an extra search that fails.
+func TestSearchInstrumentsEveryMarket(t *testing.T) {
+	ctx := context.Background()
+	e, b := withBroker(t)
+	bhp := domain.Instrument{ID: 101, Symbol: "BHP", Name: "BHP Group", Type: "Stocks", Market: domain.MarketNYSE}
+	bhpL := domain.Instrument{ID: 102, Symbol: "BHP.L", Name: "BHP Group", Type: "Stocks", Market: domain.MarketLSE}
+	bhpAX := domain.Instrument{ID: 103, Symbol: "BHP.ASX", Name: "BHP Group", Type: "Stocks", Market: domain.MarketASX}
+	bhpDE := domain.Instrument{ID: 104, Symbol: "BHP.DE", Name: "BHP Group", Type: "Stocks"}
+	b.SearchFor = map[string][]domain.Instrument{
+		"bhp":     {bhpDE, bhp},
+		"BHP.L":   {bhpL, bhp},
+		"BHP.ASX": {bhpAX},
+	}
+	res, err := e.svc.SearchInstruments(ctx, e.admin, " bhp ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"bhp", "BHP.L", "BHP.ASX"}; !slices.Equal(b.Searches, want) {
+		t.Errorf("searches = %q, want %q", b.Searches, want)
+	}
+	var syms []string
+	for _, in := range res {
+		syms = append(syms, in.Symbol)
+	}
+	if want := []string{"BHP", "BHP.L", "BHP.ASX", "BHP.DE"}; !slices.Equal(syms, want) {
+		t.Errorf("results = %q, want %q", syms, want)
+	}
+
+	b.Searches = nil
+	b.SearchErr = map[string]error{"BHP.L": errors.New("quota")}
+	if res, err := e.svc.SearchInstruments(ctx, e.admin, "bhp"); err != nil || len(res) != 3 || res[2].Symbol != "BHP.DE" {
+		t.Errorf("a failed extra search = %v %v, want the other markets' 3", res, err)
+	}
+	b.SearchErr = map[string]error{"bhp": errors.New("down")}
+	if _, err := e.svc.SearchInstruments(ctx, e.admin, "bhp"); err == nil {
+		t.Error("the search as typed failed, but the search answered")
+	}
+	if _, err := e.svc.SearchInstruments(ctx, e.admin, "   "); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("blank search = %v", err)
 	}
 }

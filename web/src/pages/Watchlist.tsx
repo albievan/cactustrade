@@ -79,6 +79,16 @@ export function Watchlist() {
   async function assign(pairs: { instrumentId: number; themeId: string }[]) {
     await run(async () => { await api.assignThemes(pairs); load(); });
   }
+  // R60: put a share into the theme of that name; a theme that does not exist yet is created
+  // first, holding the share (a theme needs search words, an industry or shares).
+  async function assignNamed(instrumentId: number, name: string) {
+    await run(async () => {
+      let t = themes.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+      if (!t) t = await api.createTheme({ name: name.trim(), keywords: [], industryId: 0, enabled: true, instruments: [instrumentId] });
+      await api.assignThemes([{ instrumentId, themeId: t.id }]);
+      load();
+    });
+  }
   if (status && !status.account) return <><h1 className="h3">Watchlist</h1><NeedAccount /></>;
   const t212 = status?.account?.platform === "trading212";
   const owner = access === "owner";
@@ -96,7 +106,8 @@ export function Watchlist() {
     <>
       <h1 className="h3">Watchlist</h1>
       <p className="text-secondary">
-        Shares the agent may trade: London (LSE), New York (NYSE / NASDAQ) and Sydney (ASX; search e.g. “CBA.ASX”) only, bought as the real share at leverage 1.
+        Shares the agent may trade: London (LSE), New York (NYSE / NASDAQ) and Sydney (ASX) only, bought as the real share at leverage 1.
+        A search looks on all three: “BHP” also finds BHP.L and BHP.ASX.
       </p>
       <ProblemAlert error={error} />
       {t212 && (
@@ -119,7 +130,10 @@ export function Watchlist() {
           <p className="small mt-2 mb-0">Confirm only when both are the same company and listing. Nothing is traded in it until you do.</p>
         </ConfirmDialog>
       )}
-      {admin && <AddInstrument onAdded={load} />}
+      {admin && (
+        <AddInstrument items={items} themes={themes} canTheme={canEdit} busy={busy} onAdded={load}
+          onTheme={(id, themeId) => void assign([{ instrumentId: id, themeId }])} onNewTheme={(id, name) => void assignNamed(id, name)} />
+      )}
       {accountId && <ResearchCard accountId={accountId} onChanged={load} />}
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         {items.length > 0 && <ThemeFilter themes={themes} filter={filter} onChange={setFilter} />}
@@ -195,11 +209,9 @@ export function Watchlist() {
                     </td>
                     <td>
                       {canEdit ? (
-                        <select className="form-select form-select-sm" aria-label={`Theme for ${w.instrument.symbol}`} value={w.themeId ?? ""} disabled={busy}
-                          onChange={(e) => void assign([{ instrumentId: w.instrument.instrumentId, themeId: e.target.value }])}>
-                          <option value="">— none —</option>
-                          {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                        </select>
+                        <ThemePicker symbol={w.instrument.symbol} value={w.themeId ?? ""} themes={themes} busy={busy}
+                          onPick={(themeId) => void assign([{ instrumentId: w.instrument.instrumentId, themeId }])}
+                          onNew={(name) => void assignNamed(w.instrument.instrumentId, name)} />
                       ) : (
                         <span className={w.themeId ? "" : "text-secondary"}>{themeName(w.themeId) ?? "—"}</span>
                       )}
@@ -506,11 +518,51 @@ function EmptyWatchlist({ accountName }: { accountName: string }) {
   );
 }
 
-function AddInstrument({ onAdded }: { onAdded: () => void }) {
+const NEW_THEME = "__new_theme__"; // not a theme id: those are UUIDs
+
+// ThemePicker is a share's theme: none, an existing theme, or "New theme…", which asks for a
+// name; the page then uses the theme of that name or creates it (R60).
+function ThemePicker({ symbol, value, themes, busy, onPick, onNew }: {
+  symbol: string; value: string; themes: Theme[]; busy: boolean; onPick: (themeId: string) => void; onNew: (name: string) => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const close = () => { setNaming(false); setName(""); };
+  if (naming) {
+    return (
+      <form className="d-flex gap-1" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onNew(name.trim()); close(); } }}>
+        <input className="form-control form-control-sm" aria-label={`New theme for ${symbol}`} placeholder="Theme name" maxLength={60}
+          value={name} autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") close(); }} />
+        <button className="btn btn-sm btn-primary" disabled={busy || !name.trim()} title={`Put ${symbol} into this theme`}
+          aria-label={`Put ${symbol} into this theme`}><i className="bi bi-check-lg" /></button>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={close} title="Cancel" aria-label="Cancel"><i className="bi bi-x-lg" /></button>
+      </form>
+    );
+  }
+  return (
+    <select className="form-select form-select-sm" aria-label={`Theme for ${symbol}`} value={value} disabled={busy}
+      onChange={(e) => (e.target.value === NEW_THEME ? setNaming(true) : onPick(e.target.value))}>
+      <option value="">— none —</option>
+      {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      <option value={NEW_THEME}>+ New theme…</option>
+    </select>
+  );
+}
+
+// AddInstrument searches eToro on every market (the server runs the searches, R60) and adds a
+// share. The results stay after an add, and a share already on the watchlist says so, with
+// its theme picker when the user may set themes.
+function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onTheme, onNewTheme }: {
+  items: WatchItem[]; themes: Theme[]; canTheme: boolean; busy: boolean; onAdded: () => void;
+  onTheme: (instrumentId: number, themeId: string) => void; onNewTheme: (instrumentId: number, name: string) => void;
+}) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Instrument[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState<number | null>(null);
+  const [added, setAdded] = useState<number[]>([]); // until the reloaded watchlist has them
+  const watched = new Map(items.map((w) => [w.instrument.instrumentId, w]));
   async function search(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -525,36 +577,57 @@ function AddInstrument({ onAdded }: { onAdded: () => void }) {
   }
   async function add(id: number) {
     setError("");
+    setAdding(id);
     try {
       await api.addToWatchlist(id);
-      setResults([]);
-      setQ("");
+      setAdded((a) => [...a, id]);
       onAdded();
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setAdding(null);
     }
   }
   return (
     <div className="card mb-4">
       <div className="card-body">
         <form className="d-flex gap-2" onSubmit={search}>
-          <input className="form-control" placeholder="Search eToro by name or symbol (e.g. Apple, BARC.L)" aria-label="Search instruments" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} required />
+          <input className="form-control" placeholder="Search London, New York and Sydney by name or symbol (e.g. Apple, BHP)" aria-label="Search instruments" value={q} maxLength={100} onChange={(e) => setQ(e.target.value)} required />
           <button className="btn btn-outline-primary" disabled={busy}><i className="bi bi-search me-1" />Search</button>
+          {results.length > 0 && (
+            <button type="button" className="btn btn-outline-secondary" title="Clear the results" aria-label="Clear the results"
+              onClick={() => { setResults([]); setQ(""); setAdded([]); }}><i className="bi bi-x-lg" /></button>
+          )}
         </form>
         {error && <div className="alert alert-danger mt-3 mb-0" role="alert">{error}</div>}
         {results.length > 0 && (
-          <ul className="list-group mt-3">
-            {results.map((r) => (
-              <li className="list-group-item d-flex align-items-center gap-2" key={r.instrumentId}>
-                <span className="fw-semibold">{r.symbol}</span>
-                <span className="me-auto text-secondary">{r.name} · {r.type}</span>
-                {r.market ? (
-                  <button className="btn btn-sm btn-success" onClick={() => void add(r.instrumentId)}>Add ({r.market})</button>
-                ) : (
-                  <span className="small text-secondary">not tradable here</span>
-                )}
-              </li>
-            ))}
+          <ul className="list-group mt-3" aria-label="Search results">
+            {results.map((r) => {
+              const w = watched.get(r.instrumentId);
+              return (
+                <li className={"list-group-item d-flex flex-wrap align-items-center gap-2" + (w || added.includes(r.instrumentId) ? " list-group-item-light" : "")} key={r.instrumentId}>
+                  <span className="fw-semibold">{r.symbol}</span>
+                  {r.market && <ExchangeBadge market={r.market} />}
+                  <span className="me-auto text-secondary">{r.name} · {r.type}</span>
+                  {w || added.includes(r.instrumentId) ? (
+                    <>
+                      <span className="badge text-bg-success" aria-label={`${r.symbol} is on the watchlist`}><i className="bi bi-check-lg me-1" />on the watchlist</span>
+                      {w && canTheme && (
+                        <span style={{ minWidth: "12rem" }}>
+                          <ThemePicker symbol={r.symbol} value={w.themeId ?? ""} themes={themes} busy={pageBusy}
+                            onPick={(themeId) => onTheme(r.instrumentId, themeId)} onNew={(name) => onNewTheme(r.instrumentId, name)} />
+                        </span>
+                      )}
+                    </>
+                  ) : r.market ? (
+                    <button className="btn btn-sm btn-success" disabled={adding !== null} onClick={() => void add(r.instrumentId)}
+                      aria-label={`Add ${r.symbol}`}>{adding === r.instrumentId ? "Adding…" : `Add (${r.market})`}</button>
+                  ) : (
+                    <span className="small text-secondary">not tradable here</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
