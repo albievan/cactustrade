@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
+	"time"
 
 	"github.com/albievan/cactustrade/internal/app"
 	"github.com/albievan/cactustrade/internal/domain"
@@ -75,6 +77,7 @@ func (s *Server) GetResearch(w http.ResponseWriter, r *http.Request) {
 
 // RunResearch runs web research for the current account now.
 func (s *Server) RunResearch(w http.ResponseWriter, r *http.Request) {
+	s.longRequest(w, r)
 	run, err := s.svc.ResearchNow(r.Context(), state(r).principal)
 	if err != nil {
 		s.fail(w, r, err)
@@ -148,6 +151,7 @@ func (s *Server) AskInstruments(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	s.longRequest(w, r)
 	a, err := s.svc.AskInstruments(r.Context(), state(r).principal, req.Question)
 	if err != nil {
 		s.fail(w, r, err)
@@ -165,4 +169,23 @@ func (s *Server) AskInstruments(w http.ResponseWriter, r *http.Request) {
 		out.Refused = append(out.Refused, ResearchRefusal{Symbol: x.Symbol, Reason: x.Reason})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// longCallLimit bounds a request that waits for an LLM with web search (research, a question):
+// the longest research timeout (5 minutes) and a margin.
+const longCallLimit = 6 * time.Minute
+
+// longRequest lets a request outlive the server's ReadTimeout (30 s) and WriteTimeout (60 s)
+// while it waits for an LLM with web search, which often takes 30 s or more. On HTTP/1.1 the
+// server cancels a request when its read deadline passes ("context canceled" mid-call), so
+// the read deadline is cleared (the body is read already) and the write deadline moved to
+// longCallLimit from now.
+func (s *Server) longRequest(w http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(w)
+	if err := rc.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.log.WarnContext(r.Context(), "long request: cannot clear the read deadline", "path", r.URL.Path, "err", err)
+	}
+	if err := rc.SetWriteDeadline(time.Now().Add(longCallLimit)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		s.log.WarnContext(r.Context(), "long request: cannot move the write deadline", "path", r.URL.Path, "err", err)
+	}
 }
