@@ -70,8 +70,9 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   15 seconds instead and keeps retrying; the kill switch and the agent's buttons never depend
   on the stream. Nothing on the dashboard places an order.
 - **Open exchanges.** The top bar shows a green label for each exchange open for trade now
-  (LSE, NYSE — also NASDAQ — and ASX), or a grey "Markets closed" whose tooltip names the next
-  openings. On a phone the header takes two rows, with the trading light and these labels on
+  (LSE, NYSE — also NASDAQ — and ASX) with its closing time in your own time zone ("LSE open ·
+  until 16:30"; the tooltip says how long is left), or a grey "Markets closed" whose tooltip
+  names the next openings. On a phone the header takes two rows, with the trading light and these labels on
   the second.
 - **Watchlist search.** A search looks on London, New York and Sydney at once: "BHP" also
   finds BHP.L and BHP.ASX, "CBA.ASX" also finds CBA. The results stay after **Add**, so more

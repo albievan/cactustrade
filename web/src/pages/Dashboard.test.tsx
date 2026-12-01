@@ -73,7 +73,7 @@ function serve(answers: Record<string, unknown> = {}) {
     if (url.endsWith("/api/v1/auth/me")) return json(me);
     if (url.endsWith("/api/v1/system/status")) return json(status);
     if (url.endsWith("/api/v1/agent") && method === "GET") return json(agent);
-    if (url.endsWith("/api/v1/market/status")) return json([]);
+    if (url.endsWith("/api/v1/market/status")) return json(answers.markets ?? []);
     if (url.includes("/api/v1/orders")) return json([order({ requestId: "r9", symbol: "NVDA", kindLabel: "Buy NVDA", state: "filled", stateLabel: "filled" })]);
     if (url.includes("/api/v1/reviews")) return json({ scanner: { enabled: false }, reviews: [] });
     if (url.includes("/api/v1/events")) {
@@ -115,6 +115,17 @@ afterEach(() => {
 });
 
 describe("Dashboard", () => {
+  it("says until when an open exchange trades, in the browser's time (R70)", async () => {
+    serve({ markets: [
+      { market: "LSE", trading: true, open: true, opens: "2026-11-24T08:00:00Z", closes: "2026-11-24T16:30:00Z" },
+      { market: "NYSE", trading: true, open: false, opens: "2026-11-24T14:30:00Z", closes: "2026-11-24T21:00:00Z" },
+    ] });
+    mount();
+    const until = new Date("2026-11-24T16:30:00Z").toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(await screen.findByText(`open until ${until}`)).toBeInTheDocument();
+    expect(screen.getByText("closed")).toBeInTheDocument();
+  });
+
   it("shows the agent panel and no longer says orders arrive in phase 4", async () => {
     serve();
     mount();

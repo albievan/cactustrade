@@ -28,7 +28,7 @@ function Today({ s }: { s?: MarketSession }) {
   if (!s.trading) return <span className="text-secondary">closed today{s.note ? ` (${s.note})` : ""}</span>;
   return (
     <span>
-      {s.open ? <span className="badge text-bg-success me-1">open</span> : <span className="badge text-bg-secondary me-1">closed</span>}
+      {s.open ? <span className="badge text-bg-success me-1">open until {hm(s.closes)}</span> : <span className="badge text-bg-secondary me-1">closed</span>}
       <span className="small text-secondary">{hm(s.opens)}–{hm(s.closes)} your time</span>
     </span>
   );

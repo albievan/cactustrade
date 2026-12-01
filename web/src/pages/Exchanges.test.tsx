@@ -40,7 +40,8 @@ describe("Exchanges", () => {
     const lse = await screen.findByTestId("exchange-LSE");
     expect(within(lse).getByText("Trades")).toBeInTheDocument();
     expect(within(lse).getByText("Practice only")).toBeInTheDocument();
-    expect(within(lse).getByText("open")).toBeInTheDocument();
+    const until = new Date("2026-11-30T16:30:00Z").toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    expect(within(lse).getByText(`open until ${until}`)).toBeInTheDocument(); // R70: the close in the browser's time
     expect(within(lse).getByText(/you have Money Maker \(demo\)/)).toBeInTheDocument();
     expect(within(lse).getByText("none yet")).toBeInTheDocument(); // no Trading 212 account
     const jse = screen.getByTestId("exchange-JSE");
