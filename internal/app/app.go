@@ -156,6 +156,7 @@ type Service struct {
 	consentFor func(accountID string) (string, bool)
 	// research serialises web research's stored state and marks running runs (PLAN R29).
 	research *researchLocks
+	asks     *askJobs
 	// fx caches the eToro instruments of the currency pairs costs are converted with.
 	fx *fxIDs
 	// backups serialises backup runs (R48).
@@ -189,7 +190,7 @@ func New(d Deps, cfg Config) (*Service, error) {
 	if d.Sleep == nil {
 		d.Sleep = sleepCtx
 	}
-	return &Service{d: d, cfg: cfg, startedAt: d.Clock.Now(), dummyHash: dummy, rt: newRuntimeState(), oauth: newOAuthStates(), health: newHealthLog(), gates: newGateLatch(), consentFor: domain.RealConsentFor, research: newResearchLocks(), fx: newFXIDs(), backups: &backupState{}}, nil
+	return &Service{d: d, cfg: cfg, startedAt: d.Clock.Now(), dummyHash: dummy, rt: newRuntimeState(), oauth: newOAuthStates(), health: newHealthLog(), gates: newGateLatch(), consentFor: domain.RealConsentFor, research: newResearchLocks(), asks: newAskJobs(), fx: newFXIDs(), backups: &backupState{}}, nil
 }
 
 // sleepCtx waits for d with a real timer, or until ctx ends.

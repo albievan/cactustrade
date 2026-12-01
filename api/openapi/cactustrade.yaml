@@ -1076,27 +1076,45 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
   /api/v1/instruments/ask:
+    get:
+      tags: [market]
+      operationId: listAskJobs
+      summary: The current account's latest questions, newest first (trade access; R61, R66)
+      description: At most 5, kept by this process; a running one has no answer yet.
+      responses:
+        "200":
+          description: Questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AskJob" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
     post:
       tags: [market]
       operationId: askInstruments
-      summary: Answer a plain-language question with shares (trade access; R61)
+      summary: Start answering a plain-language question with shares (trade access; R61, R66)
       description: >-
         The web research profile (an LLM with its provider's web search as its only tool)
         names shares that answer the question, e.g. "the top 10 electric automotive
-        companies"; every one is checked and looked up on eToro. Nothing is added or traded:
-        the user adds what they choose. One question at a time per account, at most 50 in 24
-        hours; each is logged as an LLM call with purpose "search".
+        companies"; every one is checked and looked up on eToro. The question runs in the
+        background (the answer is 202 with the running job): leaving the page cancels nothing,
+        the answer appears in GET /api/v1/instruments/ask and as an event (ask.done or
+        ask.failed) in the feed. Nothing is added or traded. One question at a time per
+        account, at most 50 in 24 hours; each is logged as an LLM call with purpose "search".
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/AskRequest" }
       responses:
-        "200":
-          description: The answer; `error` set when the provider failed
+        "202":
+          description: The question is being answered
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/InstrumentAnswer" }
+              schema: { $ref: "#/components/schemas/AskJob" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -3914,6 +3932,17 @@ components:
         instrument: { $ref: "#/components/schemas/Instrument" }
         reason: { type: string, description: "the model's reason (untrusted text)" }
         sources: { type: array, items: { type: string } }
+    AskJob:
+      type: object
+      required: [id, question, by, state, startedAt]
+      properties:
+        id: { type: string }
+        question: { type: string }
+        by: { type: string, description: "who asked" }
+        state: { type: string, enum: [running, done, failed] }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        answer: { $ref: "#/components/schemas/InstrumentAnswer" }
     InstrumentAnswer:
       type: object
       required: [question, shares, refused, inputTokens, outputTokens]

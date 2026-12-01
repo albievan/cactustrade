@@ -145,30 +145,55 @@ func (s *Server) SetResearchSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toResearchSetup(st))
 }
 
-// AskInstruments answers a plain-language question with shares (R61). Nothing is added.
+// AskInstruments starts answering a plain-language question with shares in the background
+// (R61, R66): 202 with the running job. Nothing is added.
 func (s *Server) AskInstruments(w http.ResponseWriter, r *http.Request) {
 	var req AskRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	s.longRequest(w, r)
-	a, err := s.svc.AskInstruments(r.Context(), state(r).principal, req.Question)
+	j, err := s.svc.AskInstruments(r.Context(), state(r).principal, req.Question)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out := InstrumentAnswer{
+	writeJSON(w, http.StatusAccepted, toAskJob(j))
+}
+
+// ListAskJobs lists the current account's latest questions, newest first.
+func (s *Server) ListAskJobs(w http.ResponseWriter, r *http.Request) {
+	js, err := s.svc.AskJobs(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]AskJob, 0, len(js))
+	for _, j := range js {
+		out = append(out, toAskJob(j))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func toAskJob(j app.AskJob) AskJob {
+	out := AskJob{Id: j.ID, Question: j.Question, By: j.By, State: AskJobState(j.State), StartedAt: j.StartedAt}
+	if j.State == app.AskRunning {
+		return out
+	}
+	out.FinishedAt = ptr(j.FinishedAt)
+	a := j.Answer
+	ans := InstrumentAnswer{
 		Question: a.Question, Shares: make([]AskedShare, 0, len(a.Shares)), Refused: make([]ResearchRefusal, 0, len(a.Refused)),
 		Error: optText(a.Error), CallId: optText(a.CallID), Model: optText(a.Model),
 		InputTokens: a.InputTokens, OutputTokens: a.OutputTokens, CostUsd: usd(a.Cost),
 	}
 	for _, x := range a.Shares {
-		out.Shares = append(out.Shares, AskedShare{Instrument: toInstrument(x.Instrument), Reason: x.Reason, Sources: append([]string{}, x.Sources...)})
+		ans.Shares = append(ans.Shares, AskedShare{Instrument: toInstrument(x.Instrument), Reason: x.Reason, Sources: append([]string{}, x.Sources...)})
 	}
 	for _, x := range a.Refused {
-		out.Refused = append(out.Refused, ResearchRefusal{Symbol: x.Symbol, Reason: x.Reason})
+		ans.Refused = append(ans.Refused, ResearchRefusal{Symbol: x.Symbol, Reason: x.Reason})
 	}
-	writeJSON(w, http.StatusOK, out)
+	out.Answer = &ans
+	return out
 }
 
 // longCallLimit bounds a request that waits for an LLM with web search (research, a question):

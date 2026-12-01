@@ -41,6 +41,7 @@ export type LlmSetup = components["schemas"]["LlmSetup"];
 export type Account = components["schemas"]["Account"];
 export type Theme = components["schemas"]["Theme"];
 export type InstrumentAnswer = components["schemas"]["InstrumentAnswer"];
+export type AskJob = components["schemas"]["AskJob"];
 export type ThemeInput = components["schemas"]["ThemeInput"];
 export type Industry = components["schemas"]["Industry"];
 export type Review = components["schemas"]["Review"];
@@ -262,7 +263,9 @@ export const api = {
   exchanges: () => request<ExchangesGuide>("GET", "/api/v1/exchanges"),
   searchInstruments: (q: string) => request<Instrument[]>("GET", `/api/v1/instruments/search?q=${encodeURIComponent(q)}`),
   // R61: a plain-language question answered by the research LLM; nothing is added
-  askInstruments: (question: string) => request<InstrumentAnswer>("POST", "/api/v1/instruments/ask", { question }),
+  // R66: the question runs in the background; the answer arrives in askJobs (and in the feed)
+  askInstruments: (question: string) => request<AskJob>("POST", "/api/v1/instruments/ask", { question }),
+  askJobs: () => request<AskJob[]>("GET", "/api/v1/instruments/ask"),
   watchlist: () => request<WatchItem[]>("GET", "/api/v1/watchlist"),
   addToWatchlist: (instrumentId: number) => request<WatchItem>("POST", "/api/v1/watchlist", { instrumentId }),
   removeFromWatchlist: (instrumentId: number) => request<void>("DELETE", `/api/v1/watchlist/${instrumentId}`),

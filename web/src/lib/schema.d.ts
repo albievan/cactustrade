@@ -970,11 +970,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The current account's latest questions, newest first (trade access; R61, R66)
+         * @description At most 5, kept by this process; a running one has no answer yet.
+         */
+        get: operations["listAskJobs"];
         put?: never;
         /**
-         * Answer a plain-language question with shares (trade access; R61)
-         * @description The web research profile (an LLM with its provider's web search as its only tool) names shares that answer the question, e.g. "the top 10 electric automotive companies"; every one is checked and looked up on eToro. Nothing is added or traded: the user adds what they choose. One question at a time per account, at most 50 in 24 hours; each is logged as an LLM call with purpose "search".
+         * Start answering a plain-language question with shares (trade access; R61, R66)
+         * @description The web research profile (an LLM with its provider's web search as its only tool) names shares that answer the question, e.g. "the top 10 electric automotive companies"; every one is checked and looked up on eToro. The question runs in the background (the answer is 202 with the running job): leaving the page cancels nothing, the answer appears in GET /api/v1/instruments/ask and as an event (ask.done or ask.failed) in the feed. Nothing is added or traded. One question at a time per account, at most 50 in 24 hours; each is logged as an LLM call with purpose "search".
          */
         post: operations["askInstruments"];
         delete?: never;
@@ -3515,6 +3519,19 @@ export interface components {
             /** @description the model's reason (untrusted text) */
             reason: string;
             sources: string[];
+        };
+        AskJob: {
+            id: string;
+            question: string;
+            /** @description who asked */
+            by: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            answer?: components["schemas"]["InstrumentAnswer"];
         };
         InstrumentAnswer: {
             question: string;
@@ -6538,6 +6555,29 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    listAskJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskJob"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     askInstruments: {
         parameters: {
             query?: never;
@@ -6551,13 +6591,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The answer; `error` set when the provider failed */
-            200: {
+            /** @description The question is being answered */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InstrumentAnswer"];
+                    "application/json": components["schemas"]["AskJob"];
                 };
             };
             400: components["responses"]["Problem"];

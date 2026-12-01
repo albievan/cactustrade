@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
@@ -15,13 +18,71 @@ import (
 // names shares; its answer is untrusted data, parsed strictly, and every share is looked up
 // on eToro like any search result. Asking adds nothing: the user adds what they choose with
 // the ordinary Add button (the eligibility path). Nothing is traded because of an answer.
+//
+// A question runs in the background (R66, owner 2026-12-01: "let the ai ask run in the
+// background and report back with the result in case user browse away from watch list"):
+// AskInstruments answers at once with the running job, the answer arrives in AskJobs and as an
+// event in the feed, whatever page the user is on. Leaving the page cancels nothing.
 
 const (
 	// MaxQuestionsPerDay bounds the questions one account asks in 24 hours (each is a paid
 	// LLM call with web searches); questionGap is the shortest time between two.
 	MaxQuestionsPerDay = 50
 	questionGap        = 5 * time.Second
+	// AskTimeout bounds one question in the background: the longest research timeout (5
+	// minutes) and a margin.
+	AskTimeout = 6 * time.Minute
+	// maxAskJobs is how many questions per account are kept (newest first, this process).
+	maxAskJobs = 5
 )
+
+// The states of a question.
+const (
+	AskRunning = "running"
+	AskDone    = "done"
+	AskFailed  = "failed"
+)
+
+// AskJob is one question answered in the background. Answer is filled when it has ended;
+// Answer.Error says why a failed one failed.
+type AskJob struct {
+	ID         string
+	Question   string
+	By         string
+	State      string
+	StartedAt  time.Time
+	FinishedAt time.Time
+	Answer     Answer
+}
+
+// askJobs keeps each account's latest questions in memory (a restart forgets them; the feed
+// keeps the event).
+type askJobs struct {
+	mu        sync.Mutex
+	byAccount map[string][]AskJob
+	done      map[string]chan struct{} // closed when the job ends (tests wait on it)
+}
+
+func newAskJobs() *askJobs {
+	return &askJobs{byAccount: map[string][]AskJob{}, done: map[string]chan struct{}{}}
+}
+
+func (a *askJobs) put(accountID string, j AskJob) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	js := a.byAccount[accountID]
+	if i := slices.IndexFunc(js, func(x AskJob) bool { return x.ID == j.ID }); i >= 0 {
+		js[i] = j
+		return
+	}
+	a.byAccount[accountID] = append([]AskJob{j}, js[:min(len(js), maxAskJobs-1)]...)
+}
+
+func (a *askJobs) list(accountID string) []AskJob {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.byAccount[accountID])
+}
 
 // AskedShare is one share an answer named that eToro lists on a market cactusTrade trades.
 type AskedShare struct {
@@ -44,42 +105,109 @@ type Answer struct {
 	Cost         domain.Micros
 }
 
-// AskInstruments answers a plain-language question with shares (trade access, like search).
-func (s *Service) AskInstruments(ctx context.Context, p Principal, question string) (Answer, error) {
+// AskInstruments starts answering a plain-language question with shares (trade access, like
+// search) and returns the running job at once; the checks that can refuse it run first.
+func (s *Service) AskInstruments(ctx context.Context, p Principal, question string) (AskJob, error) {
 	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
-		return Answer{}, err
+		return AskJob{}, err
 	}
 	q, err := domain.ValidateQuestion(question)
 	if err != nil {
-		return Answer{}, err
+		return AskJob{}, err
 	}
 	if s.d.Researcher == nil {
-		return Answer{}, fmt.Errorf("questions need web research, which is not available: %w", domain.ErrUnavailable)
+		return AskJob{}, fmt.Errorf("questions need web research, which is not available: %w", domain.ErrUnavailable)
 	}
 	if err := s.needBroker(); err != nil {
-		return Answer{}, err
+		return AskJob{}, err
 	}
 	cfg, err := s.researchConfig(ctx)
 	if err != nil {
-		return Answer{}, fmt.Errorf("app.AskInstruments: %w", err)
+		return AskJob{}, fmt.Errorf("app.AskInstruments: %w", err)
 	}
 	if cfg.RunsPerDay == 0 {
-		return Answer{}, fmt.Errorf("web research is switched off (0 runs a day on the LLM page), and questions use it: %w", domain.ErrConflict)
+		return AskJob{}, fmt.Errorf("web research is switched off (0 runs a day on the LLM page), and questions use it: %w", domain.ErrConflict)
 	}
 	pr, key, err := s.researchProfile(ctx, cfg)
 	if err != nil {
-		return Answer{}, err
+		return AskJob{}, err
 	}
-	mctx, err := s.marketCtx(ctx, v)
+	// The job outlives the request: the user may leave the page (or the server's timeouts end
+	// the request); only AskTimeout ends it.
+	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), AskTimeout)
+	mctx, err := s.marketCtx(actx, v)
 	if err != nil {
-		return Answer{}, err
+		cancel()
+		return AskJob{}, err
 	}
 	release, err := s.claimQuestion(v.ID)
 	if err != nil {
-		return Answer{}, err
+		cancel()
+		return AskJob{}, err
 	}
-	defer release()
+	job := AskJob{ID: s.d.Random.ID(), Question: q, By: p.Username, State: AskRunning, StartedAt: s.d.Clock.Now().UTC()}
+	done := make(chan struct{})
+	s.asks.mu.Lock()
+	s.asks.done[job.ID] = done
+	s.asks.mu.Unlock()
+	s.asks.put(v.ID, job)
+	go func(job AskJob) { // its own copy: the caller gets the running job
+		defer close(done)
+		defer cancel()
+		defer release()
+		a := s.answerQuestion(actx, mctx, v, pr, key, q)
+		job.Answer, job.FinishedAt, job.State = a, s.d.Clock.Now().UTC(), AskDone
+		if a.Error != "" {
+			job.State = AskFailed
+		}
+		s.asks.put(v.ID, job)
+		s.reportAnswer(actx, v.ID, job)
+	}(job)
+	return job, nil
+}
+
+// AskJobs lists the current account's latest questions, newest first (trade access).
+func (s *Service) AskJobs(ctx context.Context, p Principal) ([]AskJob, error) {
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
+	if err != nil {
+		return nil, err
+	}
+	return s.asks.list(v.ID), nil
+}
+
+// waitAsk waits until the job has ended (tests).
+func (s *Service) waitAsk(id string) {
+	s.asks.mu.Lock()
+	done := s.asks.done[id]
+	s.asks.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// reportAnswer tells the feed (the bell, on every page) that a question has an answer.
+func (s *Service) reportAnswer(ctx context.Context, accountID string, j AskJob) {
+	if j.State == AskFailed {
+		s.emitFor(ctx, accountID, j.By, "ask.failed", domain.SeverityWarning,
+			"Your question could not be answered: “"+domain.Truncate(j.Question, 80)+"”", domain.Truncate(j.Answer.Error, 500))
+		return
+	}
+	syms := make([]string, 0, len(j.Answer.Shares))
+	for _, sh := range j.Answer.Shares {
+		syms = append(syms, sh.Instrument.Symbol)
+	}
+	n := len(syms)
+	detail := "Open the Watchlist to see them and add the ones you want."
+	if n > 0 {
+		detail = strings.Join(syms, ", ") + ". " + detail
+	}
+	s.emitFor(ctx, accountID, j.By, "ask.done", domain.SeverityInfo,
+		"Answer ready: "+strconv.Itoa(n)+" share"+plural(n)+" for “"+domain.Truncate(j.Question, 80)+"”", detail)
+}
+
+// answerQuestion asks the research LLM and checks every share it names (the job's work).
+func (s *Service) answerQuestion(ctx, mctx context.Context, v domain.AccountView, pr domain.LLMProfile, key, q string) Answer {
 	req := ports.ResearchRequest{
 		Date: s.d.Clock.Now().UTC(), Exchanges: slices.Clone(domain.ResearchExchanges), Max: domain.QuestionCount(q), Question: q,
 	}
@@ -95,7 +223,7 @@ func (s *Service) AskInstruments(ctx context.Context, p Principal, question stri
 	out := Answer{Question: q, CallID: call.ID, Model: call.Model, InputTokens: call.InputTokens, OutputTokens: call.OutputTokens, Cost: call.CostMicros}
 	if err != nil {
 		out.Error = err.Error()
-		return out, nil
+		return out
 	}
 	out.Refused = append(out.Refused, res.Refused...)
 	seen := map[domain.InstrumentID]bool{}
@@ -118,7 +246,7 @@ func (s *Service) AskInstruments(ctx context.Context, p Principal, question stri
 			out.Shares = append(out.Shares, AskedShare{Instrument: in, Reason: pk.Reason, Sources: pk.Sources})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // claimQuestion counts a question before the LLM is asked (a failed call costs too): one at

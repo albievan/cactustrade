@@ -277,7 +277,15 @@ describe("Watchlist search and new themes (R60)", () => {
   const status = { version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "", now: "",
     account: { id: "a1", name: "Main", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "2026-11-23T09:00:00Z" } };
   const share = (instrumentId: number, symbol: string, market?: string) => ({ instrumentId, symbol, name: "BHP Group", type: "Stocks", market });
-  function serve() {
+  const answered = (question: string) => ({ id: "q1", question, by: "admin", state: "done", startedAt: "2026-12-01T14:00:00Z", finishedAt: "2026-12-01T14:01:00Z",
+    answer: { question, model: "claude-test", costUsd: "0.0123", inputTokens: 1, outputTokens: 1,
+      shares: [
+        { instrument: share(5, "TSLA", "NYSE"), reason: "<b>Largest</b> EV maker by value", sources: ["https://news.example/tsla"] },
+        { instrument: share(1, "BHP", "NYSE"), reason: "already watched", sources: [] },
+      ],
+      refused: [{ symbol: "BYD", reason: "exchange: must be LSE, NYSE, NASDAQ or ASX" }] } });
+  function serve(opts: { earlier?: string } = {}) {
+    let asked = "";
     const items: unknown[] = [{ instrument: share(1, "BHP", "NYSE"), eligibility: { realLong: true }, addedBy: "admin", addedAt: "2026-11-23T09:00:00Z" }];
     const themes = [{ id: "t1", name: "Mining", keywords: ["mining"], industryId: 0, enabled: true, instruments: [], shares: [], createdAt: "", updatedAt: "" }];
     const posts: { url: string; body: unknown }[] = [];
@@ -291,13 +299,13 @@ describe("Watchlist search and new themes (R60)", () => {
       if (url.includes("/api/v1/instruments/search?q=bhp")) {
         return json([share(1, "BHP", "NYSE"), share(2, "BHP.L", "LSE"), share(3, "BHP.ASX", "ASX"), share(4, "BHP.DE")]);
       }
+      if (url.endsWith("/api/v1/instruments/ask") && init?.method === "POST") {
+        asked = body.question;
+        return new Response(JSON.stringify({ id: "q1", question: asked, by: "admin", state: "running", startedAt: "2026-12-01T14:00:00Z" }), { status: 202 });
+      }
       if (url.endsWith("/api/v1/instruments/ask")) {
-        return json({ question: body.question, model: "claude-test", costUsd: "0.0123", inputTokens: 1, outputTokens: 1,
-          shares: [
-            { instrument: share(5, "TSLA", "NYSE"), reason: "<b>Largest</b> EV maker by value", sources: ["https://news.example/tsla"] },
-            { instrument: share(1, "BHP", "NYSE"), reason: "already watched", sources: [] },
-          ],
-          refused: [{ symbol: "BYD", reason: "exchange: must be LSE, NYSE, NASDAQ or ASX" }] });
+        if (!asked) return json(opts.earlier ? [answered(opts.earlier)] : []);
+        return json([answered(asked)]);
       }
       if (url.endsWith("/api/v1/watchlist") && init?.method === "POST") {
         const added = { instrument: share(body.instrumentId, body.instrumentId === 2 ? "BHP.L" : "BHP.ASX", body.instrumentId === 2 ? "LSE" : "ASX"), eligibility: { realLong: true }, addedBy: "admin", addedAt: "" };
@@ -372,7 +380,9 @@ describe("Watchlist search and new themes (R60)", () => {
     const posts = serve();
     fireEvent.change(await screen.findByLabelText("Search instruments"), { target: { value: "the top 10 electric automotive companies" } });
     fireEvent.click(screen.getByRole("button", { name: /Ask/ }));
-    const list = await screen.findByRole("list", { name: "Search results" });
+    // it runs in the background; the page says so and that the user may leave
+    expect(await screen.findByRole("status")).toHaveTextContent("You can leave this page");
+    const list = await screen.findByRole("list", { name: "Search results" }, { timeout: 5000 });
     expect(posts).toContainEqual({ url: "/api/v1/instruments/ask", body: { question: "the top 10 electric automotive companies" } });
     expect(posts.some((p) => p.url === "/api/v1/watchlist")).toBe(false);
     expect(list.querySelectorAll("li")).toHaveLength(2);
@@ -385,5 +395,13 @@ describe("Watchlist search and new themes (R60)", () => {
     expect(screen.getByText("1 named but not shown")).toBeInTheDocument();
     fireEvent.click(within(list).getByRole("button", { name: "Add TSLA" }));
     await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist", body: { instrumentId: 5 } }));
+  });
+
+  it("shows the answer to a question asked before leaving the page", async () => {
+    serve({ earlier: "the top 10 electric automotive companies" });
+    const list = await screen.findByRole("list", { name: "Search results" });
+    expect(within(list).getByText("TSLA")).toBeInTheDocument();
+    expect(screen.getByLabelText("About the answer")).toHaveTextContent("2 shares for “the top 10 electric automotive companies”");
+    expect((screen.getByLabelText("Search instruments") as HTMLInputElement).value).toBe("the top 10 electric automotive companies");
   });
 });

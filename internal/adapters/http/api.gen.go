@@ -200,6 +200,27 @@ func (e AnalysisTradeRowOutcome) Valid() bool {
 	}
 }
 
+// Defines values for AskJobState.
+const (
+	AskJobStateDone    AskJobState = "done"
+	AskJobStateFailed  AskJobState = "failed"
+	AskJobStateRunning AskJobState = "running"
+)
+
+// Valid indicates whether the value is a known member of the AskJobState enum.
+func (e AskJobState) Valid() bool {
+	switch e {
+	case AskJobStateDone:
+		return true
+	case AskJobStateFailed:
+		return true
+	case AskJobStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupRecipientSource.
 const (
 	BackupRecipientSourceEnv BackupRecipientSource = "env"
@@ -1769,6 +1790,22 @@ type ArmRealRequest struct {
 	// Password the caller's current password (never logged or stored)
 	Password string `json:"password"`
 }
+
+// AskJob defines model for AskJob.
+type AskJob struct {
+	Answer *InstrumentAnswer `json:"answer,omitempty"`
+
+	// By who asked
+	By         string      `json:"by"`
+	FinishedAt *time.Time  `json:"finishedAt,omitempty"`
+	Id         string      `json:"id"`
+	Question   string      `json:"question"`
+	StartedAt  time.Time   `json:"startedAt"`
+	State      AskJobState `json:"state"`
+}
+
+// AskJobState defines model for AskJob.State.
+type AskJobState string
 
 // AskRequest defines model for AskRequest.
 type AskRequest struct {
@@ -5105,7 +5142,10 @@ type ServerInterface interface {
 	// ListIndustries eToro's stock industries (view)
 	// (GET /api/v1/industries)
 	ListIndustries(w http.ResponseWriter, r *http.Request)
-	// AskInstruments Answer a plain-language question with shares (trade access; R61)
+	// ListAskJobs The current account's latest questions, newest first (trade access; R61, R66)
+	// (GET /api/v1/instruments/ask)
+	ListAskJobs(w http.ResponseWriter, r *http.Request)
+	// AskInstruments Start answering a plain-language question with shares (trade access; R61, R66)
 	// (POST /api/v1/instruments/ask)
 	AskInstruments(w http.ResponseWriter, r *http.Request)
 	// SearchInstruments Search eToro instruments by name or symbol (admin)
@@ -7135,6 +7175,20 @@ func (siw *ServerInterfaceWrapper) ListIndustries(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListAskJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListAskJobs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAskJobs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AskInstruments operation middleware
 func (siw *ServerInterfaceWrapper) AskInstruments(w http.ResponseWriter, r *http.Request) {
 
@@ -8987,6 +9041,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/market/status", wrapper.GetMarketStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/exchanges", wrapper.GetExchanges)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/instruments/search", wrapper.SearchInstruments)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/instruments/ask", wrapper.ListAskJobs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/instruments/ask", wrapper.AskInstruments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist", wrapper.ListWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist", wrapper.AddToWatchlist)

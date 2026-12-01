@@ -22,10 +22,11 @@ func TestAskInstruments(t *testing.T) {
 		pick("ZZZZ", "NYSE", "Nothing", ""), // eToro lists no such share
 		pick("BARC", "LSE", "Barclays", ""), // fifth: more than the 4 asked for
 	}
-	a, err := re.svc.AskInstruments(ctx, re.admin, "  the top 4 electric automotive companies ")
-	if err != nil {
-		t.Fatal(err)
+	j, err := re.svc.AskInstruments(ctx, re.admin, "  the top 4 electric automotive companies ")
+	if err != nil || j.State != AskRunning || j.Question != "the top 4 electric automotive companies" || j.By != "admin" {
+		t.Fatalf("job = %+v %v", j, err)
 	}
+	a := re.answer(t, j.ID, AskDone)
 	got := re.r.gotReq
 	if got.Question != "the top 4 electric automotive companies" || got.Max != 4 || len(got.Themes) != 0 || len(got.Watchlist) != 0 ||
 		re.r.gotKey != "sk-ant-research-0123456789" {
@@ -53,15 +54,32 @@ func TestAskInstruments(t *testing.T) {
 		t.Fatalf("call = %+v %v; answer cost %d", c, err, a.Cost)
 	}
 
+	// the answer is reported in the feed, for whatever page the user is on
+	evs, _ := re.store.Events().List(ctx, []string{re.acct.ID}, 5)
+	if len(evs) == 0 || evs[0].Kind != "ask.done" || !strings.Contains(evs[0].Title, "Answer ready: 2 shares for") ||
+		!strings.Contains(evs[0].Detail, "NVDA, HSBA.L") || evs[0].Actor != "admin" {
+		t.Fatalf("event = %+v", evs)
+	}
+
 	// pacing: not again at once; after the gap it is fine
 	if _, err := re.svc.AskInstruments(ctx, re.admin, "electric car makers"); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("a question straight after another = %v", err)
 	}
 	re.clock.T = re.clock.T.Add(questionGap)
 	re.r.err = errors.New("provider down")
-	a, err = re.svc.AskInstruments(ctx, re.admin, "electric car makers")
-	if err != nil || a.Error == "" || len(a.Shares) != 0 || re.r.gotReq.Max != domain.DefaultQuestionMax {
-		t.Fatalf("a provider failure = %+v %v", a, err)
+	j, err = re.svc.AskInstruments(ctx, re.admin, "electric car makers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a = re.answer(t, j.ID, AskFailed)
+	if a.Error == "" || len(a.Shares) != 0 || re.r.gotReq.Max != domain.DefaultQuestionMax {
+		t.Fatalf("a provider failure = %+v", a)
+	}
+	if evs, _ := re.store.Events().List(ctx, []string{re.acct.ID}, 1); evs[0].Kind != "ask.failed" || !strings.Contains(evs[0].Detail, "provider down") {
+		t.Fatalf("failure event = %+v", evs)
+	}
+	if js, _ := re.svc.AskJobs(ctx, re.admin); len(js) != 2 || js[0].ID != j.ID || js[1].State != AskDone {
+		t.Fatalf("jobs = %+v", js)
 	}
 	// at most MaxQuestionsPerDay in 24 hours
 	re.clock.T = re.clock.T.Add(time.Minute)
@@ -74,9 +92,58 @@ func TestAskInstruments(t *testing.T) {
 	}
 	re.clock.T = re.clock.T.Add(24 * time.Hour)
 	re.r.err = nil
-	if _, err := re.svc.AskInstruments(ctx, re.admin, "electric car makers"); err != nil {
+	j, err = re.svc.AskInstruments(ctx, re.admin, "electric car makers")
+	if err != nil {
 		t.Fatalf("a day later = %v", err)
 	}
+	re.answer(t, j.ID, AskDone)
+}
+
+// A question goes on after the request that asked it has ended (the user left the page).
+func TestAskOutlivesTheRequest(t *testing.T) {
+	re := newResearchEnv(t)
+	re.r.picks = []domain.ResearchPick{pick("NVDA", "NASDAQ", "NVIDIA Corporation", "")}
+	rctx, cancel := context.WithCancel(context.Background())
+	j, err := re.svc.AskInstruments(rctx, re.admin, "chip makers")
+	cancel() // the browser went away
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := re.answer(t, j.ID, AskDone); len(a.Shares) != 1 {
+		t.Fatalf("answer = %+v", a)
+	}
+	// only maxAskJobs are kept, newest first
+	for i := range maxAskJobs + 2 {
+		re.clock.T = re.clock.T.Add(questionGap)
+		j, err := re.svc.AskInstruments(context.Background(), re.admin, "question "+string(rune('a'+i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		re.svc.waitAsk(j.ID)
+	}
+	if js, _ := re.svc.AskJobs(context.Background(), re.admin); len(js) != maxAskJobs || js[0].Question != "question g" {
+		t.Fatalf("jobs = %d, first %q", len(js), js[0].Question)
+	}
+}
+
+// answer waits for the job and returns its answer, failing unless it ended in state want.
+func (re *researchEnv) answer(t *testing.T, id, want string) Answer {
+	t.Helper()
+	re.svc.waitAsk(id)
+	js, err := re.svc.AskJobs(context.Background(), re.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range js {
+		if j.ID == id {
+			if j.State != want || j.FinishedAt.IsZero() {
+				t.Fatalf("job %s = %s, want %s (%+v)", id, j.State, want, j.Answer)
+			}
+			return j.Answer
+		}
+	}
+	t.Fatalf("job %s not listed", id)
+	return Answer{}
 }
 
 func TestAskInstrumentsRefused(t *testing.T) {

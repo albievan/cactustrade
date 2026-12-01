@@ -81,7 +81,8 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
 - **Ask in plain words.** Type a question such as "the top 10 electric automotive companies"
   and press **Ask**: the web research profile (LLM page) searches the web and names shares,
   each looked up on eToro on London, New York or Sydney and shown with its reason and sources.
-  It is a paid LLM call; nothing is added until you click **Add**. One question at a time, at
+  It is a paid LLM call; nothing is added until you click **Add**. The question runs in the
+  background: you can leave the page, and the answer appears in the bell and on the Watchlist. One question at a time, at
   most 50 a day per account; it needs research switched on (more than 0 runs a day).
 - **History** (Trading → History). Closed trades are read from eToro every 15 minutes
   (read-only; the first read covers 90 days). The page shows neutral counts and sums of the

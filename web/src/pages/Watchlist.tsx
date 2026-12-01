@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
-  amount, api, errorText, WATCHLIST_EXPORT_URL, type Instrument, type InstrumentAnswer, type Quote, type Theme, type ThemeProposals, type WatchHolding,
+  amount, api, errorText, WATCHLIST_EXPORT_URL, type AskJob, type Instrument, type Quote, type Theme, type ThemeProposals, type WatchHolding,
   type PlatformWatchlist, type WatchItem, type WatchlistCount, type WatchlistImportResult, type WatchlistOverview,
 } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -12,6 +12,7 @@ import { ResearchCard } from "../components/ResearchCard";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 const QUOTE_REFRESH_MS = 15_000; // 4 calls a minute: well inside eToro's market-data quota
+const ASK_POLL_MS = 3_000; // a running question is read again this often (R66)
 const MAX_FILE_BYTES = 1 << 20; // the server refuses bigger files too (R27)
 
 // EXCHANGES names a market for people (NYSE stands for NYSE and NASDAQ: same hours).
@@ -564,8 +565,12 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<number | null>(null);
   const [added, setAdded] = useState<number[]>([]); // until the reloaded watchlist has them
-  const [answer, setAnswer] = useState<InstrumentAnswer | null>(null);
-  const [asking, setAsking] = useState(false);
+  // R66: the latest question runs in the background on the server; this page shows it,
+  // also after the user comes back to it
+  const [job, setJob] = useState<AskJob | null>(null);
+  const asking = job?.state === "running";
+  const answer = job && job.state !== "running" ? job.answer ?? null : null;
+  const shownJob = useRef<string>("");
   const watched = new Map(items.map((w) => [w.instrument.instrumentId, w]));
   const why = new Map((answer?.shares ?? []).map((s) => [s.instrument.instrumentId, s]));
   async function search(e: FormEvent) {
@@ -574,28 +579,43 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
     setError("");
     try {
       setResults(await api.searchInstruments(q));
-      setAnswer(null);
+      setJob(null);
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
+  // the latest question when the page opens (it may have been asked before leaving it)
+  useEffect(() => {
+    api.askJobs().then((js) => { if (js[0]) setJob((cur) => cur ?? js[0]); }).catch(() => undefined);
+  }, []);
+  // while it runs, read it again every few seconds
+  useEffect(() => {
+    if (!job || job.state !== "running") return;
+    const id = job.id;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      api.askJobs().then((js) => { const j = js.find((x) => x.id === id); if (j) setJob(j); }).catch(() => undefined);
+    }, ASK_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [job]);
+  // an ended question shows its answer once (a later search replaces it)
+  useEffect(() => {
+    if (!job || job.state === "running" || shownJob.current === job.id) return;
+    shownJob.current = job.id;
+    if (!q) setQ(job.question);
+    setResults((job.answer?.shares ?? []).map((s) => s.instrument));
+    if (job.state === "failed") setError(`The question could not be answered: ${job.answer?.error ?? "unknown error"}`);
+  }, [job, q]);
   async function ask() {
     if (q.trim().length < 3) { setError("Ask a question of at least 3 characters, e.g. the top 10 electric automotive companies."); return; }
-    setBusy(true);
-    setAsking(true);
     setError("");
+    setResults([]);
     try {
-      const a = await api.askInstruments(q);
-      setAnswer(a);
-      setResults(a.shares.map((s) => s.instrument));
-      if (a.error) setError(`The question could not be answered: ${a.error}`);
+      setJob(await api.askInstruments(q));
     } catch (err) {
       setError(errorText(err));
-    } finally {
-      setBusy(false);
-      setAsking(false);
     }
   }
   async function add(id: number) {
@@ -621,16 +641,22 @@ function AddInstrument({ items, themes, canTheme, busy: pageBusy, onAdded, onThe
             title={q.length > 100 ? "A name or symbol has at most 100 characters: use Ask for a question" : "Search by name or symbol on every market"}>
             <i className="bi bi-search me-1" />Search
           </button>
-          <button type="button" className="btn btn-outline-primary text-nowrap" disabled={busy} onClick={() => void ask()}
+          <button type="button" className="btn btn-outline-primary text-nowrap" disabled={busy || asking} onClick={() => void ask()}
             title="Ask in plain words, e.g. the top 10 electric automotive companies. Uses the web research LLM (a paid call with web searches); nothing is added until you click Add.">
             <i className="bi bi-stars me-1" />{asking ? "Asking…" : "Ask"}
           </button>
           {(results.length > 0 || answer) && (
             <button type="button" className="btn btn-outline-secondary" title="Clear the results" aria-label="Clear the results"
-              onClick={() => { setResults([]); setQ(""); setAdded([]); setAnswer(null); }}><i className="bi bi-x-lg" /></button>
+              onClick={() => { setResults([]); setQ(""); setAdded([]); setJob(null); }}><i className="bi bi-x-lg" /></button>
           )}
         </form>
-        {asking && <p className="small text-secondary mt-2 mb-0" role="status">Searching the web for an answer; this can take a minute…</p>}
+        {asking && job && (
+          <p className="small text-secondary mt-2 mb-0" role="status">
+            <span className="spinner-border spinner-border-sm me-2" aria-hidden="true" />
+            Searching the web for “{job.question}”; this can take a minute or two. You can leave this page: the answer
+            appears here and in the bell <i className="bi bi-bell" aria-hidden="true" /> when it is ready.
+          </p>
+        )}
         {answer && !answer.error && (
           <p className="small text-secondary mt-2 mb-0" aria-label="About the answer">
             {answer.shares.length} share{answer.shares.length === 1 ? "" : "s"} for “{answer.question}”

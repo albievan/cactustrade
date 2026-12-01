@@ -193,9 +193,13 @@ func TestAskInstrumentsEndpoint(t *testing.T) {
 		t.Fatalf("too short %d", code)
 	}
 	code, m, _ := x.do("POST", "/api/v1/instruments/ask", `{"question":"the top 10 electric automotive companies"}`, csrf...)
-	shares, _ := m["shares"].([]any)
-	if code != 200 || len(shares) != 1 || m["question"] != "the top 10 electric automotive companies" || m["costUsd"] != "0.000105" || r.calls != 1 {
+	if code != 202 || m["state"] != "running" || m["question"] != "the top 10 electric automotive companies" || m["answer"] != nil {
 		t.Fatalf("ask %d %v", code, m)
+	}
+	m = x.askResult(t, m["id"].(string))
+	shares, _ := m["shares"].([]any)
+	if len(shares) != 1 || m["question"] != "the top 10 electric automotive companies" || m["costUsd"] != "0.000105" || r.calls != 1 {
+		t.Fatalf("answer %v", m)
 	}
 	sh := shares[0].(map[string]any)
 	if in := sh["instrument"].(map[string]any); in["symbol"] != "NVDA" || in["instrumentId"] != 6.0 || in["market"] != "NYSE" ||
@@ -222,11 +226,37 @@ func TestAskOutlivesServerTimeouts(t *testing.T) {
 	}
 	r.delay = time.Second // past both server timeouts
 	code, m, _ := x.do("POST", "/api/v1/instruments/ask", `{"question":"the top 10 electric automotive companies"}`, csrf...)
-	if shares, _ := m["shares"].([]any); code != 200 || m["error"] != nil || len(shares) != 1 {
-		t.Fatalf("a slow answer %d %v", code, m)
+	if code != 202 {
+		t.Fatalf("ask %d %v", code, m)
+	}
+	if a := x.askResult(t, m["id"].(string)); a["error"] != nil || len(a["shares"].([]any)) != 1 {
+		t.Fatalf("a slow answer %v", a)
 	}
 	code, m, _ = x.do("POST", "/api/v1/research/run", "", csrf...)
 	if code != 200 || m["error"] != nil {
 		t.Fatalf("a slow research run %d %v", code, m)
 	}
+}
+
+// askResult polls the question list until the job has ended and returns its answer.
+func (x *tc) askResult(t *testing.T, id string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var js []map[string]any
+		if code := x.getJSON("/api/v1/instruments/ask", &js); code != 200 {
+			t.Fatalf("list %d", code)
+		}
+		for _, j := range js {
+			if j["id"] == id && j["state"] != "running" {
+				if j["finishedAt"] == nil || j["answer"] == nil {
+					t.Fatalf("ended job %v", j)
+				}
+				return j["answer"].(map[string]any)
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("question %s did not end", id)
+	return nil
 }
