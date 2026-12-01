@@ -78,6 +78,10 @@ The full list is in [`CLAUDE.md` §2](CLAUDE.md).
   listings can be added; a share already on the watchlist is labelled **on the watchlist** and
   shows its theme picker. **+ New theme…** in any theme picker puts the share into the theme of
   that name, creating it (holding that share) when there is none.
+- **Sub-themes.** On the Themes page, **Under** puts a theme inside another, up to 5 levels deep
+  (e.g. Tech › AI › Chips › Memory › HBM). Theme pickers and the watchlist's filter chips show the
+  tree; filtering by a theme also shows the shares of its sub-themes. Deleting a theme moves its
+  sub-themes up a level. The watchlist JSON file carries each theme's parent by name.
 - **Ask in plain words.** Type a question such as "the top 10 electric automotive companies"
   and press **Ask**: the web research profile (LLM page) searches the web and names shares,
   each looked up on eToro on London, New York or Sydney and shown with its reason and sources.

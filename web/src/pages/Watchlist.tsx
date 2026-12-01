@@ -9,6 +9,7 @@ import { usePref } from "../lib/prefs";
 import { NeedAccount } from "../components/NeedAccount";
 import { ProblemAlert } from "../components/ProblemAlert";
 import { ResearchCard } from "../components/ResearchCard";
+import { indent, themeDescendants, themeTree } from "../lib/themeTree";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 const QUOTE_REFRESH_MS = 15_000; // 4 calls a minute: well inside eToro's market-data quota
@@ -96,11 +97,13 @@ export function Watchlist() {
   const cur = overview?.holdings.currency;
   const themeName = (id?: string) => themes.find((t) => t.id === id)?.name;
   const filter: Filter = savedFilter.kind === "theme" && !themes.some((t) => t.id === savedFilter.id) ? ALL : savedFilter;
+  // R68: a theme's filter shows its sub-themes' shares too
+  const inFilter = filter.kind === "theme" ? new Set([filter.id, ...themeDescendants(themes, filter.id)]) : null;
   const shown = items.filter((w) => {
     switch (filter.kind) {
       case "all": return true;
       case "none": return !w.themeId;
-      default: return w.themeId === filter.id;
+      default: return !!w.themeId && !!inFilter?.has(w.themeId);
     }
   });
   return (
@@ -236,16 +239,17 @@ export function Watchlist() {
 
 // ThemeFilter: compact toggle chips "All", one per theme, "No theme".
 function ThemeFilter({ themes, filter, onChange }: { themes: Theme[]; filter: Filter; onChange: (f: Filter) => void }) {
-  const chip = (label: string, f: Filter, pressed: boolean) => (
-    <button key={label + (f.kind === "theme" ? f.id : "")} type="button" aria-pressed={pressed} title={`Show ${label === "All" ? "every share" : label}`}
+  const chip = (label: string, f: Filter, pressed: boolean, depth = 0) => (
+    <button key={label + (f.kind === "theme" ? f.id : "")} type="button" aria-pressed={pressed}
+      title={`Show ${label === "All" ? "every share" : label}${depth > 0 || (f.kind === "theme" && themes.some((t) => t.parentId === f.id)) ? " and its sub-themes" : ""}`}
       className={"btn btn-sm rounded-pill " + (pressed ? "btn-primary" : "btn-outline-secondary")} onClick={() => onChange(f)}>
-      {label}
+      {depth > 0 && <i className="bi bi-arrow-return-right me-1 opacity-75" aria-hidden="true" />}{label}
     </button>
   );
   return (
     <div className="d-flex flex-wrap gap-1" role="group" aria-label="Filter by theme">
       {chip("All", { kind: "all" }, filter.kind === "all")}
-      {themes.map((t) => chip(t.name, { kind: "theme", id: t.id }, filter.kind === "theme" && filter.id === t.id))}
+      {themeTree(themes).map(({ theme: t, depth }) => chip(t.name, { kind: "theme", id: t.id }, filter.kind === "theme" && filter.id === t.id, depth))}
       {chip("No theme", { kind: "none" }, filter.kind === "none")}
     </div>
   );
@@ -544,7 +548,7 @@ function ThemePicker({ symbol, value, themes, busy, onPick, onNew }: {
     <select className="form-select form-select-sm" aria-label={`Theme for ${symbol}`} value={value} disabled={busy}
       onChange={(e) => (e.target.value === NEW_THEME ? setNaming(true) : onPick(e.target.value))}>
       <option value="">— none —</option>
-      {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      {themeTree(themes).map(({ theme: t, depth }) => <option key={t.id} value={t.id}>{indent(t.name, depth)}</option>)}
       <option value={NEW_THEME}>+ New theme…</option>
     </select>
   );

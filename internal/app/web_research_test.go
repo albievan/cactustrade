@@ -81,7 +81,7 @@ func newResearchEnv(t *testing.T) *researchEnv {
 		{Name: "Banks", Keywords: []string{"bank"}, Enabled: true},
 		{Name: "Dormant", Keywords: []string{"x"}},
 	} {
-		if _, err := e.svc.SaveTheme(ctx, e.admin, th); err != nil {
+		if _, err := e.svc.SaveTheme(ctx, e.admin, th, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

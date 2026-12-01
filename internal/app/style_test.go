@@ -233,7 +233,7 @@ func scanEnv(t *testing.T) (*env, domain.AccountView) {
 	e.clock.T = time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC)
 	acct, _ := e.svc.CurrentAccount(ctx, e.admin)
 	b.Bars = map[domain.InstrumentID][]domain.Candle{1: bars(60)}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"AAPL"}, Enabled: true}); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"AAPL"}, Enabled: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.evalOverride = func(id domain.InstrumentID, _ []domain.Candle) strategy.Decision {

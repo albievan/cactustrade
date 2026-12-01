@@ -284,6 +284,9 @@ func (s *Service) ExportWatchlist(ctx context.Context, p Principal) (domain.Watc
 		if i := slices.IndexFunc(profiles, func(x domain.LLMProfile) bool { return x.ID == t.LLMProfileID }); t.LLMProfileID != "" && i >= 0 {
 			ft.LLMProfileName = profiles[i].Name
 		}
+		if i := slices.IndexFunc(themes, func(x domain.Theme) bool { return x.ID == t.ParentID }); t.ParentID != "" && i >= 0 {
+			ft.Parent = themes[i].Name
+		}
 		f.Themes = append(f.Themes, ft)
 	}
 	s.audit(ctx, p, "watchlist.export", v.ID, strconv.Itoa(len(f.Watchlist))+" shares, "+strconv.Itoa(len(f.Themes))+" themes")
@@ -417,7 +420,7 @@ func (s *Service) importThemes(ctx context.Context, p Principal, v domain.Accoun
 				continue
 			}
 		}
-		saved, err := s.saveTheme(ctx, p, t)
+		saved, err := s.saveTheme(ctx, p, t, false) // parents are set below, once every theme exists
 		if err != nil {
 			reason, ok := importReason(err)
 			if !ok {
@@ -433,7 +436,48 @@ func (s *Service) importThemes(ctx context.Context, p Principal, v domain.Accoun
 			res.ThemesCreated = append(res.ThemesCreated, saved.Name)
 		}
 	}
+	if err := s.importParents(ctx, p, v, fts, res); err != nil {
+		return err
+	}
 	return s.oneThemePerShare(ctx, v, kept, res)
+}
+
+// importParents puts the file's themes under the parents it names (R68), once every theme of
+// the file exists. A parent that is missing or would break the 5-level rule leaves the theme
+// where it was, with a note.
+func (s *Service) importParents(ctx context.Context, p Principal, v domain.AccountView, fts []domain.FileTheme, res *ImportResult) error {
+	for _, ft := range fts {
+		if ft.Parent == "" {
+			continue
+		}
+		all, err := s.d.Store.Themes().List(ctx, v.ID)
+		if err != nil {
+			return fmt.Errorf("app.ImportWatchlist: %w", err)
+		}
+		byName := func(n string) int {
+			return slices.IndexFunc(all, func(x domain.Theme) bool { return strings.EqualFold(x.Name, n) })
+		}
+		ti, pi := byName(ft.Name), byName(ft.Parent)
+		switch {
+		case ti < 0:
+			continue // the theme itself was skipped (noted already)
+		case pi < 0:
+			res.Notes = append(res.Notes, ft.Name+" stays where it was: its parent theme “"+ft.Parent+"” does not exist here.")
+			continue
+		case all[ti].ParentID == all[pi].ID:
+			continue
+		}
+		t := all[ti]
+		t.ParentID = all[pi].ID
+		if _, err := s.saveTheme(ctx, p, t, true); err != nil {
+			reason, ok := importReason(err)
+			if !ok {
+				return fmt.Errorf("app.ImportWatchlist: %w", err)
+			}
+			res.Notes = append(res.Notes, ft.Name+" was not put under “"+ft.Parent+"”: "+reason)
+		}
+	}
+	return nil
 }
 
 // oneThemePerShare takes the shares of the kept themes out of every other theme of the

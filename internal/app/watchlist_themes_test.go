@@ -49,11 +49,11 @@ func themeShares(t *testing.T, e *env, accountID string) map[string][]domain.Ins
 func TestAssignThemesMovesTheShare(t *testing.T) {
 	ctx := context.Background()
 	e, _, v := themedEnv(t)
-	a, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Instruments: []domain.InstrumentID{1}, Enabled: true})
+	a, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Instruments: []domain.InstrumentID{1}, Enabled: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Banks", Keywords: []string{"bank"}, Enabled: true})
+	b, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Banks", Keywords: []string{"bank"}, Enabled: true}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestProposeThemes(t *testing.T) {
 			b.Inds = []domain.Industry{{ID: 9, Name: "Financials"}}
 			for _, th := range tt.themes {
 				th.Enabled = true
-				if _, err := e.svc.SaveTheme(ctx, e.admin, th); err != nil {
+				if _, err := e.svc.SaveTheme(ctx, e.admin, th, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -178,7 +178,7 @@ func TestProposeThemes(t *testing.T) {
 	}
 	// an assigned share is not proposed again
 	e, _, _ := themedEnv(t)
-	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}, Instruments: []domain.InstrumentID{1}})
+	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}, Instruments: []domain.InstrumentID{1}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestExportImportWatchlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}, Instruments: []domain.InstrumentID{1}, LLMProfileID: prof.ID, Enabled: true}); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}, Instruments: []domain.InstrumentID{1}, LLMProfileID: prof.ID, Enabled: true}, nil); err != nil {
 		t.Fatal(err)
 	}
 	f, err := e.svc.ExportWatchlist(ctx, e.admin)
@@ -277,7 +277,7 @@ func TestExportImportWatchlist(t *testing.T) {
 	}
 
 	// a theme of the same name is updated, and its shares leave every other theme
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Mine", Keywords: []string{"x"}, Instruments: []domain.InstrumentID{1, 2}}); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Mine", Keywords: []string{"x"}, Instruments: []domain.InstrumentID{1, 2}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	g := domain.WatchlistFile{Version: 1, Themes: []domain.FileTheme{{Name: "tech", Keywords: []string{"apple", "iphone"}, Instruments: []domain.InstrumentID{1}}}}
@@ -317,7 +317,7 @@ func TestExportImportWatchlist(t *testing.T) {
 func TestWatchlistThemesAccess(t *testing.T) {
 	ctx := context.Background()
 	e, _, v := themedEnv(t)
-	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}})
+	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Tech", Keywords: []string{"apple"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

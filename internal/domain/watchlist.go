@@ -152,6 +152,8 @@ type FileTheme struct {
 	IndustryID     int64
 	Instruments    []InstrumentID
 	LLMProfileName string
+	// Parent names the theme this one sits under ("" = top level; R68).
+	Parent string
 }
 
 // ValidateWatchlistFile checks a file before anything of it is used: the version, the
@@ -196,6 +198,9 @@ func ValidateWatchlistFile(f WatchlistFile) (WatchlistFile, error) {
 		if !shortText(ft.LLMProfileName, 60) {
 			return WatchlistFile{}, Invalid("themes", "llmProfileName: at most 60 characters, no control characters")
 		}
+		if !shortText(ft.Parent, 60) || strings.EqualFold(strings.TrimSpace(ft.Parent), t.Name) {
+			return WatchlistFile{}, Invalid("themes", "parent: at most 60 characters, no control characters, not the theme itself")
+		}
 		for _, id := range t.Instruments {
 			if id <= 0 {
 				return WatchlistFile{}, Invalid("themes", "every instrument id must be positive")
@@ -207,7 +212,7 @@ func ValidateWatchlistFile(f WatchlistFile) (WatchlistFile, error) {
 		}
 		out.Themes = append(out.Themes, FileTheme{
 			Name: t.Name, Keywords: t.Keywords, IndustryID: t.IndustryID, Instruments: t.Instruments,
-			LLMProfileName: strings.TrimSpace(ft.LLMProfileName),
+			LLMProfileName: strings.TrimSpace(ft.LLMProfileName), Parent: strings.TrimSpace(ft.Parent),
 		})
 	}
 	return out, nil

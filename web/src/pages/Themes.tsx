@@ -4,8 +4,9 @@ import { useMode } from "../lib/mode";
 import { NeedAccount } from "../components/NeedAccount";
 import { ProblemAlert } from "../components/ProblemAlert";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { indent, MAX_THEME_DEPTH, parentChoices, themeTree } from "../lib/themeTree";
 
-const EMPTY: ThemeInput = { name: "", keywords: [], industryId: 0, enabled: true, instruments: [], llmProfileId: "" };
+const EMPTY: ThemeInput = { name: "", keywords: [], industryId: 0, enabled: true, instruments: [], llmProfileId: "", parentId: "" };
 
 // reviewerName says which LLM profile reviews a theme's ideas ("" = the default).
 function reviewerName(llm: LlmSetup | null, id: string | undefined): string {
@@ -71,15 +72,19 @@ export function Themes() {
       {llm && !llm.settings.enabled && (
         <div className="alert alert-light border small">The LLM reviewer is off, so themes' reviewers are not asked. Switch it on under <a href="/llm">LLM reviewer</a>.</div>
       )}
-      {canEdit && <ThemeForm industries={industries} llm={llm} onSaved={load} />}
-      {themes.map((t) => <ThemeCard key={t.id} t={t} industries={industries} llm={llm} canEdit={canEdit} onChange={load} />)}
+      {canEdit && <ThemeForm themes={themes} industries={industries} llm={llm} onSaved={load} />}
+      {themeTree(themes).map(({ theme: t, depth }) => (
+        <div key={t.id} style={{ marginLeft: `${Math.min(depth, MAX_THEME_DEPTH - 1) * 1.5}rem` }}>
+          <ThemeCard t={t} parent={themes.find((x) => x.id === t.parentId)?.name} themes={themes} industries={industries} llm={llm} canEdit={canEdit} onChange={load} />
+        </div>
+      ))}
       {themes.length === 0 && <p className="text-secondary">No themes yet.</p>}
     </>
   );
 }
 
-function ThemeForm({ initial, initialShares, id, industries, llm, onSaved, onCancel }: {
-  initial?: ThemeInput; initialShares?: ThemeShare[]; id?: string; industries: Industry[]; llm: LlmSetup | null;
+function ThemeForm({ initial, initialShares, id, themes, industries, llm, onSaved, onCancel }: {
+  initial?: ThemeInput; initialShares?: ThemeShare[]; id?: string; themes: Theme[]; industries: Industry[]; llm: LlmSetup | null;
   onSaved: () => void; onCancel?: () => void;
 }) {
   const [t, setT] = useState<ThemeInput>(initial ?? EMPTY);
@@ -103,7 +108,7 @@ function ThemeForm({ initial, initialShares, id, industries, llm, onSaved, onCan
     const body: ThemeInput = { ...t, keywords: kw.split(",").map((x) => x.trim()).filter(Boolean), instruments: shares.map((x) => x.instrumentId) };
     try {
       if (id) await api.updateTheme(id, body); else await api.createTheme(body);
-      if (!id) { setT(EMPTY); setKw(""); setShares([]); }
+      if (!id) { setT({ ...EMPTY, parentId: t.parentId }); setKw(""); setShares([]); }
       onSaved();
     } catch (err) {
       setError(errorText(err));
@@ -114,6 +119,14 @@ function ThemeForm({ initial, initialShares, id, industries, llm, onSaved, onCan
       <div className="col-md-4">
         <label className="form-label fw-semibold" htmlFor={"tn" + sfx}>{id ? "Name" : "New theme"}</label>
         <input id={"tn" + sfx} className="form-control" placeholder="e.g. Space, Semiconductors" maxLength={60} value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} required />
+      </div>
+      <div className="col-md-3">
+        <label className="form-label fw-semibold" htmlFor={"tp" + sfx}>Under</label>
+        <select id={"tp" + sfx} className="form-select" value={t.parentId ?? ""} onChange={(e) => setT({ ...t, parentId: e.target.value })}>
+          <option value="">— top level —</option>
+          {parentChoices(themes, id ?? "").map((n) => <option key={n.theme.id} value={n.theme.id}>{indent(n.theme.name, n.depth)}</option>)}
+        </select>
+        <div className="form-text">Sub-themes go up to {MAX_THEME_DEPTH} levels deep.</div>
       </div>
       <div className="col-md-5">
         <label className="form-label fw-semibold" htmlFor={"tk" + sfx}>Search words</label>
@@ -171,13 +184,15 @@ function ThemeForm({ initial, initialShares, id, industries, llm, onSaved, onCan
   );
 }
 
-function ThemeCard({ t, industries, llm, canEdit, onChange }: { t: Theme; industries: Industry[]; llm: LlmSetup | null; canEdit: boolean; onChange: () => void }) {
+function ThemeCard({ t, parent, themes, industries, llm, canEdit, onChange }: {
+  t: Theme; parent?: string; themes: Theme[]; industries: Industry[]; llm: LlmSetup | null; canEdit: boolean; onChange: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const industry = industries.find((i) => i.id === t.industryId)?.name;
-  const input: ThemeInput = { name: t.name, keywords: t.keywords, industryId: t.industryId, enabled: t.enabled, instruments: t.instruments, llmProfileId: t.llmProfileId ?? "" };
-  if (editing) return <ThemeForm id={t.id} initial={input} initialShares={t.shares} industries={industries} llm={llm} onSaved={() => { setEditing(false); onChange(); }} onCancel={() => setEditing(false)} />;
+  const input: ThemeInput = { name: t.name, keywords: t.keywords, industryId: t.industryId, enabled: t.enabled, instruments: t.instruments, llmProfileId: t.llmProfileId ?? "", parentId: t.parentId ?? "" };
+  if (editing) return <ThemeForm id={t.id} initial={input} initialShares={t.shares} themes={themes} industries={industries} llm={llm} onSaved={() => { setEditing(false); onChange(); }} onCancel={() => setEditing(false)} />;
   const removeShare = (id: number) => act(() => api.updateTheme(t.id, { ...input, instruments: t.instruments.filter((x) => x !== id) }));
   async function act(f: () => Promise<unknown>) {
     setError("");
@@ -198,7 +213,9 @@ function ThemeCard({ t, industries, llm, canEdit, onChange }: { t: Theme; indust
       )}
       <div className="flex-grow-1 min-w-0">
       <div className="d-flex flex-wrap align-items-center gap-2">
+        {parent && <i className="bi bi-arrow-return-right text-secondary" aria-hidden="true" />}
         <h2 className="h5 mb-0 me-2">{t.name}</h2>
+        {parent && <span className="small text-secondary">under {parent}</span>}
         {!t.enabled && <span className="badge text-bg-secondary">paused</span>}
       </div>
       <div className="small mt-2">
@@ -222,7 +239,7 @@ function ThemeCard({ t, industries, llm, canEdit, onChange }: { t: Theme; indust
       {deleting && (
         <ConfirmDialog title={`Delete the theme ${t.name}?`} confirmLabel="Delete" busyLabel="Deleting…" icon="trash"
           onCancel={() => setDeleting(false)} onConfirm={async () => { await act(() => api.deleteTheme(t.id)); setDeleting(false); }}>
-          <p className="mb-0">The scanner no longer looks for shares through it.</p>
+          <p className="mb-0">The scanner no longer looks for shares through it.{themes.some((x) => x.parentId === t.id) && " Its sub-themes move up a level."}</p>
         </ConfirmDialog>
       )}
     </div></div>

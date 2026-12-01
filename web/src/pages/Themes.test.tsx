@@ -55,4 +55,34 @@ describe("Themes", () => {
     render(<MemoryRouter><SessionProvider><ModeProvider><Themes /></ModeProvider></SessionProvider></MemoryRouter>);
     expect(await screen.findByText("No eToro account yet")).toBeInTheDocument();
   });
+
+  it("shows sub-themes under their parent and puts a new theme under one (R68)", async () => {
+    const posts: unknown[] = [];
+    const sub = { ...theme, id: "t2", name: "Chips", parentId: "t1", instruments: [], shares: [] };
+    const top = { ...theme, id: "t3", name: "Banks", instruments: [], shares: [] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(status(acct));
+      if (url.endsWith("/api/v1/themes") && init?.method === "POST") { posts.push(JSON.parse(String(init.body))); return json(theme); }
+      if (url.endsWith("/api/v1/themes")) return json([sub, top, theme]);
+      if (url.endsWith("/api/v1/llm")) return json(llm);
+      if (url.includes("/api/v1/reviews")) return json({ reviews: [], scannerEnabled: true });
+      if (url.endsWith("/api/v1/industries")) return json([]);
+      return new Response("{}", { status: 404 });
+    });
+    render(<SessionProvider><ModeProvider><Themes /></ModeProvider></SessionProvider>);
+    await screen.findByText("Chips");
+    const names = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(names).toEqual(["A.I", "Chips", "Banks"]); // by name, a sub-theme right after its parent
+    expect(screen.getByText("under A.I")).toBeInTheDocument();
+    const under = screen.getByLabelText("Under") as HTMLSelectElement;
+    expect(Array.from(under.options).map((o) => o.text)).toEqual(["— top level —", "A.I", "\u00a0\u00a0↳ Chips", "Banks"]);
+    fireEvent.change(screen.getByLabelText("New theme"), { target: { value: "Memory" } });
+    fireEvent.change(under, { target: { value: "t2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add theme" }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toMatchObject({ name: "Memory", parentId: "t2" });
+  });
 });

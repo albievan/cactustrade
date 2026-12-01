@@ -132,6 +132,9 @@ func (s *Server) ExportWatchlist(w http.ResponseWriter, r *http.Request) {
 		if t.LLMProfileName != "" {
 			ft.LlmProfileName = ptr(t.LLMProfileName)
 		}
+		if t.Parent != "" {
+			ft.Parent = ptr(t.Parent)
+		}
 		out.Themes = append(out.Themes, ft)
 	}
 	h := w.Header()
@@ -161,6 +164,9 @@ func (s *Server) ImportWatchlist(w http.ResponseWriter, r *http.Request) {
 		}
 		if t.LlmProfileName != nil {
 			ft.LLMProfileName = *t.LlmProfileName
+		}
+		if t.Parent != nil {
+			ft.Parent = *t.Parent
 		}
 		f.Themes = append(f.Themes, ft)
 	}

@@ -148,7 +148,7 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     expect(heads).toContain("Exchange");
     expect(heads).toContain("Holding");
     expect((screen.getByLabelText("Theme for EXMP") as HTMLSelectElement).value).toBe("t1");
-    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(["— none —", "Tech", "Banks", "+ New theme…"]);
+    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(["— none —", "Banks", "Tech", "+ New theme…"]);
     fireEvent.change(select, { target: { value: "t2" } });
     await waitFor(() => expect(posts).toContainEqual({ url: "/api/v1/watchlist/theme-assignments", body: { assignments: [{ instrumentId: 1002, themeId: "t2" }] } }));
   });
@@ -157,7 +157,7 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     serve(true);
     const group = await screen.findByRole("group", { name: "Filter by theme" });
     await screen.findByText("BARC.L");
-    expect(Array.from(group.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["All", "Tech", "Banks", "No theme"]);
+    expect(Array.from(group.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["All", "Banks", "Tech", "No theme"]);
     fireEvent.click(screen.getByRole("button", { name: "Tech" }));
     expect(screen.getByRole("button", { name: "Tech" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText("BARC.L")).not.toBeInTheDocument();
@@ -167,6 +167,29 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     expect(screen.queryByText("Example Corp")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Banks" }));
     expect(screen.getByText("No share matches this filter.")).toBeInTheDocument();
+  });
+
+  it("shows sub-themes under their parent, and a theme's filter includes them (R68)", async () => {
+    const banks = themes[1] as { parentId?: string };
+    const barc = items[1] as { themeId?: string };
+    banks.parentId = "t1"; barc.themeId = "t2"; // Banks under Tech; BARC.L in Banks
+    try {
+      serve(true);
+      const group = await screen.findByRole("group", { name: "Filter by theme" });
+      await screen.findByText("BARC.L");
+      expect(Array.from(group.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["All", "Tech", "Banks", "No theme"]);
+      expect(screen.getByRole("button", { name: "Banks" }).querySelector(".bi-arrow-return-right")).not.toBeNull();
+      const picker = screen.getByLabelText("Theme for EXMP") as HTMLSelectElement;
+      expect(Array.from(picker.options).map((o) => o.text)).toEqual(["— none —", "Tech", "\u00a0\u00a0↳ Banks", "+ New theme…"]);
+      fireEvent.click(screen.getByRole("button", { name: "Tech" }));
+      expect(screen.getByText("BARC.L")).toBeInTheDocument(); // in a sub-theme of Tech
+      expect(screen.getAllByText("EXMP").length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Banks" }));
+      expect(screen.getByText("BARC.L")).toBeInTheDocument();
+      expect(screen.queryByText("Example Corp")).not.toBeInTheDocument();
+    } finally {
+      delete banks.parentId; delete barc.themeId;
+    }
   });
 
   it("links the export and shows the import result", async () => {

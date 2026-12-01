@@ -22,7 +22,7 @@ func toTheme(t app.ThemeView) Theme {
 	}
 	return Theme{
 		Id: t.ID, Name: t.Name, Keywords: kws, IndustryId: t.IndustryID, Enabled: t.Enabled, Instruments: ids,
-		LlmProfileId: ptr(t.LLMProfileID), Shares: shares, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		LlmProfileId: ptr(t.LLMProfileID), Shares: shares, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, ParentId: ptr(t.ParentID),
 	}
 }
 
@@ -58,7 +58,7 @@ func (s *Server) CreateTheme(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	t, err := s.svc.SaveTheme(r.Context(), state(r).principal, fromThemeInput("", req))
+	t, err := s.svc.SaveTheme(r.Context(), state(r).principal, fromThemeInput("", req), req.ParentId)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -72,7 +72,7 @@ func (s *Server) UpdateTheme(w http.ResponseWriter, r *http.Request, themeID str
 	if !decode(w, r, &req) {
 		return
 	}
-	t, err := s.svc.SaveTheme(r.Context(), state(r).principal, fromThemeInput(themeID, req))
+	t, err := s.svc.SaveTheme(r.Context(), state(r).principal, fromThemeInput(themeID, req), req.ParentId)
 	if err != nil {
 		s.fail(w, r, err)
 		return

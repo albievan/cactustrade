@@ -3660,6 +3660,7 @@ components:
         industryId: { type: integer, format: int64, minimum: 0 }
         instruments: { type: array, maxItems: 50, items: { type: integer, format: int64 } }
         llmProfileName: { type: string, maxLength: 60 }
+        parent: { type: string, maxLength: 60, description: "R68: the name of the theme this one is a sub-theme of (absent = top level)" }
     WatchlistFileAccount:
       type: object
       required: [name]
@@ -4400,6 +4401,10 @@ components:
         enabled: { type: boolean }
         instruments: { type: array, maxItems: 50, items: { type: integer, format: int64 } }
         llmProfileId: { type: string, maxLength: 64, description: "the LLM reviewer profile for this theme's candidates (empty = the default profile)" }
+        parentId:
+          type: string
+          maxLength: 64
+          description: "R68: the theme this one is a sub-theme of (empty = top level); at most 5 levels. Absent on an update keeps the current parent."
     ThemeShare:
       type: object
       required: [instrumentId, symbol, name, market]

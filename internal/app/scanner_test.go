@@ -26,18 +26,18 @@ func TestThemes(t *testing.T) {
 	viewer := e.user(t, "vera", domain.RoleViewer)
 	acct, _ := e.svc.CurrentAccount(ctx, e.admin)
 	_ = e.svc.ShareAccount(ctx, e.admin, acct.ID, "vera", domain.AccessView)
-	if _, err := e.svc.SaveTheme(ctx, viewer, domain.Theme{Name: "x", Keywords: []string{"a"}}); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := e.svc.SaveTheme(ctx, viewer, domain.Theme{Name: "x", Keywords: []string{"a"}}, nil); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("view access saved a theme")
 	}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Empty"}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Empty"}, nil); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("empty theme accepted")
 	}
 	for id, why := range map[domain.InstrumentID]string{3: "unsupported market", 4: "not a share", 99: "unknown"} {
-		if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Bad", Instruments: []domain.InstrumentID{id}}); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Bad", Instruments: []domain.InstrumentID{id}}, nil); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("picked %d (%s): %v", id, why, err)
 		}
 	}
-	space, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: " Space ", Keywords: []string{"rocket"}, Enabled: true, Instruments: []domain.InstrumentID{1}})
+	space, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: " Space ", Keywords: []string{"rocket"}, Enabled: true, Instruments: []domain.InstrumentID{1}}, nil)
 	if err != nil || space.ID == "" || space.Name != "Space" || space.AccountID != acct.ID {
 		t.Fatalf("create = %+v %v", space, err)
 	}
@@ -45,10 +45,10 @@ func TestThemes(t *testing.T) {
 		t.Fatal("picked share not cached")
 	}
 	space.Enabled = false
-	if s2, err := e.svc.SaveTheme(ctx, e.admin, space.Theme); err != nil || s2.Enabled || !s2.CreatedAt.Equal(space.CreatedAt) {
+	if s2, err := e.svc.SaveTheme(ctx, e.admin, space.Theme, nil); err != nil || s2.Enabled || !s2.CreatedAt.Equal(space.CreatedAt) {
 		t.Fatalf("update = %+v %v", s2, err)
 	}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{ID: "nope", Name: "x", Keywords: []string{"a"}}); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{ID: "nope", Name: "x", Keywords: []string{"a"}}, nil); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal("update of an unknown theme")
 	}
 	if ts, err := e.svc.Themes(ctx, viewer); err != nil || len(ts) != 1 {
@@ -87,10 +87,10 @@ func TestScanner(t *testing.T) {
 	b.Bars = map[domain.InstrumentID][]domain.Candle{1: bars(60), 6: bars(60), 7: bars(60)}
 	// AAPL (1) by hand, SAP.DE (3) from the search is unsupported, RKLB and SEMI via search
 	// (the fake search returns every known instrument) and the industry screen.
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Space", Keywords: []string{"rocket"}, Enabled: true, IndustryID: 9}); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Space", Keywords: []string{"rocket"}, Enabled: true, IndustryID: 9}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Off", Keywords: []string{"x"}, Enabled: false}); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Off", Keywords: []string{"x"}, Enabled: false}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// AAPL: a long candidate; RKLB: a short candidate eToro does not allow; SEMI: no signal;

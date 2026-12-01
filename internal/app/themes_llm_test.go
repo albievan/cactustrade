@@ -24,10 +24,10 @@ func TestThemeSharesAndReviewer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Bad", Instruments: []domain.InstrumentID{1}, LLMProfileID: "nope"}); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Bad", Instruments: []domain.InstrumentID{1}, LLMProfileID: "nope"}, nil); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("unknown LLM profile accepted on a theme")
 	}
-	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Space", Instruments: []domain.InstrumentID{1, 2}, Enabled: true, LLMProfileID: own.ID})
+	th, err := e.svc.SaveTheme(ctx, e.admin, domain.Theme{Name: "Space", Instruments: []domain.InstrumentID{1, 2}, Enabled: true, LLMProfileID: own.ID}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestThemeSharesAndReviewer(t *testing.T) {
 	}
 	// no profile on the theme: the default answers; approve adds it
 	th.LLMProfileID = ""
-	if _, err := e.svc.SaveTheme(ctx, e.admin, th.Theme); err != nil {
+	if _, err := e.svc.SaveTheme(ctx, e.admin, th.Theme, nil); err != nil {
 		t.Fatal(err)
 	}
 	r.v = domain.Verdict{Kind: domain.VerdictApprove, Reason: "fine"}
@@ -91,7 +91,7 @@ func TestThemeSharesAndReviewer(t *testing.T) {
 	}
 	// a deleted theme profile falls back to the default
 	th.LLMProfileID = own.ID
-	_, _ = e.svc.SaveTheme(ctx, e.admin, th.Theme)
+	_, _ = e.svc.SaveTheme(ctx, e.admin, th.Theme, nil)
 	_ = e.svc.DeleteLLMProfile(ctx, e.admin, own.ID)
 	_, _ = e.svc.SetLLMSettings(ctx, e.admin, domain.LLMSettings{Enabled: true, Active: def.ID})
 	r.err = nil

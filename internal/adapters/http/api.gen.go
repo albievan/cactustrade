@@ -4301,6 +4301,9 @@ type Theme struct {
 	LlmProfileId *string `json:"llmProfileId,omitempty"`
 	Name         string  `json:"name"`
 
+	// ParentId R68: the theme this one is a sub-theme of (empty = top level); at most 5 levels. Absent on an update keeps the current parent.
+	ParentId *string `json:"parentId,omitempty"`
+
 	// Shares the picked shares with their symbols
 	Shares    []ThemeShare `json:"shares"`
 	UpdatedAt time.Time    `json:"updatedAt"`
@@ -4337,6 +4340,9 @@ type ThemeInput struct {
 	// LlmProfileId the LLM reviewer profile for this theme's candidates (empty = the default profile)
 	LlmProfileId *string `json:"llmProfileId,omitempty"`
 	Name         string  `json:"name"`
+
+	// ParentId R68: the theme this one is a sub-theme of (empty = top level); at most 5 levels. Absent on an update keeps the current parent.
+	ParentId *string `json:"parentId,omitempty"`
 }
 
 // ThemeProposal defines model for ThemeProposal.
@@ -4517,6 +4523,9 @@ type WatchlistFileTheme struct {
 	Keywords       []string `json:"keywords"`
 	LlmProfileName *string  `json:"llmProfileName,omitempty"`
 	Name           string   `json:"name"`
+
+	// Parent R68: the name of the theme this one is a sub-theme of (absent = top level)
+	Parent *string `json:"parent,omitempty"`
 }
 
 // WatchlistHoldings defines model for WatchlistHoldings.

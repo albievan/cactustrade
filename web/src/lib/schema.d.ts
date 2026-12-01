@@ -3261,6 +3261,8 @@ export interface components {
             industryId: number;
             instruments: number[];
             llmProfileName?: string;
+            /** @description R68: the name of the theme this one is a sub-theme of (absent = top level) */
+            parent?: string;
         };
         WatchlistFileAccount: {
             name: string;
@@ -3977,6 +3979,8 @@ export interface components {
             instruments: number[];
             /** @description the LLM reviewer profile for this theme's candidates (empty = the default profile) */
             llmProfileId?: string;
+            /** @description R68: the theme this one is a sub-theme of (empty = top level); at most 5 levels. Absent on an update keeps the current parent. */
+            parentId?: string;
         };
         ThemeShare: {
             /** Format: int64 */

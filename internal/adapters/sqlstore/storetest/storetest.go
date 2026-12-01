@@ -538,7 +538,7 @@ func Run(t *testing.T, s ports.Store) {
 		if _, err := th.Get(ctx, "th-bad"); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatal("a failed create left a theme behind")
 		}
-		semis := domain.Theme{ID: "th-2", AccountID: "acc-1", Name: "Semiconductors", IndustryID: 7, CreatedAt: t0, UpdatedAt: t0}
+		semis := domain.Theme{ID: "th-2", AccountID: "acc-1", Name: "Semiconductors", IndustryID: 7, CreatedAt: t0, UpdatedAt: t0, ParentID: "th-1"} // R68
 		if err := th.Create(ctx, semis); err != nil {
 			t.Fatal(err)
 		}
@@ -556,6 +556,16 @@ func Run(t *testing.T, s ports.Store) {
 		}
 		if g, _ := th.Get(ctx, "th-1"); g.Enabled || g.LLMProfileID != "" || len(g.Keywords) != 0 || len(g.Instruments) != 0 {
 			t.Fatalf("after Update = %+v", g)
+		}
+		if g, _ := th.Get(ctx, "th-2"); g.ParentID != "th-1" || g.Name != "Semiconductors" {
+			t.Fatalf("a sub-theme's parent = %+v", g)
+		}
+		semis.ParentID, semis.UpdatedAt = "", t0.Add(time.Minute)
+		if err := th.Update(ctx, semis); err != nil {
+			t.Fatal(err)
+		}
+		if g, _ := th.Get(ctx, "th-2"); g.ParentID != "" {
+			t.Fatalf("moved to the top = %+v", g)
 		}
 		if err := th.Update(ctx, domain.Theme{ID: "nope", Name: "x"}); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatal("Update missing")

@@ -80,15 +80,22 @@ func (s *Service) cachePicked(ctx context.Context, v domain.AccountView, ids []d
 }
 
 // SaveTheme creates (ID "") or updates a theme of the current account (trade access).
-func (s *Service) SaveTheme(ctx context.Context, p Principal, t domain.Theme) (ThemeView, error) {
-	saved, err := s.saveTheme(ctx, p, t)
+// parent is the theme to put it under (R68): nil keeps an existing theme's parent (a new one
+// goes to the top), "" moves it to the top.
+func (s *Service) SaveTheme(ctx context.Context, p Principal, t domain.Theme, parent *string) (ThemeView, error) {
+	if parent != nil {
+		t.ParentID = *parent
+	}
+	saved, err := s.saveTheme(ctx, p, t, parent != nil)
 	if err != nil {
 		return ThemeView{}, err
 	}
 	return s.themeView(ctx, saved), nil
 }
 
-func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme) (domain.Theme, error) {
+// saveTheme creates or updates t; setParent says whether t.ParentID is meant (else an existing
+// theme keeps its parent and a new one goes to the top).
+func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme, setParent bool) (domain.Theme, error) {
 	v, err := s.account(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return domain.Theme{}, err
@@ -105,6 +112,27 @@ func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme) (d
 			return domain.Theme{}, domain.Invalid("llmProfileId", "no such LLM reviewer profile")
 		}
 	}
+	all, err := s.d.Store.Themes().List(ctx, v.ID)
+	if err != nil {
+		return domain.Theme{}, fmt.Errorf("app.SaveTheme: %w", err)
+	}
+	var old domain.Theme
+	if t.ID != "" {
+		i := slices.IndexFunc(all, func(x domain.Theme) bool { return x.ID == t.ID })
+		if i < 0 {
+			return domain.Theme{}, fmt.Errorf("theme: %w", domain.ErrNotFound)
+		}
+		old = all[i]
+	}
+	switch {
+	case !setParent && t.ID != "":
+		t.ParentID = old.ParentID
+	case !setParent:
+		t.ParentID = ""
+	}
+	if err := domain.CheckThemeParent(all, t.ID, t.ParentID); err != nil {
+		return domain.Theme{}, err
+	}
 	if err := s.cachePicked(ctx, v, t.Instruments); err != nil {
 		return domain.Theme{}, err
 	}
@@ -118,10 +146,6 @@ func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme) (d
 		s.audit(ctx, p, "theme.create", t.ID, t.Name)
 		s.emitFor(ctx, v.ID, p.Username, "theme.created", domain.SeverityInfo, "Theme "+t.Name+" added", "")
 		return t, nil
-	}
-	old, err := s.d.Store.Themes().Get(ctx, t.ID)
-	if err != nil || old.AccountID != v.ID {
-		return domain.Theme{}, fmt.Errorf("theme: %w", domain.ErrNotFound)
 	}
 	t.CreatedAt = old.CreatedAt
 	if err := s.d.Store.Themes().Update(ctx, t); err != nil {
@@ -140,6 +164,19 @@ func (s *Service) DeleteTheme(ctx context.Context, p Principal, id string) error
 	t, err := s.d.Store.Themes().Get(ctx, id)
 	if err != nil || t.AccountID != v.ID {
 		return fmt.Errorf("theme: %w", domain.ErrNotFound)
+	}
+	// its sub-themes move up a level (R68): nothing under it is lost
+	all, err := s.d.Store.Themes().List(ctx, v.ID)
+	if err != nil {
+		return fmt.Errorf("app.DeleteTheme: %w", err)
+	}
+	for _, c := range all {
+		if c.ParentID == id {
+			c.ParentID, c.UpdatedAt = t.ParentID, s.d.Clock.Now().UTC()
+			if err := s.d.Store.Themes().Update(ctx, c); err != nil {
+				return fmt.Errorf("app.DeleteTheme: %w", err)
+			}
+		}
 	}
 	if err := s.d.Store.Themes().Delete(ctx, id); err != nil {
 		return fmt.Errorf("app.DeleteTheme: %w", err)

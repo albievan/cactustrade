@@ -19,8 +19,11 @@ type Theme struct {
 	Instruments []InstrumentID // picked by hand
 	// LLMProfileID is the reviewer profile for this theme's candidates ("" = the default).
 	LLMProfileID string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// ParentID is the theme this one is a sub-theme of ("" = a top-level theme; R68). Themes
+	// nest at most MaxThemeDepth levels.
+	ParentID  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Theme limits.
