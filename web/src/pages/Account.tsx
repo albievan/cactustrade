@@ -83,6 +83,13 @@ export function Account() {
             )}
             {intervals.map((i) => <option key={i.minutes} value={i.minutes}>{i.label}</option>)}
           </select>
+          <div className="form-check mt-2">
+            <input className="form-check-input" type="checkbox" id="n-alerts-now" checked={profile.alertsAtOnce} disabled={!profile.notify.alerts}
+              onChange={(e) => setProfile({ ...profile, alertsAtOnce: e.target.checked })} />
+            <label className="form-check-label" htmlFor="n-alerts-now">
+              Send alerts at once <span className="text-secondary small">— each alert in its own e-mail straight away, not in the summary</span>
+            </label>
+          </div>
           <div className="form-text">
             Updates are gathered into one e-mail (a clear HTML summary, with plain text for mail apps that show no HTML) at most
             this often; nothing is sent when nothing happened. For the trading accounts you own or that are shared with you. An

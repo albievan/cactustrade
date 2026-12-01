@@ -7,7 +7,7 @@ const me = {
   user: { id: "1", username: "vera", role: "operator", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },
   permissions: ["view"], via: "session", csrfToken: "c",
 };
-const profile = { email: "vera@example.com", notify: { trades: true, watchlist: false, alerts: true }, notifyIntervalMinutes: 5 };
+const profile = { email: "vera@example.com", notify: { trades: true, watchlist: false, alerts: true }, notifyIntervalMinutes: 5, alertsAtOnce: false };
 
 // serve answers the profile endpoints; a PUT answers refusal when given, else the body back.
 function serve(refusal?: { status: number; body: unknown }) {
@@ -20,7 +20,7 @@ function serve(refusal?: { status: number; body: unknown }) {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       puts.push(body);
       if (refusal) return json(refusal.body, refusal.status);
-      return json({ email: body.email, notify: body.notify, notifyIntervalMinutes: body.notifyIntervalMinutes });
+      return json({ email: body.email, notify: body.notify, notifyIntervalMinutes: body.notifyIntervalMinutes, alertsAtOnce: body.alertsAtOnce });
     }
     if (url.endsWith("/api/v1/me/profile")) return json(profile);
     return json({}, 404);
@@ -65,8 +65,9 @@ describe("Account e-mail (PLAN 7.1.11)", () => {
     expect(sel.value).toBe("5");
     expect(Array.from(sel.options).map((o) => o.text)).toEqual(["1 minute", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours", "1 day"]);
     fireEvent.change(sel, { target: { value: "60" } });
+    fireEvent.click(screen.getByLabelText(/Send alerts at once/));
     fireEvent.click(screen.getByRole("button", { name: "Save e-mail settings" }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]).toMatchObject({ notifyIntervalMinutes: 60 });
+    expect(puts[0]).toMatchObject({ notifyIntervalMinutes: 60, alertsAtOnce: true });
   });
 });

@@ -19,7 +19,85 @@ import (
 // statements) are not summaries: they still go at once.
 
 func notifyIntervalKey(userID string) string { return "user." + userID + ".notify_interval" }
-func digestKey(userID string) string         { return "user." + userID + ".digest_at" }
+func alertsNowKey(userID string) string      { return "user." + userID + ".alerts_now" }
+
+// alertsAtOnce reports the user's choice to get alerts in their own e-mail at once instead of
+// in the summary (R67 option; off by default).
+func (s *Service) alertsAtOnce(ctx context.Context, userID string) bool {
+	v, err := s.d.Store.Settings().Get(ctx, alertsNowKey(userID))
+	return err == nil && v == "1"
+}
+
+// mailAlertNow e-mails an alert at once to the users who can see it, asked for alerts and
+// chose to get them at once (the summary then leaves it out). Other events wait for the
+// summary. Failures are logged.
+func (s *Service) mailAlertNow(ctx context.Context, e domain.Event) {
+	if domain.CategoryOf(e) != domain.NotifyAlerts {
+		return
+	}
+	users, err := s.eventAudience(ctx, e)
+	if err != nil {
+		s.d.Log.WarnContext(ctx, "alert e-mail: finding the users failed", "event", e.Kind, "err", err)
+		return
+	}
+	name := ""
+	if e.AccountID != "" {
+		if a, err := s.d.Store.Accounts().Get(ctx, e.AccountID); err == nil {
+			name = a.Name
+		}
+	}
+	for _, u := range users {
+		if u.Disabled || u.PendingActivation || u.Email == "" || !s.notifyPrefs(ctx, u.ID)[domain.NotifyAlerts] || !s.alertsAtOnce(ctx, u.ID) {
+			continue
+		}
+		d := domain.Digest{
+			Username: u.Username, From: e.At, To: e.At, Items: []domain.DigestItem{{Event: e, AccountName: name}},
+			AppURL: s.cfg.PublicURL, Interval: s.notifyInterval(ctx, u.ID), AlertsNow: true,
+		}
+		subject, text, html, err := d.Render()
+		if err != nil {
+			s.d.Log.ErrorContext(ctx, "alert e-mail: rendering failed", "user", u.ID, "err", err)
+			continue
+		}
+		now := s.d.Clock.Now().UTC()
+		m := domain.OutboxMail{Mail: domain.Mail{ID: s.d.Random.ID(), To: u.Email, Subject: subject, Body: text, HTML: html}, CreatedAt: now, NextAt: now}
+		if err := s.d.Store.Outbox().Enqueue(ctx, m); err != nil {
+			s.d.Log.ErrorContext(ctx, "alert e-mail: outbox write failed", "user", u.ID, "err", err)
+		}
+	}
+}
+
+// eventAudience is the users who see an event: its account's owner and the users it is
+// shared with, or for a system-wide event the administrators.
+func (s *Service) eventAudience(ctx context.Context, e domain.Event) ([]domain.User, error) {
+	if e.AccountID == "" {
+		all, err := s.d.Store.Users().List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return slices.DeleteFunc(all, func(u domain.User) bool { return !u.Role.Allows(domain.PermManageSettings) }), nil
+	}
+	a, err := s.d.Store.Accounts().Get(ctx, e.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{a.OwnerID}
+	shares, err := s.d.Store.Accounts().Shares(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, sh := range shares {
+		ids = append(ids, sh.UserID)
+	}
+	var out []domain.User
+	for _, id := range ids {
+		if u, err := s.d.Store.Users().Get(ctx, id); err == nil {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+func digestKey(userID string) string { return "user." + userID + ".digest_at" }
 
 // digestFetch is how many of a user's newest events one summary looks at.
 const digestFetch = 500
@@ -80,6 +158,7 @@ func (s *Service) SendDigests(ctx context.Context) (int, error) {
 			continue
 		}
 		interval := s.notifyInterval(ctx, u.ID)
+		alertsSent := s.alertsAtOnce(ctx, u.ID) // those went out at once already
 		if now.Sub(last) < time.Duration(interval)*time.Minute {
 			continue
 		}
@@ -90,7 +169,8 @@ func (s *Service) SendDigests(ctx context.Context) (int, error) {
 		}
 		var items []domain.DigestItem
 		for _, e := range evs { // newest first
-			if !e.At.After(last) || e.At.After(now) || !prefs[domain.CategoryOf(e)] {
+			cat := domain.CategoryOf(e)
+			if !e.At.After(last) || e.At.After(now) || !prefs[cat] || (alertsSent && cat == domain.NotifyAlerts) {
 				continue
 			}
 			if e.AccountID == "" && !u.Role.Allows(domain.PermManageSettings) {

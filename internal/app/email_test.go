@@ -777,3 +777,49 @@ func TestDigestInterval(t *testing.T) {
 		t.Fatal("garbage interval used")
 	}
 }
+
+// R67 option: a user who chose it gets alerts in their own e-mail at once (and not again in
+// the summary); trades still wait for the summary; others get alerts in the summary.
+func TestAlertsAtOnce(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withMail(t)
+	acct, err := e.svc.CreateAccount(ctx, e.admin, "Main", domain.ModeDemo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vera := e.user(t, "vera", domain.RoleOperator)
+	_ = e.svc.ShareAccount(ctx, e.admin, acct.ID, "vera", domain.AccessView)
+	p, err := e.svc.SetMyProfile(ctx, e.admin, Profile{Email: "admin@example.com", Notify: domain.DefaultNotifyPrefs(), AlertsAtOnce: true}, "admin password 1")
+	if err != nil || !p.AlertsAtOnce {
+		t.Fatalf("profile %+v %v", p, err)
+	}
+	if _, err := e.svc.SetMyProfile(ctx, vera, Profile{Email: "vera@example.com", Notify: domain.DefaultNotifyPrefs()}, "vera password!"); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.svc.SendDigests(ctx)
+	e.clock.T = e.clock.T.Add(time.Second)
+	e.svc.emitFor(ctx, acct.ID, "agent", "limit.daily", domain.SeverityWarning, "Daily loss limit reached", "entries stop")
+	e.svc.emitFor(ctx, acct.ID, "agent", "order.filled", domain.SeverityInfo, "Bought AAPL", "")
+	out, _ := e.svc.Outbox(ctx, e.admin, 0)
+	if len(out) != 1 || out[0].To != "admin@example.com" || out[0].Subject != "cactusTrade: Daily loss limit reached" ||
+		!strings.Contains(out[0].HTML, ">Alert<") || !strings.Contains(out[0].Body, "You get alerts at once") {
+		t.Fatalf("at once %+v", out)
+	}
+	e.clock.T = e.clock.T.Add(5 * time.Minute)
+	if n, _ := e.svc.SendDigests(ctx); n != 2 {
+		t.Fatalf("summaries %d", n)
+	}
+	out, _ = e.svc.Outbox(ctx, e.admin, 0)
+	got := map[string]string{}
+	for _, m := range out {
+		if !strings.Contains(m.Subject, "Daily loss limit reached") || m.To == "vera@example.com" {
+			got[m.To] = m.Body
+		}
+	}
+	if !strings.Contains(got["admin@example.com"], "Bought AAPL") || strings.Contains(got["admin@example.com"], "Daily loss") {
+		t.Fatalf("admin's summary repeats the alert or lacks the trade:\n%s", got["admin@example.com"])
+	}
+	if !strings.Contains(got["vera@example.com"], "Daily loss limit reached") || !strings.Contains(got["vera@example.com"], "Bought AAPL") {
+		t.Fatalf("vera's summary:\n%s", got["vera@example.com"])
+	}
+}

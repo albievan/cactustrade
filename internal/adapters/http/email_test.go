@@ -76,7 +76,7 @@ func TestEmailEndpoints(t *testing.T) {
 		t.Fatalf("profile %d %v", code, p)
 	}
 	// R67: the summary interval, 1-1440 minutes
-	if code, p, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"","notify":{"trades":true,"watchlist":false,"alerts":true},"notifyIntervalMinutes":30}`, csrf...); code != 200 || p["notifyIntervalMinutes"] != 30.0 {
+	if code, p, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"","notify":{"trades":true,"watchlist":false,"alerts":true},"notifyIntervalMinutes":30,"alertsAtOnce":true}`, csrf...); code != 200 || p["notifyIntervalMinutes"] != 30.0 || p["alertsAtOnce"] != true {
 		t.Fatalf("interval %d %v", code, p)
 	}
 	if code, _, _ := x.do("PUT", "/api/v1/me/profile", `{"email":"","notify":{"trades":true,"watchlist":false,"alerts":true},"notifyIntervalMinutes":0}`, csrf...); code != 400 {

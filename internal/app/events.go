@@ -39,7 +39,9 @@ func (s *Service) emitEvent(ctx context.Context, e domain.Event) {
 	// After the write (attempted): a live viewer still learns of a kill when the database
 	// is down; the feed has it once the write succeeds.
 	s.publish(BusEvent, e.At, e)
-	// E-mail: SendDigests gathers the stored events into one summary per interval (R67).
+	// E-mail: SendDigests gathers the stored events into one summary per interval (R67); an
+	// alert goes at once to the users who chose that.
+	s.mailAlertNow(ctx, e)
 }
 
 // Live bus event types (PLAN 6.6b). Each event's Data names its account (BusAccount).

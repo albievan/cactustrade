@@ -82,7 +82,7 @@ func (s *Server) ListOutbox(w http.ResponseWriter, r *http.Request) {
 func toProfile(p app.Profile) Profile {
 	return Profile{Email: p.Email, Notify: NotifyPrefs{
 		Trades: p.Notify[domain.NotifyTrades], Watchlist: p.Notify[domain.NotifyWatchlist], Alerts: p.Notify[domain.NotifyAlerts],
-	}, NotifyIntervalMinutes: p.IntervalMinutes}
+	}, NotifyIntervalMinutes: p.IntervalMinutes, AlertsAtOnce: p.AlertsAtOnce}
 }
 
 // GetMyProfile returns the caller's e-mail and notification choices.
@@ -113,7 +113,7 @@ func (s *Server) SetMyProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.svc.SetMyProfile(r.Context(), st.principal, app.Profile{Email: req.Email, Notify: domain.NotifyPrefs{
 		domain.NotifyTrades: req.Notify.Trades, domain.NotifyWatchlist: req.Notify.Watchlist, domain.NotifyAlerts: req.Notify.Alerts,
-	}, IntervalMinutes: intOr0(req.NotifyIntervalMinutes)}, pw)
+	}, IntervalMinutes: intOr0(req.NotifyIntervalMinutes), AlertsAtOnce: req.AlertsAtOnce != nil && *req.AlertsAtOnce}, pw)
 	if pw != "" {
 		switch {
 		case err == nil:

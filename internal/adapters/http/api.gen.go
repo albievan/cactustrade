@@ -3598,6 +3598,9 @@ type Problem struct {
 
 // Profile defines model for Profile.
 type Profile struct {
+	// AlertsAtOnce R67: alerts come in their own e-mail at once instead of in the summary
+	AlertsAtOnce bool `json:"alertsAtOnce"`
+
 	// Email empty = no e-mail
 	Email  string      `json:"email"`
 	Notify NotifyPrefs `json:"notify"`
@@ -3608,6 +3611,9 @@ type Profile struct {
 
 // ProfileInput defines model for ProfileInput.
 type ProfileInput struct {
+	// AlertsAtOnce absent = false
+	AlertsAtOnce *bool `json:"alertsAtOnce,omitempty"`
+
 	// CurrentPassword Your current password; required when the e-mail address changes, never stored or returned
 	CurrentPassword *string `json:"currentPassword,omitempty"`
 

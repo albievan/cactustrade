@@ -456,7 +456,8 @@ what to be e-mailed about (trades, watchlist changes, alerts) under **Your accou
 often: updates come as **one summary e-mail** (a clear HTML layout, with plain text for mail
 apps without HTML) at most every 5 minutes by default, or 1 minute to 1 day as chosen; nothing
 is sent when nothing happened. Password-reset links, invitations, statements and two safety
-notices (a real-money gate armed or disarmed, a data reset) still go at once. Mail waits
+notices (a real-money gate armed or disarmed, a data reset) still go at once. Tick **Send alerts at once**
+to get each alert in its own e-mail straight away instead of in the summary. Mail waits
 in an outbox and is retried; the outbox is on the E-mail page (envelopes only: a mail with a
 link has its body blanked once sent).
 

@@ -50,6 +50,8 @@ type Digest struct {
 	// AppURL is the server's public address ("" = no link).
 	AppURL   string
 	Interval int // minutes
+	// AlertsNow marks a single alert sent at once (the user's choice), not a summary.
+	AlertsNow bool
 }
 
 // digestSection is the events of one account, as the template shows them.
@@ -141,8 +143,8 @@ func (d Digest) Render() (subject, text, html string, err error) {
 	if d.AppURL != "" {
 		fmt.Fprintf(&t, "\nOpen cactusTrade: %s\n", d.AppURL)
 	}
-	fmt.Fprintf(&t, "\nYou get one summary every %s at most. Change it, or which updates you get, under Your account in cactusTrade.\n"+
-		"cactusTrade is software, not financial advice — trading can lose money.\n", intervalText(d.Interval))
+	fmt.Fprintf(&t, "\n%s Change it, or which updates you get, under Your account in cactusTrade.\n"+
+		"cactusTrade is software, not financial advice — trading can lose money.\n", d.why())
 
 	var tiles []digestCount
 	for _, c := range []struct {
@@ -156,13 +158,29 @@ func (d Digest) Render() (subject, text, html string, err error) {
 	}
 	var b bytes.Buffer
 	err = digestTemplate.Execute(&b, map[string]any{
-		"User": d.Username, "Day": day, "Window": window, "N": n, "Plural": sfx(n), "Tiles": tiles,
-		"Sections": sections, "More": d.More, "AppURL": d.AppURL, "Interval": intervalText(d.Interval),
+		"User": d.Username, "Day": day, "AlertsNow": d.AlertsNow, "Window": window, "N": n, "Plural": sfx(n), "Tiles": tiles,
+		"Sections": sections, "More": d.More, "AppURL": d.AppURL, "Why": d.why(), "Heading": d.heading(n),
 	})
 	if err != nil {
 		return "", "", "", fmt.Errorf("domain.Digest: %w", err)
 	}
 	return subject, t.String(), b.String(), nil
+}
+
+// why says in the footer why the user gets this mail.
+func (d Digest) why() string {
+	if d.AlertsNow {
+		return "You get alerts at once, as you chose; other updates come in a summary every " + intervalText(d.Interval) + " at most."
+	}
+	return "You get one summary every " + intervalText(d.Interval) + " at most."
+}
+
+// heading is the summary's headline.
+func (d Digest) heading(n int) string {
+	if d.AlertsNow {
+		return "Alert"
+	}
+	return strconv.Itoa(n) + " update" + sfx(n)
 }
 
 // sfx is "s" unless n is 1.
@@ -198,10 +216,10 @@ var digestTemplate = template.Must(template.New("digest").Parse(`<!doctype html>
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e3dccd;">
 <tr><td style="background:#2f7d4f;padding:20px 28px;">
 <span style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.3px;">cactus<span style="color:#c9f0d6;">trade</span></span>
-<div style="font-size:13px;color:#d8efe0;margin-top:4px;">Your summary · {{.Day}}</div>
+<div style="font-size:13px;color:#d8efe0;margin-top:4px;">{{if .AlertsNow}}Alert{{else}}Your summary{{end}} · {{.Day}}</div>
 </td></tr>
 <tr><td style="padding:24px 28px 8px;">
-<div style="font-size:18px;font-weight:700;">{{.N}} update{{.Plural}}</div>
+<div style="font-size:18px;font-weight:700;">{{.Heading}}</div>
 <div style="font-size:14px;color:#5b665f;margin-top:2px;">between {{.Window}}, for {{.User}}</div>
 </td></tr>
 {{if .Tiles}}<tr><td style="padding:12px 28px 4px;">
@@ -225,7 +243,7 @@ var digestTemplate = template.Must(template.New("digest").Parse(`<!doctype html>
 <a href="{{.AppURL}}" style="display:inline-block;background:#2f7d4f;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 22px;border-radius:8px;">Open cactusTrade</a>
 </td></tr>{{end}}
 <tr><td style="padding:24px 28px 26px;font-size:12px;color:#7a847d;line-height:1.5;border-top:1px solid #f0ebe1;">
-You get one summary every {{.Interval}} at most. Change how often, or which updates you get, under <strong>Your account</strong> in cactusTrade.<br>
+{{.Why}} Change it, or which updates you get, under <strong>Your account</strong> in cactusTrade.<br>
 cactusTrade is software, not financial advice — trading can lose money.
 </td></tr>
 </table></td></tr></table></body></html>

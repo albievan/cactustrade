@@ -351,6 +351,8 @@ type Profile struct {
 	Notify domain.NotifyPrefs
 	// IntervalMinutes is how often at most the summary e-mail is sent (R67; 0 = the default).
 	IntervalMinutes int
+	// AlertsAtOnce sends alerts in their own e-mail at once instead of in the summary.
+	AlertsAtOnce bool
 }
 
 // MyProfile returns the caller's e-mail and notification choices.
@@ -359,7 +361,7 @@ func (s *Service) MyProfile(ctx context.Context, p Principal) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	return Profile{Email: u.Email, Notify: s.notifyPrefs(ctx, u.ID), IntervalMinutes: s.notifyInterval(ctx, u.ID)}, nil
+	return Profile{Email: u.Email, Notify: s.notifyPrefs(ctx, u.ID), IntervalMinutes: s.notifyInterval(ctx, u.ID), AlertsAtOnce: s.alertsAtOnce(ctx, u.ID)}, nil
 }
 
 // SetMyProfile changes the caller's e-mail and notification choices (web session; audited).
@@ -430,6 +432,9 @@ func (s *Service) SetMyProfile(ctx context.Context, p Principal, pr Profile, cur
 		return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 	}
 	if err := s.d.Store.Settings().Set(ctx, notifyIntervalKey(u.ID), strconv.Itoa(pr.IntervalMinutes), s.d.Clock.Now().UTC()); err != nil {
+		return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
+	}
+	if err := s.d.Store.Settings().Set(ctx, alertsNowKey(u.ID), map[bool]string{true: "1", false: "0"}[pr.AlertsAtOnce], s.d.Clock.Now().UTC()); err != nil {
 		return Profile{}, fmt.Errorf("app.SetMyProfile: %w", err)
 	}
 	return s.MyProfile(ctx, p)
