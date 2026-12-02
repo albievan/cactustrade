@@ -103,6 +103,15 @@ export function Layout() {
           <ExchangeLights />
         </span>
         <span className="flex-grow-1" />
+        {/* R74: shortcuts to the two pages used most, compressed to icons */}
+        <nav className="btn-group btn-group-sm head-shortcuts" aria-label="Shortcuts">
+          <NavLink to="/" end className={({ isActive }) => "btn btn-outline-secondary" + (isActive ? " active" : "")} title="Dashboard" aria-label="Dashboard">
+            <i className="bi bi-speedometer2" />
+          </NavLink>
+          <NavLink to="/risk" className={({ isActive }) => "btn btn-outline-secondary" + (isActive ? " active" : "")} title="Risk limits" aria-label="Risk limits">
+            <i className="bi bi-shield-check" />
+          </NavLink>
+        </nav>
         <EventsBell />
         {prefsFailed && (
           <span className="text-secondary" role="status" title="Your view choices could not be loaded from or saved to the server just now. They are kept in this browser and saved again shortly.">

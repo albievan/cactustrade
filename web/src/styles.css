@@ -121,6 +121,8 @@ body[data-mode=real] .shell { outline: 4px solid var(--real); outline-offset: -4
 /* D54: a green label per exchange open for trade, in the header */
 .head-status { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: nowrap; min-width: 0; }
 .app-head .btn, .app-head .brand-version { white-space: nowrap; }
+.head-shortcuts .btn { padding-inline: .45rem; }
+body[data-mode=real] .app-head .head-shortcuts .btn.active { background: rgba(255,255,255,.25); }
 .account-switch { max-width: 15rem; }
 /* a crowded desktop header drops "· until 16:30" (the tooltip keeps it; a phone has its own row) */
 @media (min-width: 701px) and (max-width: 1250px) { .exchange-label .until { display: none; } }

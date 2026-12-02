@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { useState } from "react";
@@ -41,6 +41,28 @@ describe("Layout", () => {
     const backups = screen.getAllByRole("link").find((l) => l.textContent === "Backups");
     expect(backups).toHaveAttribute("href", "/backups");
     expect(backups?.querySelector("i.bi-archive")).not.toBeNull();
+  });
+
+  it("has compact shortcuts to the Dashboard and Risk limits in the header (R74)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json(status);
+      if (url.endsWith("/api/v1/accounts")) return json([]);
+      if (url.includes("/api/v1/events")) return json({ events: [], unseen: 0 });
+      return new Response("{}", { status: 404 });
+    });
+    render(<MemoryRouter initialEntries={["/risk"]}><SessionProvider><ModeProvider><Layout /></ModeProvider></SessionProvider></MemoryRouter>);
+    const bar = await screen.findByRole("navigation", { name: "Shortcuts" });
+    const dash = within(bar).getByRole("link", { name: "Dashboard" });
+    const risk = within(bar).getByRole("link", { name: "Risk limits" });
+    expect(dash).toHaveAttribute("href", "/");
+    expect(risk).toHaveAttribute("href", "/risk");
+    expect(risk).toHaveClass("active");
+    expect(dash).not.toHaveClass("active");
+    expect(dash.querySelector("i.bi-speedometer2")).not.toBeNull();
+    expect(risk.querySelector("i.bi-shield-check")).not.toBeNull();
   });
 
   it("shows Backups only to admins (settings.write)", async () => {
