@@ -126,6 +126,10 @@ Not used: `POST /equity/orders/limit`, `/stop_limit` (D41), pies, `GET /equity/m
   `quantityAvailableForTrading`, and cactusTrade refuses such a sell itself);
 - GOOD_TILL_CANCEL across sessions (T12);
 - `quantityAvailableForTrading` while a stop is open (T13).
+- for a USD share on a GBP account (D75): the currency of `filledValue` and of history's fill
+  `price` (cactusTrade assumes dollars: a fill read in pounds fails the 200 bp fill check and is
+  sold at once, fail closed), the rate Trading 212 converts at against eToro's GBP/USD, and the
+  conversion fee charged (T14).
 
 ## Used by cactusTrade (R45.10, 2026-11-28)
 

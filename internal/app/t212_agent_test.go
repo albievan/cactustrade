@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -555,4 +556,104 @@ func (x *t212X) order(t *testing.T, id string) domain.Order {
 		t.Fatal(err)
 	}
 	return o
+}
+
+// D75 (owner, 2026-12-02: "Allow US shares with FX"): a USD share on the GBP practice account
+// is bought at eToro's GBP/USD rate with the margin against the account; the size, the
+// reservation and the cash it may use stay in GBP. No usable rate, no entry.
+func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
+	const aapl = "AAPL_US_EQ"
+	const gbpusd = domain.InstrumentID(7001)
+	setup := func(t *testing.T) *t212Agent {
+		t.Helper()
+		x := newT212X(t)
+		x.svc.d.Calendar = openCalendar{} // New York in session too
+		if _, err := x.svc.AddToWatchlist(x.ctx, x.owner, 2); err != nil {
+			t.Fatalf("AAPL on a GBP account: %v", err)
+		}
+		if _, err := x.svc.ConfirmT212Match(x.ctx, x.owner, 2); err != nil {
+			t.Fatal(err)
+		}
+		x.sim.Prices[aapl] = 100_000_000
+		x.sim.FXRate = 80_000_000 // Trading 212 converts at 80 p per dollar
+		ag := &t212Agent{t212X: x, m: &agentMarket{clock: x.clock, found: []domain.Instrument{{ID: gbpusd, Symbol: "GBPUSD"}}}}
+		ag.cand = func(id domain.InstrumentID) *domain.Candidate {
+			if id != 2 {
+				return nil
+			}
+			return &domain.Candidate{
+				Instrument: 2, Direction: domain.Long, Playbook: "trend_breakout", Reason: "test",
+				Entry: 100_000_000, StopLossRate: 97_000_000, TakeProfitRate: 106_000_000, SuggestedSize: 2_000_00,
+			}
+		}
+		ag.m.setQuote(1, 199_900_000, 200_000_000)
+		ag.m.setQuote(2, 99_900_000, 100_000_000)
+		ag.m.setQuote(gbpusd, 1_250_000, 1_250_200) // GBP/USD 1.2500 / 1.2502
+		x.svc.d.Market = ag.m
+		x.svc.evalOverride = func(id domain.InstrumentID, _ []domain.Candle) strategy.Decision {
+			if c := ag.cand(id); c != nil {
+				return strategy.Decision{Candidate: c}
+			}
+			return strategy.Decision{Reason: "no signal (test)"}
+		}
+		ag.limits(t, func(*domain.RiskLimits) {})
+		if r, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || !r.OK {
+			t.Fatalf("reconcile = %+v %v", r, err)
+		}
+		if _, err := x.svc.StartAgent(x.ctx, x.owner, x.a.ID); err != nil {
+			t.Fatal(err)
+		}
+		return ag
+	}
+
+	t.Run("enters at the converted size", func(t *testing.T) {
+		ag := setup(t)
+		tr := ag.tick(t)
+		if tr.Entries != 1 {
+			t.Fatalf("trace %+v", tr)
+		}
+		buys := intentsOf(ag.sim, domain.T212Buy, domain.T212Market)
+		// $100 at 80.4 p/$ (1.25 bid + 0.5 %) = £80.40 a share, at most £2 000 ÷ (£80.40 × 1.02) = 24 whole shares
+		per := domain.Micros(8_040_000_000)
+		if len(buys) != 1 || buys[0].Ticker != aapl || buys[0].Quantity <= 0 || buys[0].Quantity%1_000_000 != 0 ||
+			buys[0].Quantity > domain.T212Quantity(2_000_00, per, false) {
+			t.Fatalf("buys %+v", buys)
+		}
+		o := ag.orders(t, domain.OrderOpen)[0]
+		// reserved at the converted price per share (not at $1 = £1, nor at 1 p)
+		if o.Amount != domain.T212Reserve(o.Quantity, per) || o.Amount > 2_000_00 || o.Entry != 100_000_000 || o.State != domain.OrderFilled {
+			t.Fatalf("order %+v (want reserve %s)", o, domain.T212Reserve(o.Quantity, per))
+		}
+		// Trading 212 took less than was reserved (it converted at 80 p, the reservation at 80.4 p + 2 %)
+		if spent := domain.Cents(int64(o.Quantity) / 1_000_000 * 100 * 80); o.Amount < spent {
+			t.Fatalf("reserved %s, below what the buy cost %s", o.Amount, spent)
+		}
+		if !strings.Contains(fmt.Sprint(tr.Instruments), "GBP/USD") {
+			t.Fatalf("the trace does not say the rate: %+v", tr.Instruments)
+		}
+		if stops := ag.activeStops(t); len(stops) != 1 || stops[0].StopPrice >= 100_000_000 {
+			t.Fatalf("stop (in dollars, below the entry) %+v", stops)
+		}
+	})
+	for name, spoil := range map[string]func(ag *t212Agent){
+		"stale rate": func(ag *t212Agent) {
+			ag.m.ageOf = map[domain.InstrumentID]time.Duration{gbpusd: FXMaxAge + time.Minute}
+		},
+		"no pair":      func(ag *t212Agent) { ag.m.found = nil },
+		"crossed rate": func(ag *t212Agent) { ag.m.setQuote(gbpusd, 1_250_300, 1_250_200) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ag := setup(t)
+			spoil(ag) // before the tick: nothing else reads the market yet
+			tr := ag.tick(t)
+			if tr.Entries != 0 || len(intentsOf(ag.sim, domain.T212Buy, domain.T212Market)) != 0 {
+				t.Fatalf("entered without a usable rate: %+v", tr)
+			}
+			// refused for the rate, not for anything else
+			i := slices.IndexFunc(tr.Instruments, func(x InstrumentTrace) bool { return x.Instrument == 2 })
+			if i < 0 || !strings.Contains(fmt.Sprint(tr.Instruments[i].Checks), "GBP/USD") && !strings.Contains(fmt.Sprint(tr.Instruments[i].Checks), "GBPUSD") {
+				t.Fatalf("not refused for the rate: %+v", tr.Instruments)
+			}
+		})
+	}
 }

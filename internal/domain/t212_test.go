@@ -307,17 +307,71 @@ func TestT212PriceScale(t *testing.T) {
 			t.Errorf("error %v is not ErrInvalid", err)
 		}
 	}
-	if g, err := T212MinorPerShare(189_100_000, "USD", "USD"); err != nil || g != 18_910_000_000 {
+	usd, _ := T212SameRate("USD", "USD")
+	gbx, _ := T212SameRate("GBX", "GBP")
+	if g, err := T212MinorPerShare(189_100_000, usd); err != nil || g != 18_910_000_000 {
 		t.Fatalf("USD per share = %d %v", g, err)
 	}
-	if g, err := T212MinorPerShare(250_500_000, "GBX", "GBP"); err != nil || g != 250_500_000 {
+	if g, err := T212MinorPerShare(250_500_000, gbx); err != nil || g != 250_500_000 {
 		t.Fatalf("GBX per share = %d %v", g, err)
 	}
-	if _, err := T212MinorPerShare(0, "USD", "USD"); !errors.Is(err, ErrInvalid) {
+	if _, err := T212MinorPerShare(0, usd); !errors.Is(err, ErrInvalid) {
 		t.Fatal("zero price accepted")
 	}
-	if _, err := T212MinorPerShare(1, "USD", "GBP"); !errors.Is(err, ErrInvalid) {
-		t.Fatal("USD on GBP accepted")
+	if _, err := T212MinorPerShare(1, T212Rate{}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("no rate accepted")
+	}
+	if _, err := T212SameRate("USD", "GBP"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("USD on GBP has a rate without a conversion")
+	}
+}
+
+// D75: a USD share on a GBP account trades at eToro's GBP/USD rate, with a margin against
+// the account on each side; anything else stays refused.
+func TestT212FXRate(t *testing.T) {
+	now := time.Date(2026, 12, 2, 14, 0, 0, 0, time.UTC)
+	q := Quote{Bid: 1_250_000, Ask: 1_250_200, At: now.Add(-time.Minute)} // GBP/USD 1.2500 / 1.2502
+	r, err := T212FXRate(q, now, 15*time.Minute)
+	// Up = 100 p ÷ 1.25 × 1.005 = 80.4 p per dollar; Down = 100 ÷ 1.2502 × 0.995 = 79.587266 p
+	if err != nil || r.Up != 80_400_000 || r.Down != 79_587_266 || !r.FX {
+		t.Fatalf("rate %+v %v", r, err)
+	}
+	// $189.10 costs at most 15 203.64 p (£152.04) per share
+	if g, err := T212MinorPerShare(189_100_000, r); err != nil || g != 15_203_640_000 {
+		t.Fatalf("USD on GBP per share = %d %v", g, err)
+	}
+	for name, bad := range map[string]Quote{
+		"stale":   {Bid: 1_250_000, Ask: 1_250_200, At: now.Add(-16 * time.Minute)},
+		"future":  {Bid: 1_250_000, Ask: 1_250_200, At: now.Add(time.Minute)},
+		"delayed": {Bid: 1_250_000, Ask: 1_250_200, At: now, Delayed: true},
+		"crossed": {Bid: 1_250_300, Ask: 1_250_200, At: now},
+		"no bid":  {Ask: 1_250_200, At: now},
+		"no time": {Bid: 1_250_000, Ask: 1_250_200},
+	} {
+		if _, err := T212FXRate(bad, now, 15*time.Minute); err == nil {
+			t.Errorf("%s rate accepted", name)
+		}
+	}
+	for _, tc := range []struct {
+		instr, acct string
+		fx, ok      bool
+	}{
+		{"USD", "GBP", true, true},
+		{"usd", " gbp", true, true},
+		{"USD", "USD", false, true},
+		{"GBX", "GBP", false, true},
+		{"GBP", "GBP", false, true},
+		{"GBX", "USD", false, false},
+		{"EUR", "GBP", false, false},
+		{"USD", "EUR", false, false},
+		{"EUR", "EUR", false, false},
+	} {
+		if g := T212NeedsFX(tc.instr, tc.acct); g != tc.fx {
+			t.Errorf("T212NeedsFX(%q, %q) = %v", tc.instr, tc.acct, g)
+		}
+		if err := T212CurrencyOK(tc.instr, tc.acct); (err == nil) != tc.ok {
+			t.Errorf("T212CurrencyOK(%q, %q) = %v", tc.instr, tc.acct, err)
+		}
 	}
 }
 
@@ -394,8 +448,11 @@ func TestT212QuantityWithinCash(t *testing.T) {
 }
 
 func TestT212CostCheck(t *testing.T) {
-	us := T212CostInput{Market: MarketNYSE, Quantity: 10 * wholeShare, Bid: 99_900_000, Ask: 100_000_000, TakeProfit: 102_000_000, InstrumentCurrency: "USD", AccountCurrency: "USD"}
-	lse := T212CostInput{Market: MarketLSE, Quantity: 100 * wholeShare, Bid: 249_000_000, Ask: 250_000_000, TakeProfit: 256_000_000, InstrumentCurrency: "GBX", AccountCurrency: "GBP"}
+	us := T212CostInput{Market: MarketNYSE, Quantity: 10 * wholeShare, Bid: 99_900_000, Ask: 100_000_000, TakeProfit: 102_000_000, Rate: T212Rate{Up: 100_000_000, Down: 100_000_000}}
+	lse := T212CostInput{Market: MarketLSE, Quantity: 100 * wholeShare, Bid: 249_000_000, Ask: 250_000_000, TakeProfit: 256_000_000, Rate: T212Rate{Up: 1_000_000, Down: 1_000_000}}
+	// D75: the US share on a GBP account at 80 p/$ for costs and 78 p/$ for the gain
+	fx := us
+	fx.Rate = T212Rate{Up: 80_000_000, Down: 78_000_000, FX: true}
 	tests := []struct {
 		name   string
 		in     T212CostInput
@@ -419,7 +476,12 @@ func TestT212CostCheck(t *testing.T) {
 		{"crossed quote", us, func(in *T212CostInput) { in.Bid = 101_000_000 }, false, 0, 0},
 		{"no bid", us, func(in *T212CostInput) { in.Bid = 0 }, false, 0, 0},
 		{"no quantity", us, func(in *T212CostInput) { in.Quantity = 0 }, false, 0, 0},
-		{"USD on a GBP account", us, func(in *T212CostInput) { in.AccountCurrency = "GBP" }, false, 0, 0},
+		{"no rate", us, func(in *T212CostInput) { in.Rate = T212Rate{} }, false, 0, 0},
+		{"rate sides crossed", us, func(in *T212CostInput) { in.Rate.Down = in.Rate.Up + 1 }, false, 0, 0},
+		// gain 10 × $2 × 78 p = 1 560 p; spread 10 × $0.20 × 80 p = 160 p; fee 0.15 % of 10 × $202 × 80 p = 242.4 → 243 p.
+		{"US on a GBP account pays the conversion fee", fx, func(*T212CostInput) {}, true, 403, 1560},
+		// gain 10 × $0.30 × 78 p = 234 p < costs 160 + 0.15 % × 10 × $200.30 × 80 p (241) = 401 p.
+		{"conversion fee eats a small gain", fx, func(in *T212CostInput) { in.TakeProfit = 100_300_000 }, false, 401, 234},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -676,6 +738,8 @@ func TestT212Eligibility(t *testing.T) {
 		{"GBX on GBP", ok, "GBP", true, ""},
 		{"ETF", func() T212Instrument { i := ok; i.Type = "ETF"; return i }(), "GBP", true, ""},
 		{"GBX on USD", ok, "USD", false, "cannot be traded"},
+		{"USD on GBP (D75)", func() T212Instrument { i := ok; i.Currency = "USD"; return i }(), "GBP", true, ""},
+		{"EUR on GBP", func() T212Instrument { i := ok; i.Currency = "EUR"; return i }(), "GBP", false, "cannot be traded"},
 		{"EUR account", ok, "EUR", false, "cannot be traded"},
 		{"no position allowed", func() T212Instrument { i := ok; i.MaxOpenQuantity = 0; return i }(), "GBP", false, "no position"},
 		{"warrant", func() T212Instrument { i := ok; i.Type = "WARRANT"; return i }(), "GBP", false, "not a share"},

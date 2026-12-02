@@ -35,9 +35,13 @@ switch (D43) and the defaults (D44). This ADR records how cactusTrade trades und
 - **e – Quantities.** Whole shares unless the account's fractional switch is on; the switch is
   refused while `domain.T212FractionsVerified` is false (a reviewed code change after the
   practice run, R45.13). Quantities are truncated, never rounded up.
-- **f – Currency.** Only instruments in the account's currency (or GBX on a GBP account) are
-  traded; nothing is converted. Budget, limits, minimum order, reservations, events and the UI
-  are in the account's currency.
+- **f – Currency.** Instruments in the account's currency (or GBX on a GBP account) are
+  traded without conversion. **Amended 2026-12-02 (D75, owner: "Allow US shares with FX"):** a
+  USD share on a GBP practice account is also traded, sized at eToro's GBP/USD rate (no older
+  than 15 min) with a 0.5 % margin against the account (cost side at the bid + 0.5 %, gain side
+  at the ask − 0.5 %), Trading 212's 0.15 % conversion fee counted on the buy and the sale; no
+  usable rate = no entry. Stops and fill checks stay in dollars. Every other pair is refused.
+  Budget, limits, minimum order, reservations, events and the UI are in the account's currency.
 - **g – Sizing.** quantity = truncate(size ÷ (ask × 1.02)); reservation = ceil(quantity × ask
   × 1.02) ≤ min(fresh `availableToTrade` − reserved, remaining budget). The 2 % buffer equals the
   fill tolerance (j), so any fill that is kept stays within the reservation (review d).

@@ -309,7 +309,7 @@ func TestT212WatchlistRefusals(t *testing.T) {
 		{"Sydney share", 3, func(*t212Env) {}, domain.ErrInvalid, "London (LSE) or New York"},
 		{"no match", 5, func(*t212Env) {}, domain.ErrInvalid, "no Trading 212 instrument matches"},
 		{"ambiguous", 4, func(*t212Env) {}, domain.ErrInvalid, "more than one"},
-		{"currency mismatch (USD share, GBP account)", 2, func(*t212Env) {}, domain.ErrInvalid, "cannot be traded"},
+		{"currency mismatch (GBX share, USD account)", 1, func(te *t212Env) { te.sim.Currency = "USD" }, domain.ErrInvalid, "cannot be traded"},
 		{"no position allowed", 6, func(*t212Env) {}, domain.ErrInvalid, "no position"},
 		{"unknown to eToro", 99, func(*t212Env) {}, domain.ErrInvalid, "does not know"},
 		{"not positive", 0, func(*t212Env) {}, domain.ErrInvalid, "positive"},

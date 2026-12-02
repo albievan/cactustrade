@@ -23,7 +23,9 @@ type agentMarket struct {
 	clock    *fakes.Clock
 	quotes   map[domain.InstrumentID]domain.Quote
 	QuoteAge time.Duration
-	Err      error
+	// ageOf overrides QuoteAge for one instrument (e.g. only the GBP/USD rate is stale).
+	ageOf map[domain.InstrumentID]time.Duration
+	Err   error
 	// found is what Search returns (the currency pairs costs are converted with).
 	found       []domain.Instrument
 	searchCalls int
@@ -49,7 +51,11 @@ func (m *agentMarket) Quotes(_ context.Context, ids []domain.InstrumentID) ([]do
 	var out []domain.Quote
 	for _, id := range ids {
 		if q, ok := m.quotes[id]; ok {
-			q.At = m.clock.Now().Add(-m.QuoteAge)
+			age := m.QuoteAge
+			if a, ok := m.ageOf[id]; ok {
+				age = a
+			}
+			q.At = m.clock.Now().Add(-age)
 			out = append(out, q)
 		}
 	}

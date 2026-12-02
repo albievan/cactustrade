@@ -277,10 +277,9 @@ func (s *Service) t212Quote(pctx context.Context, c domain.Candidate, l domain.R
 }
 
 // t212CostGate weighs the costs of quantity at the quote (T212-k).
-func (s *Service) t212CostGate(in domain.Instrument, c domain.Candidate, q domain.Quote, quantity domain.Micros, ccy, accountCcy string, it *InstrumentTrace) bool {
+func (s *Service) t212CostGate(in domain.Instrument, c domain.Candidate, q domain.Quote, quantity domain.Micros, rate domain.T212Rate, accountCcy string, it *InstrumentTrace) bool {
 	cost := domain.T212CostCheck(domain.T212CostInput{
-		Market: in.Market, Quantity: quantity, Bid: q.Bid, Ask: q.Ask, TakeProfit: c.TakeProfitRate,
-		InstrumentCurrency: ccy, AccountCurrency: accountCcy,
+		Market: in.Market, Quantity: quantity, Bid: q.Bid, Ask: q.Ask, TakeProfit: c.TakeProfitRate, Rate: rate,
 	})
 	if !cost.Allowed {
 		return it.fail(StepCosts, "%s", cost.Reason)
@@ -311,12 +310,17 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	if !ok {
 		return reject(domain.DecisionRejectedCost)
 	}
-	per0, err := domain.T212MinorPerShare(q0.Ask, t.Currency, acct.Currency)
+	rate0, err := s.t212Rate(pctx, t.Currency, acct.Currency)
 	if err != nil {
 		it.fail(StepCosts, "%v", err)
 		return reject(domain.DecisionRejectedCost)
 	}
-	if !s.t212CostGate(in, c, q0, domain.T212Quantity(size, per0, frac), t.Currency, acct.Currency, it) {
+	per0, err := domain.T212MinorPerShare(q0.Ask, rate0)
+	if err != nil {
+		it.fail(StepCosts, "%v", err)
+		return reject(domain.DecisionRejectedCost)
+	}
+	if !s.t212CostGate(in, c, q0, domain.T212Quantity(size, per0, frac), rate0, acct.Currency, it) {
 		return reject(domain.DecisionRejectedCost)
 	}
 	// (5) The LLM reviewer: it can only shrink or reject.
@@ -345,12 +349,22 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	if !ok {
 		return reject(domain.DecisionRejectedRisk)
 	}
-	per, err := domain.T212MinorPerShare(q.Ask, t.Currency, acct.Currency)
+	// D75: a USD share on a GBP account is sized at a fresh GBP/USD rate with its margin
+	rate, err := s.t212Rate(pctx, t.Currency, acct.Currency)
 	if err != nil {
 		it.fail(StepPrices, "%v", err)
 		return reject(domain.DecisionRejectedRisk)
 	}
-	it.pass(StepPrices, fmt.Sprintf("entry %s (eToro ask), cash %s", q.Ask, domain.FormatMoney(acct.Currency, acct.AvailableToTrade)))
+	per, err := domain.T212MinorPerShare(q.Ask, rate)
+	if err != nil {
+		it.fail(StepPrices, "%v", err)
+		return reject(domain.DecisionRejectedRisk)
+	}
+	fxNote := ""
+	if rate.FX {
+		fxNote = fmt.Sprintf(", %s per share in %s at eToro's GBP/USD with a %d bp margin", domain.FormatMoney(acct.Currency, domain.Cents(int64(per)/1_000_000)), acct.Currency, domain.T212FXMarginBp)
+	}
+	it.pass(StepPrices, fmt.Sprintf("entry %s (eToro ask)%s, cash %s", q.Ask, fxNote, domain.FormatMoney(acct.Currency, acct.AvailableToTrade)))
 	now := s.d.Clock.Now()
 	sess, ok := s.sessionNow(in, now, it)
 	if !ok {
@@ -418,7 +432,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	dl.d.Risk = domain.DecisionRisk{Allowed: true, Size: reserve, Reason: fmt.Sprintf("allowed %s shares (%s reserved) of %s requested",
 		qty, domain.FormatMoney(acct.Currency, reserve), domain.FormatMoney(acct.Currency, size))}
 	// The cost gate again on the final quantity and the fresh quote.
-	if !s.t212CostGate(in, c, q, qty, t.Currency, acct.Currency, it) {
+	if !s.t212CostGate(in, c, q, qty, rate, acct.Currency, it) {
 		return reject(domain.DecisionRejectedCost)
 	}
 	it.pass(StepRisk, dl.d.Risk.Reason)

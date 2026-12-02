@@ -63,6 +63,10 @@ type T212Sim struct {
 	// Catalogue is what Instruments returns; an instrument's Currency sets its price scale
 	// (default: the account currency).
 	Catalogue []domain.T212Instrument
+	// FXRate converts a price currency other than the account's (a USD share on a GBP
+	// account, D75): millionths of an account minor unit per unit of the price currency
+	// (e.g. 80 000 000 = 80 p per dollar). 0 = such an instrument is valued as the account's.
+	FXRate domain.Micros
 	// Prices are the market fill prices per ticker (default T212SimDefaultPrice).
 	Prices map[string]domain.Micros
 	// Script is consumed one outcome per Place; when empty the outcome is T212Fill.
@@ -146,24 +150,27 @@ func (s *T212Sim) read(ctx context.Context, op string) error {
 	return s.ReadErr
 }
 
-// scale is account minor units per unit of ticker's price currency.
-func (s *T212Sim) scale(ticker string) int64 {
+// rate is millionths of an account minor unit per unit of ticker's price currency.
+func (s *T212Sim) rate(ticker string) int64 {
 	cur := s.Currency
 	if i := slices.IndexFunc(s.Catalogue, func(t domain.T212Instrument) bool { return t.Ticker == ticker }); i >= 0 && s.Catalogue[i].Currency != "" {
 		cur = s.Catalogue[i].Currency
 	}
 	sc, err := domain.T212PriceScale(cur, s.Currency)
 	if err != nil {
-		return 100
+		if s.FXRate > 0 {
+			return int64(s.FXRate)
+		}
+		return 100_000_000
 	}
-	return sc
+	return sc * 1_000_000
 }
 
 // value is quantity × price in account minor units, rounded up (a buy) or down (a sell).
 func (s *T212Sim) value(ticker string, q, price domain.Micros, up bool) domain.Cents {
 	num := new(big.Int).Mul(big.NewInt(int64(q)), big.NewInt(int64(price)))
-	num.Mul(num, big.NewInt(s.scale(ticker)))
-	den := big.NewInt(1_000_000_000_000)
+	num.Mul(num, big.NewInt(s.rate(ticker)))
+	den := new(big.Int).Mul(big.NewInt(1_000_000_000_000), big.NewInt(1_000_000))
 	quo, rem := new(big.Int).QuoRem(num, den, new(big.Int))
 	if up && rem.Sign() > 0 {
 		quo.Add(quo, big.NewInt(1))

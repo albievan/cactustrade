@@ -222,17 +222,93 @@ func T212PriceScale(instrumentCurrency, accountCurrency string) (int64, error) {
 	return 0, Invalid("currency", fmt.Sprintf("an instrument priced in %q cannot be traded on a %q account (USD on USD, GBX or GBP on GBP)", ic, ac))
 }
 
-// T212MinorPerShare is the price of one share in millionths of the account's minor unit
-// (e.g. $189.10 = 18 910 000 000 on a USD account; 250.5 GBX = 250 500 000 on a GBP account).
-func T212MinorPerShare(price Micros, instrumentCurrency, accountCurrency string) (Micros, error) {
+// T212Rate converts a price in the instrument's currency into the account's minor units: Up
+// and Down are how many millionths of an account minor unit one unit of the price currency
+// is (100 000 000 for USD on a USD account, 1 000 000 for GBX on a GBP account). Up prices
+// what costs (a buy, a reservation, a cost) and Down what is gained, so a converted rate
+// never understates a cost or overstates a gain. FX marks a currency conversion (D75: USD
+// shares on a GBP practice account, at eToro's GBP/USD rate with T212FXMarginBp).
+type T212Rate struct {
+	Up, Down Micros
+	FX       bool
+}
+
+// T212FXMarginBp is the margin (0.5 %) a converted rate carries against the account on each
+// side (D75): it covers the rate moving between the quote and the fill, and the rate Trading
+// 212 converts at, so a buy never costs more account currency than it was sized for.
+const T212FXMarginBp = 50
+
+// T212FXFeeBp is Trading 212's currency conversion fee (0.15 %) on each conversion; the cost
+// gate counts it on the buy and on the sale (D75).
+const T212FXFeeBp = 15
+
+// T212NeedsFX reports whether an instrument priced in instrumentCurrency trades on an
+// account in accountCurrency through a conversion (D75): USD on a GBP account, and nothing
+// else.
+func T212NeedsFX(instrumentCurrency, accountCurrency string) bool {
+	return NormCurrency(instrumentCurrency) == "USD" && NormCurrency(accountCurrency) == "GBP"
+}
+
+// T212CurrencyOK reports whether cactusTrade trades an instrument priced in
+// instrumentCurrency on an account in accountCurrency: the same currency, GBX or GBP on GBP,
+// or USD on GBP through a conversion (D75). The error says why not.
+func T212CurrencyOK(instrumentCurrency, accountCurrency string) error {
+	if T212NeedsFX(instrumentCurrency, accountCurrency) {
+		return nil
+	}
+	_, err := T212PriceScale(instrumentCurrency, accountCurrency)
+	return err
+}
+
+// T212SameRate is the rate of an instrument priced in the account's own currency (or GBX on
+// GBP): no conversion, Up equals Down.
+func T212SameRate(instrumentCurrency, accountCurrency string) (T212Rate, error) {
 	scale, err := T212PriceScale(instrumentCurrency, accountCurrency)
 	if err != nil {
-		return 0, err
+		return T212Rate{}, err
 	}
-	if price <= 0 {
+	r := Micros(scale * 1_000_000)
+	return T212Rate{Up: r, Down: r}, nil
+}
+
+// T212FXRate is the rate of a USD price on a GBP account from eToro's GBP/USD quote q (USD
+// per GBP; D75): pence per dollar is 100 ÷ GBPUSD. Up uses the bid (fewer dollars per pound,
+// so more pence per dollar) plus T212FXMarginBp, rounded up; Down uses the ask minus the
+// margin, rounded down. A delayed, stale (older than maxAge at now), future or empty quote
+// is refused (fail closed).
+func T212FXRate(q Quote, now time.Time, maxAge time.Duration) (T212Rate, error) {
+	switch {
+	case q.Delayed:
+		return T212Rate{}, fmt.Errorf("the GBP/USD rate is delayed")
+	case q.At.IsZero() || now.Sub(q.At) > maxAge || q.At.After(now.Add(time.Second)):
+		return T212Rate{}, fmt.Errorf("the GBP/USD rate is stale (%s)", q.At.UTC().Format(time.RFC3339))
+	case q.Ask <= 0 || q.Bid <= 0 || q.Bid > q.Ask:
+		return T212Rate{}, fmt.Errorf("the GBP/USD rate has no usable bid/ask")
+	}
+	// millionths of a penny per dollar = 100 × 10^6 × 10^6 / rate(micros), with the margin
+	up := bigRatio(bigProd(100, 1_000_000, 1_000_000, 10_000+T212FXMarginBp), bigProd(int64(q.Bid), 10_000), true)
+	down := bigRatio(bigProd(100, 1_000_000, 1_000_000, 10_000-T212FXMarginBp), bigProd(int64(q.Ask), 10_000), false)
+	if up <= 0 || down <= 0 || up == math.MaxInt64 {
+		return T212Rate{}, fmt.Errorf("the GBP/USD rate is out of range")
+	}
+	return T212Rate{Up: Micros(up), Down: Micros(down), FX: true}, nil
+}
+
+// T212MinorPerShare is the price of one share in millionths of the account's minor unit at
+// the rate's Up side, rounded up (e.g. $189.10 = 18 910 000 000 on a USD account; 250.5 GBX =
+// 250 500 000 on a GBP account; $189.10 on a GBP account at 79.4 p/$ ≈ 15 014 540 000).
+func T212MinorPerShare(price Micros, rate T212Rate) (Micros, error) {
+	switch {
+	case rate.Up <= 0:
+		return 0, Invalid("currency", "no conversion rate")
+	case price <= 0:
 		return 0, Invalid("price", "must be positive")
 	}
-	return Micros(mulDiv(int64(price), scale, 1)), nil
+	v := bigRatio(bigProd(int64(price), int64(rate.Up)), big.NewInt(1_000_000), true)
+	if v == math.MaxInt64 {
+		return 0, Invalid("price", "out of range")
+	}
+	return Micros(v), nil
 }
 
 // bigRatio is num / den over big integers, rounded down or up, saturated at the int64 range
@@ -288,20 +364,21 @@ func T212Reserve(quantity, perShare Micros) Cents {
 	return Cents(bigRatio(bigProd(int64(quantity), int64(perShare), int64(10_000+T212SizeBufferBp)), bigProd(1_000_000_000_000, 10_000), true))
 }
 
-// t212Value is quantity × price in account minor units, rounded down or up.
-func t212Value(quantity, price Micros, scale int64, up bool) Cents {
-	return Cents(bigRatio(bigProd(int64(quantity), int64(price), scale), bigProd(1_000_000_000_000), up))
+// t212Value is quantity × price in account minor units at rate (millionths of a minor unit
+// per unit of the price currency), rounded down or up.
+func t212Value(quantity, price, rate Micros, up bool) Cents {
+	return Cents(bigRatio(bigProd(int64(quantity), int64(price), int64(rate)), bigProd(1_000_000_000_000, 1_000_000), up))
 }
 
 // T212CostInput is what the Trading 212 cost gate weighs (T212-k). Prices are eToro's quote
 // of the matched instrument, in the instrument's currency.
 type T212CostInput struct {
-	Market             Market
-	Quantity           Micros
-	Bid, Ask           Micros
-	TakeProfit         Micros
-	InstrumentCurrency string
-	AccountCurrency    string
+	Market     Market
+	Quantity   Micros
+	Bid, Ask   Micros
+	TakeProfit Micros
+	// Rate converts the prices into account minor units (T212SameRate or T212FXRate).
+	Rate T212Rate
 }
 
 // T212Cost is the cost gate's answer, in account minor units.
@@ -314,15 +391,15 @@ type T212Cost struct {
 
 // T212CostCheck refuses an entry whose costs eat its gain (T212-k): London stamp duty
 // (50 bp of the buy, plus the PTM levy on an order over £10 000) and twice eToro's spread
-// (ask − bid, the in and the out) must stay below the gross gain at the take-profit. There
-// is no FX cost (T212-f). A missing take-profit, an unusable quote or a currency mismatch is
-// a refusal (fail closed).
+// (ask − bid, the in and the out) must stay below the gross gain at the take-profit. Costs
+// are valued at the rate's Up side and the gain at its Down side; a converted rate (D75)
+// adds Trading 212's conversion fee on the buy and on the sale. A missing take-profit, an
+// unusable quote or no rate is a refusal (fail closed).
 func T212CostCheck(in T212CostInput) T212Cost {
 	deny := func(f string, a ...any) T212Cost { return T212Cost{Reason: fmt.Sprintf(f, a...)} }
-	scale, err := T212PriceScale(in.InstrumentCurrency, in.AccountCurrency)
 	switch {
-	case err != nil:
-		return deny("%v", err)
+	case in.Rate.Up <= 0 || in.Rate.Down <= 0 || in.Rate.Down > in.Rate.Up:
+		return deny("no usable currency rate")
 	case in.Quantity <= 0:
 		return deny("no quantity")
 	case in.Bid <= 0 || in.Ask <= 0 || in.Bid > in.Ask:
@@ -330,10 +407,15 @@ func T212CostCheck(in T212CostInput) T212Cost {
 	case in.TakeProfit <= in.Ask:
 		return deny("no take-profit above the ask to weigh the costs against")
 	}
-	gain := t212Value(in.Quantity, in.TakeProfit-in.Ask, scale, false)
-	cost := t212Value(in.Quantity, 2*(in.Ask-in.Bid), scale, true)
+	gain := t212Value(in.Quantity, in.TakeProfit-in.Ask, in.Rate.Down, false)
+	cost := t212Value(in.Quantity, 2*(in.Ask-in.Bid), in.Rate.Up, true)
+	if in.Rate.FX {
+		// the conversion fee on the buy (at the ask) and on the sale (at the take-profit)
+		turnover := t212Value(in.Quantity, in.Ask+in.TakeProfit, in.Rate.Up, true)
+		cost += Cents(bigRatio(bigProd(int64(turnover), T212FXFeeBp), big.NewInt(10_000), true))
+	}
 	if in.Market == MarketLSE {
-		value := t212Value(in.Quantity, in.Ask, scale, true)
+		value := t212Value(in.Quantity, in.Ask, in.Rate.Up, true)
 		cost += Cents(bigRatio(bigProd(int64(value), int64(T212StampDutyBp)), big.NewInt(10_000), true))
 		if value > T212PTMThreshold {
 			cost += T212PTMLevy
@@ -631,7 +713,7 @@ func T212Eligibility(id InstrumentID, symbol string, t T212Instrument, accountCu
 		ShortReason: "(no shorts on Trading 212: long only)",
 	}
 	typ := strings.ToUpper(strings.TrimSpace(t.Type))
-	_, curErr := T212PriceScale(t.Currency, accountCurrency)
+	curErr := T212CurrencyOK(t.Currency, accountCurrency)
 	switch {
 	case t.Ticker == "":
 		e.Reason = "(no Trading 212 instrument)"
