@@ -7180,8 +7180,18 @@ export interface operations {
             query?: {
                 /** @description lowest level shown (default: all) */
                 level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
-                /** @description text in the message or an attribute (case-insensitive), e.g. an error reference */
+                /** @description text in the message, the level or an attribute (also as key=value), case-insensitive, e.g. an error reference; prefix rx: for a regular expression (RE2, case-insensitive unless it starts with (?-i)), e.g. rx:status=5\d\d */
                 q?: string;
+                /** @description leave out lines matching this (same rules as q, rx: too) */
+                exclude?: string;
+                /** @description only lines at or after this time */
+                since?: string;
+                /** @description only lines before this time */
+                until?: string;
+                /** @description only lines about this account (account_id) */
+                account?: string;
+                /** @description leave out the one line per HTTP request */
+                hideRequests?: boolean;
                 /** @description only lines older than this seq */
                 before?: number;
                 limit?: number;

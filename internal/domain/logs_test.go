@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +88,83 @@ func TestRedactLogAttr(t *testing.T) {
 	long := RedactLogText(strings.Repeat("y", MaxLogValueBytes+100))
 	if len(long) > MaxLogValueBytes || !strings.HasSuffix(long, "…") {
 		t.Errorf("long value: %d bytes", len(long))
+	}
+}
+
+func TestLogFilterRegexAndFilters(t *testing.T) {
+	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	req := LogEntry{At: at, Level: LogInfo, Msg: RequestLogMsg, Attrs: []LogAttr{{"path", "/api/v1/llm/profiles"}, {"status", "500"}, {"account_id", "acc-1"}}}
+	t212 := LogEntry{At: at.Add(time.Hour), Level: LogWarn, Msg: "Trading 212 rate limit hit", Attrs: []LogAttr{{"op", "account_summary"}, {"req.account_id", "acc-2"}}}
+	tls := LogEntry{At: at.Add(2 * time.Hour), Level: LogWarn, Msg: "http: TLS handshake error from 192.168.65.1:41753"}
+	tests := []struct {
+		name string
+		f    LogFilter
+		want [3]bool // req, t212, tls
+	}{
+		{"everything", LogFilter{}, [3]bool{true, true, true}},
+		{"regex on key=value", LogFilter{Query: `rx:^status=5\d\d$`}, [3]bool{true, false, false}},
+		{"regex is case-insensitive", LogFilter{Query: `rx:trading\s+212`}, [3]bool{false, true, false}},
+		{"regex can be case-sensitive", LogFilter{Query: `rx:(?-i)trading`}, [3]bool{false, false, false}},
+		{"regex alternation", LogFilter{Query: `rx:rate limit|handshake`}, [3]bool{false, true, true}},
+		{"regex on an ip", LogFilter{Query: `rx:\b192\.168\.\d+\.\d+`}, [3]bool{false, false, true}},
+		{"plain key=value", LogFilter{Query: "op=account_summary"}, [3]bool{false, true, false}},
+		{"plain text with rx inside is plain", LogFilter{Query: "x rx:"}, [3]bool{false, false, false}},
+		{"exclude plain", LogFilter{Exclude: "tls handshake"}, [3]bool{true, true, false}},
+		{"exclude regex", LogFilter{Exclude: `rx:^http`}, [3]bool{false, true, false}},
+		{"include and exclude", LogFilter{Query: "rx:.", Exclude: "rate limit"}, [3]bool{true, false, true}},
+		{"since", LogFilter{Since: at.Add(time.Hour)}, [3]bool{false, true, true}},
+		{"until (exclusive)", LogFilter{Until: at.Add(time.Hour)}, [3]bool{true, false, false}},
+		{"account, also inside a group", LogFilter{Account: "acc-2"}, [3]bool{false, true, false}},
+		{"hide request lines", LogFilter{HideRequests: true}, [3]bool{false, true, true}},
+		{"level with regex", LogFilter{MinLevel: LogWarn, Query: "rx:account"}, [3]bool{false, true, false}},
+		{"an invalid regex matches nothing", LogFilter{Query: "rx:(unclosed"}, [3]bool{false, false, false}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for i, e := range []LogEntry{req, t212, tls} {
+				if got := tc.f.Match(e); got != tc.want[i] {
+					t.Errorf("line %d (%s): %v, want %v", i, e.Msg, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestValidateLogFilterRegex(t *testing.T) {
+	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	for _, ok := range []LogFilter{
+		{Query: `rx:status=5\d\d`},
+		{Exclude: "rx:^http$"},
+		{Query: "rx:(?-i)ERROR"},
+		{Since: at, Until: at.Add(time.Minute)},
+		{Since: at},
+		{Until: at},
+		{Account: " acc-1 ", HideRequests: true},
+	} {
+		if _, err := ValidateLogFilter(ok); err != nil {
+			t.Errorf("%+v refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []struct {
+		f     LogFilter
+		field string
+		text  string
+	}{
+		{LogFilter{Query: "rx:(unclosed"}, "q", "missing closing )"},
+		{LogFilter{Query: "rx:a(?=b)"}, "q", "not a valid regular expression"}, // RE2 has no look-ahead
+		{LogFilter{Exclude: "rx:[z-a]"}, "exclude", "invalid character class range"},
+		{LogFilter{Query: "rx:  "}, "q", "needs a regular expression after it"},
+		{LogFilter{Exclude: strings.Repeat("x", 201)}, "exclude", "200"},
+		{LogFilter{Account: strings.Repeat("x", 65)}, "account", "64"},
+		{LogFilter{Since: at, Until: at}, "until", "after since"},
+	} {
+		_, err := ValidateLogFilter(bad.f)
+		var ve *ValidationError
+		if !errors.As(err, &ve) || ve.Field != bad.field || !strings.Contains(ve.Error(), bad.text) {
+			t.Errorf("%+v: %v, want %s: …%s…", bad.f, err, bad.field, bad.text)
+		}
+	}
+	if _, err := (LogFilter{Exclude: "rx:("}).Matcher(); err == nil {
+		t.Error("Matcher accepted a bad exclude")
 	}
 }

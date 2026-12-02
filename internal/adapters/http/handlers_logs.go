@@ -15,6 +15,21 @@ func (s *Server) ListLogs(w http.ResponseWriter, r *http.Request, params ListLog
 	if params.Q != nil {
 		f.Query = *params.Q
 	}
+	if params.Exclude != nil {
+		f.Exclude = *params.Exclude
+	}
+	if params.Since != nil {
+		f.Since = *params.Since
+	}
+	if params.Until != nil {
+		f.Until = *params.Until
+	}
+	if params.Account != nil {
+		f.Account = *params.Account
+	}
+	if params.HideRequests != nil {
+		f.HideRequests = *params.HideRequests
+	}
 	if params.Before != nil {
 		if *params.Before < 1 {
 			writeProblem(w, r, http.StatusBadRequest, "Invalid input", "before: 1 or more", "before")

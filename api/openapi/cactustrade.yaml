@@ -1447,7 +1447,12 @@ paths:
         values are shown as [redacted]. Page back with before = the seq of the last line while more is true.
       parameters:
         - { name: level, in: query, schema: { type: string, enum: [DEBUG, INFO, WARN, ERROR] }, description: "lowest level shown (default: all)" }
-        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "text in the message or an attribute (case-insensitive), e.g. an error reference" }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "text in the message, the level or an attribute (also as key=value), case-insensitive, e.g. an error reference; prefix rx: for a regular expression (RE2, case-insensitive unless it starts with (?-i)), e.g. rx:status=5\\d\\d" }
+        - { name: exclude, in: query, schema: { type: string, maxLength: 200 }, description: "leave out lines matching this (same rules as q, rx: too)" }
+        - { name: since, in: query, schema: { type: string, format: date-time }, description: "only lines at or after this time" }
+        - { name: until, in: query, schema: { type: string, format: date-time }, description: "only lines before this time" }
+        - { name: account, in: query, schema: { type: string, maxLength: 64 }, description: "only lines about this account (account_id)" }
+        - { name: hideRequests, in: query, schema: { type: boolean }, description: "leave out the one line per HTTP request" }
         - { name: before, in: query, schema: { type: integer, format: int64, minimum: 1 }, description: "only lines older than this seq" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
       responses:

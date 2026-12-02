@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -67,6 +68,24 @@ func TestLogsPage(t *testing.T) {
 	code, m, _ = x.do("GET", "/api/v1/system/logs?level=INFO&q=http&limit=1&before="+jsonNum(seq), "")
 	if code != 200 || len(m["entries"].([]any)) != 1 || m["entries"].([]any)[0].(map[string]any)["seq"].(float64) >= seq {
 		t.Fatalf("page 2: %d %v", code, m)
+	}
+
+	// filters (R82): a regex on key=value, an exclusion, the request lines hidden, a time range
+	code, m, _ = x.do("GET", "/api/v1/system/logs?q="+url.QueryEscape(`rx:^error_id=[0-9a-f]{12}$`)+"&hideRequests=true", "")
+	if code != 200 || len(m["entries"].([]any)) != 1 || m["entries"].([]any)[0].(map[string]any)["message"] != "request failed" {
+		t.Fatalf("regex: %d %v", code, m)
+	}
+	code, m, _ = x.do("GET", "/api/v1/system/logs?exclude="+url.QueryEscape("rx:^http$"), "")
+	if code != 200 || len(m["entries"].([]any)) != 1 {
+		t.Fatalf("exclude: %d %v", code, m)
+	}
+	code, m, _ = x.do("GET", "/api/v1/system/logs?since="+url.QueryEscape("2000-01-01T00:00:00Z")+"&until="+url.QueryEscape("2001-01-01T00:00:00Z"), "")
+	if code != 200 || len(m["entries"].([]any)) != 0 {
+		t.Fatalf("time range: %d %v", code, m)
+	}
+	code, m, _ = x.do("GET", "/api/v1/system/logs?q="+url.QueryEscape("rx:(unclosed"), "")
+	if code != 400 || m["field"] != "q" || !strings.Contains(m["detail"].(string), "regular expression") {
+		t.Fatalf("bad regex: %d %v", code, m)
 	}
 
 	for _, bad := range []string{"level=LOUD", "before=0", "limit=0", "limit=501", "q=" + strings.Repeat("x", 201)} {

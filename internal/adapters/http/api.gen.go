@@ -4955,8 +4955,23 @@ type ListLogsParams struct {
 	// Level lowest level shown (default: all)
 	Level *ListLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
 
-	// Q text in the message or an attribute (case-insensitive), e.g. an error reference
+	// Q text in the message, the level or an attribute (also as key=value), case-insensitive, e.g. an error reference; prefix rx: for a regular expression (RE2, case-insensitive unless it starts with (?-i)), e.g. rx:status=5\d\d
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Exclude leave out lines matching this (same rules as q, rx: too)
+	Exclude *string `form:"exclude,omitempty" json:"exclude,omitempty"`
+
+	// Since only lines at or after this time
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until only lines before this time
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Account only lines about this account (account_id)
+	Account *string `form:"account,omitempty" json:"account,omitempty"`
+
+	// HideRequests leave out the one line per HTTP request
+	HideRequests *bool `form:"hideRequests,omitempty" json:"hideRequests,omitempty"`
 
 	// Before only lines older than this seq
 	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
@@ -8603,6 +8618,71 @@ func (siw *ServerInterfaceWrapper) ListLogs(w http.ResponseWriter, r *http.Reque
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "exclude" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "exclude", r.URL.Query(), &params.Exclude, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "exclude"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "exclude", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "account" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account", r.URL.Query(), &params.Account, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hideRequests" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hideRequests", r.URL.Query(), &params.HideRequests, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hideRequests"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hideRequests", Err: err})
 		}
 		return
 	}

@@ -51,6 +51,10 @@ func (r *Ring) Logs(f domain.LogFilter) ([]domain.LogEntry, bool) {
 	if limit < 1 {
 		limit = domain.DefaultLogPage
 	}
+	match, err := f.Matcher()
+	if err != nil { // the use case validated f: an invalid search matches nothing
+		return nil, false
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := r.next
@@ -63,7 +67,7 @@ func (r *Ring) Logs(f domain.LogFilter) ([]domain.LogEntry, bool) {
 		if f.Before != 0 && e.Seq >= f.Before {
 			continue
 		}
-		if !f.Match(e) {
+		if !match(e) {
 			continue
 		}
 		if len(out) == limit {

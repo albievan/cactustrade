@@ -153,7 +153,7 @@ func (s *Server) observe(next http.Handler) http.Handler {
 		if st.errorID != "" {
 			attrs = append(attrs, "error_id", st.errorID)
 		}
-		s.log.InfoContext(r.Context(), "http", attrs...)
+		s.log.InfoContext(r.Context(), domain.RequestLogMsg, attrs...)
 	})
 }
 

@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"errors"
+	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"time"
 )
@@ -42,14 +45,32 @@ type LogEntry struct {
 	Attrs []LogAttr
 }
 
-// LogFilter selects log lines: at least MinLevel, containing Query (case-insensitive, in the
-// message or any attribute), older than Before (0 = newest), at most Limit, newest first.
+// LogFilter selects log lines, newest first, at most Limit, older than Before (0 = newest):
+//   - MinLevel: at least this level;
+//   - Query: lines containing it (case-insensitive) in the message, the level or any attribute
+//     ("key=value" too, so "status=500" works); "rx:" before it makes it a regular expression
+//     (RE2: no look-around or back-references, never slow), case-insensitive unless it
+//     starts with (?-i);
+//   - Exclude: lines matching it (same rules) are left out;
+//   - Since / Until: at or after / before these times (zero = no bound);
+//   - Account: lines naming this account (account_id);
+//   - HideRequests: leave out the one line per HTTP request ("http").
 type LogFilter struct {
-	MinLevel string
-	Query    string
-	Before   int64
-	Limit    int
+	MinLevel     string
+	Query        string
+	Exclude      string
+	Since, Until time.Time
+	Account      string
+	HideRequests bool
+	Before       int64
+	Limit        int
 }
+
+// LogRegexPrefix marks a search as a regular expression (owner, 2026-12-02).
+const LogRegexPrefix = "rx:"
+
+// RequestLogMsg is the message of the per-request log line (internal/adapters/http).
+const RequestLogMsg = "http"
 
 // logRank orders the levels; unknown levels rank as INFO.
 func logRank(level string) int {
@@ -74,9 +95,20 @@ func ValidateLogFilter(f LogFilter) (LogFilter, error) {
 	default:
 		return LogFilter{}, Invalid("level", "DEBUG, INFO, WARN or ERROR")
 	}
-	f.Query = strings.TrimSpace(f.Query)
-	if len(f.Query) > MaxLogQuery {
-		return LogFilter{}, Invalid("q", "at most 200 characters")
+	f.Query, f.Exclude, f.Account = strings.TrimSpace(f.Query), strings.TrimSpace(f.Exclude), strings.TrimSpace(f.Account)
+	for _, c := range []struct{ field, v string }{{"q", f.Query}, {"exclude", f.Exclude}} {
+		if len(c.v) > MaxLogQuery {
+			return LogFilter{}, Invalid(c.field, "at most 200 characters")
+		}
+		if _, err := newLogMatcher(c.v); err != nil {
+			return LogFilter{}, Invalid(c.field, err.Error())
+		}
+	}
+	if len(f.Account) > 64 {
+		return LogFilter{}, Invalid("account", "at most 64 characters")
+	}
+	if !f.Since.IsZero() && !f.Until.IsZero() && !f.Until.After(f.Since) {
+		return LogFilter{}, Invalid("until", "must be after since")
 	}
 	switch {
 	case f.Limit == 0:
@@ -87,20 +119,88 @@ func ValidateLogFilter(f LogFilter) (LogFilter, error) {
 	return f, nil
 }
 
-// Match reports whether e passes f (Before and Limit are applied by the reader).
-func (f LogFilter) Match(e LogEntry) bool {
-	if logRank(e.Level) < logRank(f.MinLevel) {
-		return false
+// logMatcher is a compiled search: plain text (lower case) or a regular expression.
+type logMatcher struct {
+	plain string
+	re    *regexp.Regexp
+}
+
+// newLogMatcher compiles q; an empty search matches every line.
+func newLogMatcher(q string) (logMatcher, error) {
+	if expr, ok := strings.CutPrefix(q, LogRegexPrefix); ok {
+		if strings.TrimSpace(expr) == "" {
+			return logMatcher{}, errors.New("rx: needs a regular expression after it")
+		}
+		re, err := regexp.Compile("(?i)" + expr)
+		if err != nil {
+			var se *syntax.Error
+			if errors.As(err, &se) {
+				return logMatcher{}, fmt.Errorf("not a valid regular expression: %s in %q", se.Code, se.Expr)
+			}
+			return logMatcher{}, fmt.Errorf("not a valid regular expression: %w", err)
+		}
+		return logMatcher{re: re}, nil
 	}
-	if f.Query == "" {
-		return true
+	return logMatcher{plain: strings.ToLower(q)}, nil
+}
+
+func (m logMatcher) text(s string) bool {
+	if m.re != nil {
+		return m.re.MatchString(s)
 	}
-	q := strings.ToLower(f.Query)
-	if strings.Contains(strings.ToLower(e.Msg), q) || strings.Contains(strings.ToLower(e.Level), q) {
+	return strings.Contains(strings.ToLower(s), m.plain)
+}
+
+// line reports whether the message, the level or an attribute ("key", "value" or
+// "key=value") matches.
+func (m logMatcher) line(e LogEntry) bool {
+	if m.text(e.Msg) || m.text(e.Level) {
 		return true
 	}
 	for _, a := range e.Attrs {
-		if strings.Contains(strings.ToLower(a.Key), q) || strings.Contains(strings.ToLower(a.Value), q) {
+		if m.text(a.Key+"="+a.Value) || m.text(a.Value) {
+			return true
+		}
+	}
+	return false
+}
+
+// Matcher compiles f once for many lines (Before and Limit are applied by the reader).
+func (f LogFilter) Matcher() (func(LogEntry) bool, error) {
+	inc, err := newLogMatcher(f.Query)
+	if err != nil {
+		return nil, Invalid("q", err.Error())
+	}
+	exc, err := newLogMatcher(f.Exclude)
+	if err != nil {
+		return nil, Invalid("exclude", err.Error())
+	}
+	min := logRank(f.MinLevel)
+	return func(e LogEntry) bool {
+		switch {
+		case logRank(e.Level) < min,
+			!f.Since.IsZero() && e.At.Before(f.Since),
+			!f.Until.IsZero() && !e.At.Before(f.Until),
+			f.HideRequests && e.Msg == RequestLogMsg,
+			f.Account != "" && !hasAttr(e, "account_id", f.Account),
+			f.Query != "" && !inc.line(e),
+			f.Exclude != "" && exc.line(e):
+			return false
+		}
+		return true
+	}, nil
+}
+
+// Match reports whether e passes f; an invalid search matches nothing.
+func (f LogFilter) Match(e LogEntry) bool {
+	m, err := f.Matcher()
+	return err == nil && m(e)
+}
+
+// hasAttr reports whether e has key (at any group depth: "x.account_id") equal to value.
+func hasAttr(e LogEntry, key, value string) bool {
+	for _, a := range e.Attrs {
+		if (a.Key == key || strings.HasSuffix(a.Key, "."+key)) && a.Value == value {
 			return true
 		}
 	}

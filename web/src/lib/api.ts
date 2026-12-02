@@ -19,6 +19,11 @@ export type Problem = components["schemas"]["Problem"];
 export type LogPage = components["schemas"]["LogPage"];
 export type LogEntry = components["schemas"]["LogEntry"];
 export type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
+// R82: q and exclude take plain text or "rx:" + a regular expression (RE2).
+export type LogQuery = {
+  level?: LogLevel; q?: string; exclude?: string; since?: string; until?: string;
+  account?: string; hideRequests?: boolean; before?: number; limit?: number;
+};
 export type BrokerCheck = components["schemas"]["BrokerCheck"];
 export type Portfolio = components["schemas"]["Portfolio"];
 export type MarketSession = components["schemas"]["MarketSession"];
@@ -273,10 +278,15 @@ export const api = {
   credentials: () => request<Credential[]>("GET", "/api/v1/credentials"),
   audit: (limit = 100) => request<AuditEntry[]>("GET", `/api/v1/audit?limit=${limit}`),
   // R82: the server's newest log lines (admin), newest first; before = the last seq to page back.
-  logs: (f: { level?: LogLevel; q?: string; before?: number; limit?: number }) => {
+  logs: (f: LogQuery) => {
     const p = new URLSearchParams();
     if (f.level) p.set("level", f.level);
     if (f.q) p.set("q", f.q);
+    if (f.exclude) p.set("exclude", f.exclude);
+    if (f.since) p.set("since", f.since);
+    if (f.until) p.set("until", f.until);
+    if (f.account) p.set("account", f.account);
+    if (f.hideRequests) p.set("hideRequests", "true");
     if (f.before) p.set("before", String(f.before));
     if (f.limit) p.set("limit", String(f.limit));
     const qs = p.toString();

@@ -105,6 +105,13 @@ func TestRingWrapsAndPages(t *testing.T) {
 	if len(again[0].Attrs) != 0 {
 		t.Error("the ring shares its attributes")
 	}
+	if bad, more := r.Logs(domain.LogFilter{Query: "rx:("}); bad != nil || more {
+		t.Error("an invalid search matched")
+	}
+	rx, _ := r.Logs(domain.LogFilter{Query: `rx:^line (9|1[01])$`})
+	if len(rx) != 3 || rx[0].Msg != "line 11" {
+		t.Errorf("regex: %+v", rx)
+	}
 	if one := New(0); len(one.buf) != 1 {
 		t.Error("capacity below 1")
 	}

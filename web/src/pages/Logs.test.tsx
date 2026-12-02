@@ -12,6 +12,9 @@ function serve(pages: (url: URL) => unknown) {
   const urls: URL[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = new URL(String(input), "https://x");
+    if (url.pathname === "/api/v1/accounts") {
+      return new Response(JSON.stringify([{ id: "acc-1", name: "T212 Test", platform: "trading212", mode: "demo" }]), { status: 200 });
+    }
     urls.push(url);
     return new Response(JSON.stringify(pages(url)), { status: 200 });
   });
@@ -72,6 +75,76 @@ describe("Logs (R82)", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ status: 403, title: "Forbidden", detail: "admins only" }), { status: 403 }));
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "ERROR" } });
     expect(await screen.findByText("admins only")).toBeInTheDocument();
+  });
+});
+
+describe("Log filters (R82)", () => {
+  const empty = () => ({ entries: [], more: false, capacity: 5000 });
+
+  it("sends a regular expression and an exclusion, and marks them as such", async () => {
+    const urls = serve(empty);
+    render(<MemoryRouter><Logs /></MemoryRouter>);
+    await screen.findByText(/No log lines/);
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "rx:^status=5\\d\\d$" } });
+    fireEvent.change(screen.getByLabelText("Leave out"), { target: { value: "rx:handshake" } });
+    expect(screen.getAllByText("regular expression")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("q")).toBe("rx:^status=5\\d\\d$"));
+    expect(urls.at(-1)!.searchParams.get("exclude")).toBe("rx:handshake");
+    expect(urls.at(-1)!.searchParams.get("level")).toBe("DEBUG"); // a search shows every level
+  });
+
+  it("shows the server's refusal of a bad regular expression", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = new URL(String(input), "https://x");
+      if (url.pathname === "/api/v1/accounts") return new Response("[]", { status: 200 });
+      if (url.searchParams.get("q")) {
+        return new Response(JSON.stringify({ status: 400, title: "Invalid input", field: "q", detail: "q: not a valid regular expression: missing closing ) in \"(a\"" }), { status: 400 });
+      }
+      return new Response(JSON.stringify(empty()), { status: 200 });
+    });
+    render(<MemoryRouter initialEntries={["/logs?q=rx:(a"]}><Logs /></MemoryRouter>);
+    expect(await screen.findByText(/not a valid regular expression/)).toBeInTheDocument();
+  });
+
+  it("filters by time, account and request lines, and clears them", async () => {
+    const urls = serve(empty);
+    const before = Date.now();
+    render(<MemoryRouter><Logs /></MemoryRouter>);
+    await screen.findByText(/No log lines/);
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "1h" } });
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("since")).not.toBeNull());
+    const since = Date.parse(urls.at(-1)!.searchParams.get("since")!);
+    expect(Math.abs(since - (before - 3_600_000))).toBeLessThan(60_000);
+    expect(await screen.findByRole("option", { name: "T212 Test (trading212, demo)" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Account"), { target: { value: "acc-1" } });
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("account")).toBe("acc-1"));
+    fireEvent.click(screen.getByLabelText("Hide request lines"));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("hideRequests")).toBe("true"));
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-02T09:00" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-02T10:00" } });
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("until")).toBe(new Date("2026-12-02T10:00").toISOString()));
+    expect(urls.at(-1)!.searchParams.get("since")).toBe(new Date("2026-12-02T09:00").toISOString());
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => {
+      const u = urls.at(-1)!;
+      expect([u.searchParams.get("account"), u.searchParams.get("since"), u.searchParams.get("hideRequests")]).toEqual([null, null, null]);
+    });
+    expect(urls.at(-1)!.searchParams.get("level")).toBe("WARN");
+  });
+
+  it("quick filters set the search, and an account id narrows to it", async () => {
+    const urls = serve(() => ({ entries: [line(4, "WARN", "rate limit hit", { account_id: "acc-9" })], more: false, capacity: 5000 }));
+    render(<MemoryRouter><Logs /></MemoryRouter>);
+    await screen.findByText("rate limit hit");
+    fireEvent.click(screen.getByRole("button", { name: "Failed requests" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("q")).toBe("rx:^status=5\\d\\d$"));
+    expect(screen.getByLabelText(/Search/)).toHaveValue("rx:^status=5\\d\\d$");
+    fireEvent.click(screen.getByRole("button", { name: "Without TLS noise" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("exclude")).toBe("TLS handshake error"));
+    fireEvent.click(await screen.findByRole("button", { name: "acc-9" }));
+    await waitFor(() => expect(urls.at(-1)!.searchParams.get("account")).toBe("acc-9"));
   });
 });
 
