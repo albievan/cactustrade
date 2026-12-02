@@ -140,6 +140,12 @@ is the commit count (`scripts/build-number.sh`), so commit before building or de
 version; a build from uncommitted changes is labelled `<next>-local`, and `deploy.sh --upgrade`
 refuses a build number lower than the running one.
 
+**Version (owner, 2026-12-02):** "make sure to increment the minor build after minor changes".
+Every new version deployed with changes bumps the minor version (`0.1.0` → `0.2.0` → `0.3.0`)
+in `VERSION`, `api/openapi/cactustrade.yaml` (`info.version`) and `web/package.json`, all
+three equal; run `make gen` and commit before building. One bump per deployed version, not per
+commit.
+
 ## 7. Never
 - Log secrets, API keys, session tokens or passwords — log IDs. Secrets are write-only.
 - Put secrets in `.env` (non-secret defaults only), the image, fixtures or commits.
