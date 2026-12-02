@@ -76,6 +76,8 @@ type Deps struct {
 	// Researcher is web research for the watchlist (PLAN R29): an LLM whose only tool is its
 	// provider's built-in web search. It only returns data; nil = not available.
 	Researcher ports.Researcher
+	// Logs is the server's newest log lines in memory, for the Logs page (R82; nil = not kept).
+	Logs ports.LogSource
 	// Reload re-reads settings that live outside the database (credentials from the
 	// environment / secret files). Restart asks the process to restart gracefully. Both are
 	// supplied by cmd/cactustrade; nil = not supported.

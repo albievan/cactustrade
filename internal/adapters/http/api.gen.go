@@ -1175,6 +1175,30 @@ func (e PreviewStatementParamsExchange) Valid() bool {
 	}
 }
 
+// Defines values for ListLogsParamsLevel.
+const (
+	DEBUG ListLogsParamsLevel = "DEBUG"
+	ERROR ListLogsParamsLevel = "ERROR"
+	INFO  ListLogsParamsLevel = "INFO"
+	WARN  ListLogsParamsLevel = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the ListLogsParamsLevel enum.
+func (e ListLogsParamsLevel) Valid() bool {
+	switch e {
+	case DEBUG:
+		return true
+	case ERROR:
+		return true
+	case INFO:
+		return true
+	case WARN:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account defines model for Account.
 type Account struct {
 	Access AccountAccess `json:"access"`
@@ -3278,6 +3302,33 @@ type LlmUsageRow struct {
 	Purpose string `json:"purpose"`
 }
 
+// LogAttr defines model for LogAttr.
+type LogAttr struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// LogEntry defines model for LogEntry.
+type LogEntry struct {
+	At    time.Time `json:"at"`
+	Attrs []LogAttr `json:"attrs"`
+
+	// Level DEBUG, INFO, WARN or ERROR
+	Level   string `json:"level"`
+	Message string `json:"message"`
+	Seq     int64  `json:"seq"`
+}
+
+// LogPage defines model for LogPage.
+type LogPage struct {
+	// Capacity lines the server keeps
+	Capacity int        `json:"capacity"`
+	Entries  []LogEntry `json:"entries"`
+
+	// More older matching lines exist
+	More bool `json:"more"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Password string `json:"password"`
@@ -3624,6 +3675,9 @@ type Problem struct {
 	// CanFix with missing: the caller may fix it (the web UI then shows a button to the fix)
 	CanFix *bool   `json:"canFix,omitempty"`
 	Detail *string `json:"detail,omitempty"`
+
+	// ErrorId R82: reference of an unexpected failure; the server's log lines about it carry it as error_id (System → Logs, search for it)
+	ErrorId *string `json:"errorId,omitempty"`
 
 	// Field The invalid field
 	Field *string `json:"field,omitempty"`
@@ -4896,6 +4950,22 @@ type PreviewStatementParams struct {
 // PreviewStatementParamsExchange defines parameters for PreviewStatement.
 type PreviewStatementParamsExchange string
 
+// ListLogsParams defines parameters for ListLogs.
+type ListLogsParams struct {
+	// Level lowest level shown (default: all)
+	Level *ListLogsParamsLevel `form:"level,omitempty" json:"level,omitempty"`
+
+	// Q text in the message or an attribute (case-insensitive), e.g. an error reference
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Before only lines older than this seq
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListLogsParamsLevel defines parameters for ListLogs.
+type ListLogsParamsLevel string
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = CreateAccountRequest
 
@@ -5420,6 +5490,9 @@ type ServerInterface interface {
 	// GetSystemHealth Trading health (admin) — 503 when a loop is not alive
 	// (GET /api/v1/system/health)
 	GetSystemHealth(w http.ResponseWriter, r *http.Request)
+	// ListLogs The server's newest log lines, kept in memory (admin, R82)
+	// (GET /api/v1/system/logs)
+	ListLogs(w http.ResponseWriter, r *http.Request, params ListLogsParams)
 	// ReloadSettings Re-read credentials from the environment and secret files (admin, web UI)
 	// (POST /api/v1/system/reload)
 	ReloadSettings(w http.ResponseWriter, r *http.Request)
@@ -8499,6 +8572,78 @@ func (siw *ServerInterfaceWrapper) GetSystemHealth(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListLogsParams
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReloadSettings operation middleware
 func (siw *ServerInterfaceWrapper) ReloadSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -9211,6 +9356,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/platform/{watchlistId}/import", wrapper.ImportPlatformWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}/match/confirm", wrapper.ConfirmBrokerMatch)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}", wrapper.RemoveFromWatchlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/logs", wrapper.ListLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/reload", wrapper.ReloadSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/restart", wrapper.RestartServer)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/data-reset", wrapper.GetDataResetPreview)

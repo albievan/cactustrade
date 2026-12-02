@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Users } from "./pages/Users";
 import { ApiKeys } from "./pages/ApiKeys";
 import { Audit } from "./pages/Audit";
+import { Logs } from "./pages/Logs";
 import { Watchlist } from "./pages/Watchlist";
 import { Accounts } from "./pages/Accounts";
 import { Themes } from "./pages/Themes";
@@ -63,6 +64,7 @@ export function App() {
         <Route path="users" element={<Users />} />
         <Route path="api-keys" element={<ApiKeys />} />
         <Route path="audit" element={<Audit />} />
+        <Route path="logs" element={<Logs />} />
         <Route path="account" element={<Account />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

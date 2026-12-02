@@ -26,16 +26,22 @@ type reqState struct {
 	csrf      string
 	pattern   string
 	ip        string
+	errorID   string // R82: set when the request failed unexpectedly (newErrorID)
 }
 
 type stateKey struct{}
 
 // withState gives the request its reqState and a place for the app to note the account the
 // request is about (ports.NoteAccount): the request's log lines name it and its mode (PLAN 7.2).
+// A state the recoverer already gave the request is kept, so a panic's error reference (R82)
+// is the one the inner layers set.
 func withState(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := ports.WithAccountNote(context.WithValue(r.Context(), stateKey{}, &reqState{}))
-		next.ServeHTTP(w, r.WithContext(ctx))
+		ctx := r.Context()
+		if _, ok := ctx.Value(stateKey{}).(*reqState); !ok {
+			ctx = context.WithValue(ctx, stateKey{}, &reqState{})
+		}
+		next.ServeHTTP(w, r.WithContext(ports.WithAccountNote(ctx)))
 	})
 }
 
@@ -54,14 +60,17 @@ func recordPattern(next http.Handler) http.Handler {
 	})
 }
 
+// recoverer answers a panic with a 500 and logs it. It gives the request its state first, so
+// the panic's error reference (R82) is in both the problem and the log line.
 func (s *Server) recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(context.WithValue(r.Context(), stateKey{}, &reqState{}))
 		defer func() {
 			if v := recover(); v != nil {
 				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
-				s.log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
+				s.log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()), "error_id", newErrorID(r))
 				writeProblem(w, r, http.StatusInternalServerError, "Internal error", "", "")
 			}
 		}()
@@ -140,6 +149,9 @@ func (s *Server) observe(next http.Handler) http.Handler {
 		}
 		if st.principal.UserID != "" {
 			attrs = append(attrs, "user", st.principal.Username, "via", string(st.principal.Via))
+		}
+		if st.errorID != "" {
+			attrs = append(attrs, "error_id", st.errorID)
 		}
 		s.log.InfoContext(r.Context(), "http", attrs...)
 	})

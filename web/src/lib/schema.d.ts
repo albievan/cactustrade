@@ -1309,6 +1309,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's newest log lines, kept in memory (admin, R82)
+         * @description Newest first. The server keeps its newest lines (capacity) in memory; a restart starts empty. Secret-looking values are shown as [redacted]. Page back with before = the seq of the last line while more is true.
+         */
+        get: operations["listLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/reload": {
         parameters: {
             query?: never;
@@ -2783,6 +2803,8 @@ export interface components {
             missing?: components["schemas"]["Missing"];
             /** @description with missing: the caller may fix it (the web UI then shows a button to the fix) */
             canFix?: boolean;
+            /** @description R82: reference of an unexpected failure; the server's log lines about it carry it as error_id (System → Logs, search for it) */
+            errorId?: string;
         };
         /**
          * @description Setup an action needs and does not have yet (R22). trading_budget: Risk limits; account_keys: the account's keys (Platform accounts); account: no eToro account (Platform accounts); watchlist: the watchlist is empty; reconcile: run a reconciliation; kill_reset: an admin resets the kill switch; llm_profile: the LLM reviewer has no usable default profile or key; email_server: no mail server (E-mail); public_url: the deployment setting CACTUSTRADE_PUBLIC_URL is not set.
@@ -4154,6 +4176,27 @@ export interface components {
         ScanResult: {
             reviewed: number;
             added: string[];
+        };
+        LogPage: {
+            entries: components["schemas"]["LogEntry"][];
+            /** @description older matching lines exist */
+            more: boolean;
+            /** @description lines the server keeps */
+            capacity: number;
+        };
+        LogEntry: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: date-time */
+            at: string;
+            /** @description DEBUG, INFO, WARN or ERROR */
+            level: string;
+            message: string;
+            attrs: components["schemas"]["LogAttr"][];
+        };
+        LogAttr: {
+            key: string;
+            value: string;
         };
         AuditEntry: {
             /** Format: int64 */
@@ -7129,6 +7172,38 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listLogs: {
+        parameters: {
+            query?: {
+                /** @description lowest level shown (default: all) */
+                level?: "DEBUG" | "INFO" | "WARN" | "ERROR";
+                /** @description text in the message or an attribute (case-insensitive), e.g. an error reference */
+                q?: string;
+                /** @description only lines older than this seq */
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log lines, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };

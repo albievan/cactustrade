@@ -279,3 +279,9 @@ body[data-mode=real] .app-head .brand-version { color: rgba(255, 255, 255, .8); 
   -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .card[data-collapsed].h-100 { height: auto !important; }
 @media print { .tile-toggle { display: none; } .card[data-collapsed] > * { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; } }
+
+/* R82: Logs page — attributes as key/value rows that wrap on a phone */
+.log-attrs > div { display: flex; gap: .5rem; min-width: 0; }
+.log-attrs dt { flex: 0 0 auto; font-weight: 500; color: var(--bs-secondary-color); }
+.log-attrs dd { margin: 0; min-width: 0; white-space: pre-wrap; }
+.log-attrs .log-err dd { color: var(--bs-danger-text-emphasis); }

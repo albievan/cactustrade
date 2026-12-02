@@ -52,6 +52,7 @@ import (
 	httpapi "github.com/albievan/cactustrade/internal/adapters/http"
 	"github.com/albievan/cactustrade/internal/adapters/llm"
 	"github.com/albievan/cactustrade/internal/adapters/logctx"
+	"github.com/albievan/cactustrade/internal/adapters/logring"
 	"github.com/albievan/cactustrade/internal/adapters/mail"
 	"github.com/albievan/cactustrade/internal/adapters/pdf"
 	"github.com/albievan/cactustrade/internal/adapters/saxo"
@@ -134,14 +135,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	return fmt.Errorf("unknown command %q (serve, version, healthcheck, migrate, backtest, etoro-probe, etoro-lookup, t212-probe, llm-test, deploy-check, backup, restore, encrypt, decrypt, secrets)", cmd)
 }
 
-// newLogger writes JSON lines to stdout; every line logged with a context names the account
-// it is for and its mode (PLAN 7.2).
-func newLogger(level slog.Level) *slog.Logger {
-	return newLoggerTo(os.Stdout, level)
-}
-
+// newLoggerTo writes JSON lines to w; every line logged with a context names the account it is
+// for and its mode (PLAN 7.2).
 func newLoggerTo(w io.Writer, level slog.Level) *slog.Logger {
 	return slog.New(logctx.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})))
+}
+
+// newServerLogger is newLoggerTo that also keeps the newest lines in memory for the Logs page
+// (R82); logctx runs first, so a kept line names its account like the printed one.
+func newServerLogger(w io.Writer, level slog.Level) (*slog.Logger, *logring.Ring) {
+	ring := logring.New(domain.LogCapacity)
+	return slog.New(logctx.New(logring.Tee(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}), ring))), ring
 }
 
 func openStore(ctx context.Context, cfg config) (*sqlstore.Store, error) {
@@ -187,7 +191,7 @@ func appConfig(cfg config, host string) app.Config {
 }
 
 func serve(ctx context.Context, cfg config, getenv func(string) string) error {
-	log := newLogger(cfg.LogLevel)
+	log, logs := newServerLogger(os.Stdout, cfg.LogLevel)
 	ctx, cancelServe := context.WithCancel(ctx)
 	defer cancelServe()
 	var restarting atomic.Bool
@@ -308,6 +312,7 @@ func serve(ctx context.Context, cfg config, getenv func(string) string) error {
 		// Web research (PLAN R29): the same LLM client, with its provider's web search as
 		// its only tool; it returns data only and has no broker.
 		Researcher:   reviewer,
+		Logs:         logs,
 		Mailer:       mail.New(time.Now, host),
 		Statements:   pdf.New(),
 		Analysis:     pdf.New(), // R31: the analysis page as a one-page PDF

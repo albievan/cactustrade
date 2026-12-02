@@ -529,6 +529,12 @@ type PlatformWatchlists interface {
 	Watchlists(ctx context.Context) ([]domain.PlatformWatchlist, error)
 }
 
+// LogSource is the server's newest log lines, kept in memory (R82): read-only, newest first;
+// more reports that older matching lines exist beyond the page.
+type LogSource interface {
+	Logs(f domain.LogFilter) (entries []domain.LogEntry, more bool)
+}
+
 // Broker is the only door to the eToro account. It exposes no money-movement operation by
 // design, and its open order takes no leverage, direction or settlement parameter.
 type Broker interface {

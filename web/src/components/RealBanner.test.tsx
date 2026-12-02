@@ -9,7 +9,7 @@ import appSource from "../App.tsx?raw";
 // Every route of the signed-in app (App.tsx), checked below against its source so a new page
 // cannot miss the banner.
 const paths = ["/", "/risk", "/exchanges", "/llm", "/email", "/backups", "/system", "/overview", "/watchlist", "/orders", "/decisions", "/history", "/analysis",
-  "/accounts", "/real-trading", "/themes", "/users", "/api-keys", "/audit", "/account", "/credentials"];
+  "/accounts", "/real-trading", "/themes", "/users", "/api-keys", "/audit", "/logs", "/account", "/credentials"];
 
 const me = {
   user: { id: "1", username: "admin", role: "admin", disabled: false, mustChangePassword: false, createdAt: "", updatedAt: "" },

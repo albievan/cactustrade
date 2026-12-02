@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -1436,6 +1436,29 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/system/logs:
+    get:
+      tags: [system]
+      operationId: listLogs
+      summary: The server's newest log lines, kept in memory (admin, R82)
+      description: >-
+        Newest first. The server keeps its newest lines (capacity) in memory; a restart starts empty. Secret-looking
+        values are shown as [redacted]. Page back with before = the seq of the last line while more is true.
+      parameters:
+        - { name: level, in: query, schema: { type: string, enum: [DEBUG, INFO, WARN, ERROR] }, description: "lowest level shown (default: all)" }
+        - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: "text in the message or an attribute (case-insensitive), e.g. an error reference" }
+        - { name: before, in: query, schema: { type: integer, format: int64, minimum: 1 }, description: "only lines older than this seq" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        "200":
+          description: Log lines, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
   /api/v1/system/reload:
     post:
@@ -3155,6 +3178,7 @@ components:
         field: { type: string, description: The invalid field, for 400s }
         missing: { $ref: "#/components/schemas/Missing" }
         canFix: { type: boolean, description: "with missing: the caller may fix it (the web UI then shows a button to the fix)" }
+        errorId: { type: string, description: "R82: reference of an unexpected failure; the server's log lines about it carry it as error_id (System → Logs, search for it)" }
     Missing:
       type: string
       description: >-
@@ -4585,6 +4609,28 @@ components:
       properties:
         reviewed: { type: integer }
         added: { type: array, items: { type: string } }
+    LogPage:
+      type: object
+      required: [entries, more, capacity]
+      properties:
+        entries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        more: { type: boolean, description: older matching lines exist }
+        capacity: { type: integer, description: lines the server keeps }
+    LogEntry:
+      type: object
+      required: [seq, at, level, message, attrs]
+      properties:
+        seq: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        level: { type: string, description: "DEBUG, INFO, WARN or ERROR" }
+        message: { type: string }
+        attrs: { type: array, items: { $ref: "#/components/schemas/LogAttr" } }
+    LogAttr:
+      type: object
+      required: [key, value]
+      properties:
+        key: { type: string }
+        value: { type: string }
     AuditEntry:
       type: object
       required: [id, at, actor, action, target, details, remoteIp]

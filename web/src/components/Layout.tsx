@@ -40,6 +40,7 @@ const sections: { title: string; items: Item[] }[] = [
   { title: "Admin", items: [
     { to: "/users", icon: "bi-people", label: "Users", perm: "users.manage" },
     { to: "/audit", icon: "bi-journal-text", label: "Audit log", perm: "audit.view" },
+    { to: "/logs", icon: "bi-terminal", label: "Logs", perm: "audit.view" },
   ] },
 ];
 

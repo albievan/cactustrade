@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -41,8 +43,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func writeProblem(w http.ResponseWriter, _ *http.Request, status int, title, detail, field string) {
-	p := Problem{Status: status, Title: title}
+func writeProblem(w http.ResponseWriter, r *http.Request, status int, title, detail, field string) {
+	p := Problem{Status: status, Title: title, ErrorId: errorIDOf(r)}
 	if detail != "" {
 		p.Detail = &detail
 	}
@@ -64,7 +66,7 @@ func problemFor(w http.ResponseWriter, r *http.Request, err error, status int, t
 		writeProblem(w, r, status, title, detail, field)
 		return
 	}
-	p := Problem{Status: status, Title: title, Detail: ptr(me.Msg), Missing: ptr(Missing(me.What)), CanFix: ptr(me.CanFix)}
+	p := Problem{Status: status, Title: title, Detail: ptr(me.Msg), Missing: ptr(Missing(me.What)), CanFix: ptr(me.CanFix), ErrorId: errorIDOf(r)}
 	if field != "" {
 		p.Field = &field
 	}
@@ -91,7 +93,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrForbidden):
 		problemFor(w, r, err, http.StatusForbidden, "Forbidden", detail(err, domain.ErrForbidden), "")
 	case errors.As(err, new(*app.MailError)):
-		s.log.WarnContext(r.Context(), "mail server refused", "path", r.URL.Path, "err", err)
+		s.log.WarnContext(r.Context(), "mail server refused", "path", r.URL.Path, "err", err, "error_id", newErrorID(r))
 		problemFor(w, r, err, http.StatusBadGateway, "The mail server refused", err.Error(), "")
 	case errors.Is(err, domain.ErrNoAccount):
 		problemFor(w, r, err, http.StatusNotFound, "No eToro account",
@@ -106,12 +108,36 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrConflict):
 		problemFor(w, r, err, http.StatusConflict, "Conflict", detail(err, domain.ErrConflict), "")
 	case errors.Is(err, domain.ErrUnavailable):
-		s.log.WarnContext(r.Context(), "unavailable", "path", r.URL.Path, "err", err)
+		s.log.WarnContext(r.Context(), "unavailable", "path", r.URL.Path, "err", err, "error_id", newErrorID(r))
 		problemFor(w, r, err, http.StatusServiceUnavailable, "Unavailable", detail(err, domain.ErrUnavailable), "")
 	default:
-		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
+		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err, "error_id", newErrorID(r))
 		problemFor(w, r, err, http.StatusInternalServerError, "Internal error", "", "")
 	}
+}
+
+// newErrorID gives the request a reference for an unexpected failure (R82): the problem
+// answered carries it as errorId and the request's log lines as error_id, so the full error is
+// found on the Logs page by searching for it.
+func newErrorID(r *http.Request) string {
+	st := state(r)
+	if st.errorID == "" {
+		var b [6]byte
+		_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24)
+		st.errorID = hex.EncodeToString(b[:])
+	}
+	return st.errorID
+}
+
+// errorIDOf is the request's error reference, nil when it has none.
+func errorIDOf(r *http.Request) *string {
+	if r == nil {
+		return nil
+	}
+	if id := state(r).errorID; id != "" {
+		return &id
+	}
+	return nil
 }
 
 // detail is the human part of a wrapped sentinel: "app.DeleteUser: you cannot delete

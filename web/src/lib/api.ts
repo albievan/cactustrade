@@ -16,6 +16,9 @@ export type SystemStatus = components["schemas"]["SystemStatus"];
 export type PublicStatus = components["schemas"]["PublicStatus"];
 export type AuditEntry = components["schemas"]["AuditEntry"];
 export type Problem = components["schemas"]["Problem"];
+export type LogPage = components["schemas"]["LogPage"];
+export type LogEntry = components["schemas"]["LogEntry"];
+export type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR";
 export type BrokerCheck = components["schemas"]["BrokerCheck"];
 export type Portfolio = components["schemas"]["Portfolio"];
 export type MarketSession = components["schemas"]["MarketSession"];
@@ -181,12 +184,15 @@ export function exportUrl(file: HistoryFile, accountId: string, from?: string, t
 
 // ApiError is a refused request with the server's problem (RFC 9457), kept whole so a page
 // can show what is missing (problem.missing, problem.canFix; R22).
+// R82: an unexpected failure names its reference; an admin finds the full error under
+// Admin → Logs by searching for it.
 export class ApiError extends Error {
   constructor(
     public status: number,
     public problem?: Problem,
   ) {
-    super(problem?.detail || problem?.title || `HTTP ${status}`);
+    const base = problem?.detail || problem?.title || `HTTP ${status}`;
+    super(problem?.errorId ? `${base} (reference ${problem.errorId}: the full error is under Admin → Logs)` : base);
   }
 }
 
@@ -220,7 +226,14 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    // not JSON (a proxy's error page, a cut-off answer): say what failed, not a parse error
+    if (!res.ok) throw new ApiError(res.status);
+    throw new ApiError(res.status, { status: res.status, title: "The server's answer could not be read" });
+  }
   if (!res.ok) throw new ApiError(res.status, data as Problem);
   return data as T;
 }
@@ -259,6 +272,16 @@ export const api = {
   revokeApiKey: (id: string) => request<void>("DELETE", `/api/v1/api-keys/${encodeURIComponent(id)}`),
   credentials: () => request<Credential[]>("GET", "/api/v1/credentials"),
   audit: (limit = 100) => request<AuditEntry[]>("GET", `/api/v1/audit?limit=${limit}`),
+  // R82: the server's newest log lines (admin), newest first; before = the last seq to page back.
+  logs: (f: { level?: LogLevel; q?: string; before?: number; limit?: number }) => {
+    const p = new URLSearchParams();
+    if (f.level) p.set("level", f.level);
+    if (f.q) p.set("q", f.q);
+    if (f.before) p.set("before", String(f.before));
+    if (f.limit) p.set("limit", String(f.limit));
+    const qs = p.toString();
+    return request<LogPage>("GET", `/api/v1/system/logs${qs ? `?${qs}` : ""}`);
+  },
   testBroker: () => request<BrokerCheck>("POST", "/api/v1/broker/test"),
   portfolio: () => request<Portfolio>("GET", "/api/v1/broker/portfolio"),
   marketStatus: () => request<MarketSession[]>("GET", "/api/v1/market/status"),
