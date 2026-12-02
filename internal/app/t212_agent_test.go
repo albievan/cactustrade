@@ -608,13 +608,14 @@ func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
 
 	t.Run("enters at the converted size", func(t *testing.T) {
 		ag := setup(t)
+		cashBefore := ag.sim.Cash
 		tr := ag.tick(t)
 		if tr.Entries != 1 {
 			t.Fatalf("trace %+v", tr)
 		}
 		buys := intentsOf(ag.sim, domain.T212Buy, domain.T212Market)
-		// $100 at 80.4 p/$ (1.25 bid + 0.5 %) = £80.40 a share, at most £2 000 ÷ (£80.40 × 1.02) = 24 whole shares
-		per := domain.Micros(8_040_000_000)
+		// $100 at 80.4 p/$ (1.25 bid + 0.5 %) plus the 0.15 % fee = £80.5206 a share
+		per := domain.Micros(8_052_060_000)
 		if len(buys) != 1 || buys[0].Ticker != aapl || buys[0].Quantity <= 0 || buys[0].Quantity%1_000_000 != 0 ||
 			buys[0].Quantity > domain.T212Quantity(2_000_00, per, false) {
 			t.Fatalf("buys %+v", buys)
@@ -624,9 +625,9 @@ func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
 		if o.Amount != domain.T212Reserve(o.Quantity, per) || o.Amount > 2_000_00 || o.Entry != 100_000_000 || o.State != domain.OrderFilled {
 			t.Fatalf("order %+v (want reserve %s)", o, domain.T212Reserve(o.Quantity, per))
 		}
-		// Trading 212 took less than was reserved (it converted at 80 p, the reservation at 80.4 p + 2 %)
-		if spent := domain.Cents(int64(o.Quantity) / 1_000_000 * 100 * 80); o.Amount < spent {
-			t.Fatalf("reserved %s, below what the buy cost %s", o.Amount, spent)
+		// Trading 212 debited (80 p/$ plus its 0.15 % fee) no more than was reserved
+		if debit := cashBefore - ag.sim.Cash; debit <= 0 || debit > o.Amount {
+			t.Fatalf("debited %s, reserved %s", debit, o.Amount)
 		}
 		if !strings.Contains(fmt.Sprint(tr.Instruments), "GBP/USD") {
 			t.Fatalf("the trace does not say the rate: %+v", tr.Instruments)
@@ -641,6 +642,11 @@ func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
 		},
 		"no pair":      func(ag *t212Agent) { ag.m.found = nil },
 		"crossed rate": func(ag *t212Agent) { ag.m.setQuote(gbpusd, 1_250_300, 1_250_200) },
+		// fine at the cost gate (15 min allowed), stale when the order is sized (2 min)
+		"stale at sizing": func(ag *t212Agent) {
+			ag.m.staleFrom = map[domain.InstrumentID]int{gbpusd: 2}
+		},
+		"implausible rate": func(ag *t212Agent) { ag.m.setQuote(gbpusd, 125_000_000, 125_020_000) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			ag := setup(t)
@@ -653,6 +659,9 @@ func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
 			i := slices.IndexFunc(tr.Instruments, func(x InstrumentTrace) bool { return x.Instrument == 2 })
 			if i < 0 || !strings.Contains(fmt.Sprint(tr.Instruments[i].Checks), "GBP/USD") && !strings.Contains(fmt.Sprint(tr.Instruments[i].Checks), "GBPUSD") {
 				t.Fatalf("not refused for the rate: %+v", tr.Instruments)
+			}
+			if checks := tr.Instruments[i].Checks; name == "stale at sizing" && (checks[len(checks)-1].Step != StepPrices || checks[len(checks)-1].Pass) {
+				t.Fatalf("not refused at the sizing read: %+v", checks)
 			}
 		})
 	}

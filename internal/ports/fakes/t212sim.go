@@ -150,6 +150,11 @@ func (s *T212Sim) read(ctx context.Context, op string) error {
 	return s.ReadErr
 }
 
+// converts reports whether ticker is priced in another currency than the account's.
+func (s *T212Sim) converts(ticker string) bool {
+	return s.rate(ticker) == int64(s.FXRate) && s.FXRate > 0
+}
+
 // rate is millionths of an account minor unit per unit of ticker's price currency.
 func (s *T212Sim) rate(ticker string) int64 {
 	cur := s.Currency
@@ -404,6 +409,9 @@ func (s *T212Sim) fill(o *domain.BrokerOrder, q, price domain.Micros) {
 	p := s.Held[o.Ticker]
 	if o.Side == domain.T212Buy {
 		cost := s.value(o.Ticker, q, price, true)
+		if s.converts(o.Ticker) { // Trading 212's conversion fee on top (D75)
+			cost += domain.Cents((int64(cost)*domain.T212FXFeeBp + 9_999) / 10_000)
+		}
 		if cost > s.Cash {
 			s.finish(o, "REJECTED")
 			return

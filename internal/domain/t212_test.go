@@ -336,8 +336,8 @@ func TestT212FXRate(t *testing.T) {
 	if err != nil || r.Up != 80_400_000 || r.Down != 79_587_266 || !r.FX {
 		t.Fatalf("rate %+v %v", r, err)
 	}
-	// $189.10 costs at most 15 203.64 p (£152.04) per share
-	if g, err := T212MinorPerShare(189_100_000, r); err != nil || g != 15_203_640_000 {
+	// $189.10 at 80.4 p/$ is 15 203.64 p, with the 0.15 % conversion fee 15 226.44546 p a share
+	if g, err := T212MinorPerShare(189_100_000, r); err != nil || g != 15_226_445_460 {
 		t.Fatalf("USD on GBP per share = %d %v", g, err)
 	}
 	for name, bad := range map[string]Quote{
@@ -347,6 +347,9 @@ func TestT212FXRate(t *testing.T) {
 		"crossed": {Bid: 1_250_300, Ask: 1_250_200, At: now},
 		"no bid":  {Ask: 1_250_200, At: now},
 		"no time": {Bid: 1_250_000, Ask: 1_250_200},
+		// a mis-scaled or wrong pair would size far too many shares: refused
+		"too high": {Bid: 125_000_000, Ask: 125_020_000, At: now},
+		"too low":  {Bid: 12_500, Ask: 12_502, At: now},
 	} {
 		if _, err := T212FXRate(bad, now, 15*time.Minute); err == nil {
 			t.Errorf("%s rate accepted", name)
@@ -924,5 +927,41 @@ func TestT212AccountPortfolio(t *testing.T) {
 	}
 	if eq := pf.Equity(); eq != 100_000+2_000+600+15+700-20+50 {
 		t.Fatalf("equity = %s", eq)
+	}
+}
+
+// D75 (review 2026-12-02): whatever the quote, the share price and the size, a fill that
+// passes the fill check (up to 2 % above the ask), converted by Trading 212 at a rate within
+// the margin of eToro's and charged its conversion fee, never debits more than the reservation
+// the buy was sized with.
+func TestT212FXReserveCoversDebitProperty(t *testing.T) {
+	rng := rand.New(rand.NewPCG(75, 2026))
+	now := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	for i := range 20_000 {
+		bid := Micros(900_000 + rng.Int64N(1_500_000))                      // GBP/USD 0.90–2.40
+		q := Quote{Bid: bid, Ask: bid + Micros(rng.Int64N(2_000)), At: now} // spread up to 0.002
+		r, err := T212FXRate(q, now, T212FXSizingMaxAge)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ask := Micros(1_000_000 + rng.Int64N(2_000_000_000)) // $1–$2 000
+		per, err := T212MinorPerShare(ask, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		size := Cents(1_000 + rng.Int64N(5_000_000)) // £10–£50 000
+		qty := T212Quantity(size, per, false)
+		if qty == 0 {
+			continue
+		}
+		reserve := T212Reserve(qty, per)
+		// worst conforming case, exactly: the fill 2 % above the ask, Trading 212's rate the full
+		// 0.5 % worse than eToro's bid, then its 0.15 % fee; the debit rounded up once
+		exact := new(big.Rat).SetFrac(bigProd(int64(qty), int64(ask), int64(10_000+T212FillToleranceBp), 100, 1_000_000, 10_000+T212FXMarginBp, 10_000+T212FXFeeBp),
+			bigProd(1_000_000, 1_000_000, 10_000, int64(bid), 10_000, 10_000))
+		debit := Cents(bigRatio(exact.Num(), exact.Denom(), true))
+		if debit > reserve || reserve > size {
+			t.Fatalf("case %d: bid %s ask $%s qty %s: debit %s > reserve %s (size %s)", i, bid, ask, qty, debit, reserve, size)
+		}
 	}
 }

@@ -310,7 +310,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	if !ok {
 		return reject(domain.DecisionRejectedCost)
 	}
-	rate0, err := s.t212Rate(pctx, t.Currency, acct.Currency)
+	rate0, err := s.t212Rate(pctx, t.Currency, acct.Currency, FXMaxAge)
 	if err != nil {
 		it.fail(StepCosts, "%v", err)
 		return reject(domain.DecisionRejectedCost)
@@ -350,7 +350,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 		return reject(domain.DecisionRejectedRisk)
 	}
 	// D75: a USD share on a GBP account is sized at a fresh GBP/USD rate with its margin
-	rate, err := s.t212Rate(pctx, t.Currency, acct.Currency)
+	rate, err := s.t212Rate(pctx, t.Currency, acct.Currency, domain.T212FXSizingMaxAge)
 	if err != nil {
 		it.fail(StepPrices, "%v", err)
 		return reject(domain.DecisionRejectedRisk)
@@ -418,7 +418,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 		why = fmt.Sprintf("%s buys no whole share at %s", domain.FormatMoney(acct.Currency, dec.Size), q.Ask)
 	case reserve > dec.Size:
 		why = "the reservation exceeds the allowed size" // never: T212Reserve ≤ the size it came from
-	case value < l.MinOrderValue:
+	case !domain.T212MinValueOK(qty, q.Ask, rate, l.MinOrderValue): // at the rate's unfavourable side (D75)
 		why = fmt.Sprintf("the order value %s is below the minimum order value %s", domain.FormatMoney(acct.Currency, value), domain.FormatMoney(acct.Currency, l.MinOrderValue))
 	case held+qty > t.MaxOpenQuantity:
 		why = fmt.Sprintf("%s more shares would exceed Trading 212's maximum %s", qty, t.MaxOpenQuantity)

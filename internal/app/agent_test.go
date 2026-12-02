@@ -25,7 +25,10 @@ type agentMarket struct {
 	QuoteAge time.Duration
 	// ageOf overrides QuoteAge for one instrument (e.g. only the GBP/USD rate is stale).
 	ageOf map[domain.InstrumentID]time.Duration
-	Err   error
+	// staleFrom makes an instrument's quote an hour old from its n-th read on (1 = the first).
+	staleFrom map[domain.InstrumentID]int
+	reads     map[domain.InstrumentID]int
+	Err       error
 	// found is what Search returns (the currency pairs costs are converted with).
 	found       []domain.Instrument
 	searchCalls int
@@ -54,6 +57,13 @@ func (m *agentMarket) Quotes(_ context.Context, ids []domain.InstrumentID) ([]do
 			age := m.QuoteAge
 			if a, ok := m.ageOf[id]; ok {
 				age = a
+			}
+			if m.reads == nil {
+				m.reads = map[domain.InstrumentID]int{}
+			}
+			m.reads[id]++
+			if n, ok := m.staleFrom[id]; ok && m.reads[id] >= n {
+				age = time.Hour
 			}
 			q.At = m.clock.Now().Add(-age)
 			out = append(out, q)

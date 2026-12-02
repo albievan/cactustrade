@@ -234,9 +234,22 @@ type T212Rate struct {
 }
 
 // T212FXMarginBp is the margin (0.5 %) a converted rate carries against the account on each
-// side (D75): it covers the rate moving between the quote and the fill, and the rate Trading
-// 212 converts at, so a buy never costs more account currency than it was sized for.
+// side (D75): it covers the rate moving between the quote and the fill and the gap to the
+// rate Trading 212 converts at. The conversion fee comes on top (T212MinorPerShare) and the
+// 2 % size buffer stays for the fill price in dollars, so a conforming fill converted within
+// the margin never debits more account currency than was reserved.
 const T212FXMarginBp = 50
+
+// T212FXSizingMaxAge is how old eToro's GBP/USD rate may be when it sizes an entry (D75,
+// review 2026-12-02): minutes-old rates are for the cost gate only (FXMaxAge).
+const T212FXSizingMaxAge = 2 * time.Minute
+
+// The plausible band of GBP/USD (USD per GBP), in micros: a quote outside it is refused as
+// mis-scaled or wrong (fail closed), never used to size.
+const (
+	t212GBPUSDMin Micros = 800_000   // 0.80
+	t212GBPUSDMax Micros = 2_500_000 // 2.50
+)
 
 // T212FXFeeBp is Trading 212's currency conversion fee (0.15 %) on each conversion; the cost
 // gate counts it on the buy and on the sale (D75).
@@ -284,6 +297,8 @@ func T212FXRate(q Quote, now time.Time, maxAge time.Duration) (T212Rate, error) 
 		return T212Rate{}, fmt.Errorf("the GBP/USD rate is stale (%s)", q.At.UTC().Format(time.RFC3339))
 	case q.Ask <= 0 || q.Bid <= 0 || q.Bid > q.Ask:
 		return T212Rate{}, fmt.Errorf("the GBP/USD rate has no usable bid/ask")
+	case q.Bid < t212GBPUSDMin || q.Ask > t212GBPUSDMax:
+		return T212Rate{}, fmt.Errorf("the GBP/USD rate %s/%s is outside %s–%s: refused as implausible", q.Bid, q.Ask, t212GBPUSDMin, t212GBPUSDMax)
 	}
 	// millionths of a penny per dollar = 100 × 10^6 × 10^6 / rate(micros), with the margin
 	up := bigRatio(bigProd(100, 1_000_000, 1_000_000, 10_000+T212FXMarginBp), bigProd(int64(q.Bid), 10_000), true)
@@ -294,9 +309,10 @@ func T212FXRate(q Quote, now time.Time, maxAge time.Duration) (T212Rate, error) 
 	return T212Rate{Up: Micros(up), Down: Micros(down), FX: true}, nil
 }
 
-// T212MinorPerShare is the price of one share in millionths of the account's minor unit at
-// the rate's Up side, rounded up (e.g. $189.10 = 18 910 000 000 on a USD account; 250.5 GBX =
-// 250 500 000 on a GBP account; $189.10 on a GBP account at 79.4 p/$ ≈ 15 014 540 000).
+// T212MinorPerShare is what one share costs in millionths of the account's minor unit at the
+// rate's Up side, rounded up (e.g. $189.10 = 18 910 000 000 on a USD account; 250.5 GBX =
+// 250 500 000 on a GBP account). A converted rate adds Trading 212's conversion fee (D75):
+// $189.10 at 80.4 p/$ is 15 203.64 p, 15 226.45 p with the 0.15 % fee.
 func T212MinorPerShare(price Micros, rate T212Rate) (Micros, error) {
 	switch {
 	case rate.Up <= 0:
@@ -304,7 +320,11 @@ func T212MinorPerShare(price Micros, rate T212Rate) (Micros, error) {
 	case price <= 0:
 		return 0, Invalid("price", "must be positive")
 	}
-	v := bigRatio(bigProd(int64(price), int64(rate.Up)), big.NewInt(1_000_000), true)
+	fee := int64(10_000)
+	if rate.FX {
+		fee += T212FXFeeBp
+	}
+	v := bigRatio(bigProd(int64(price), int64(rate.Up), fee), big.NewInt(1_000_000*10_000), true)
 	if v == math.MaxInt64 {
 		return 0, Invalid("price", "out of range")
 	}
@@ -745,6 +765,15 @@ func T212StopPrice(stop Micros) Micros {
 		return stop + T212StopTick - r
 	}
 	return stop
+}
+
+// T212MinValueOK reports whether quantity shares at price reach the minimum order value at
+// the rate's Down side (no margin or fee in the order's favour). A zero minimum always holds.
+func T212MinValueOK(quantity, price Micros, rate T212Rate, minimum Cents) bool {
+	if minimum <= 0 {
+		return true
+	}
+	return t212Value(quantity, price, rate.Down, false) >= minimum
 }
 
 // T212OrderValue is quantity × the price per share (T212MinorPerShare) in account minor

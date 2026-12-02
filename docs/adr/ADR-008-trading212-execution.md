@@ -38,9 +38,10 @@ switch (D43) and the defaults (D44). This ADR records how cactusTrade trades und
 - **f – Currency.** Instruments in the account's currency (or GBX on a GBP account) are
   traded without conversion. **Amended 2026-12-02 (D75, owner: "Allow US shares with FX"):** a
   USD share on a GBP practice account is also traded, sized at eToro's GBP/USD rate (no older
-  than 15 min) with a 0.5 % margin against the account (cost side at the bid + 0.5 %, gain side
-  at the ask − 0.5 %), Trading 212's 0.15 % conversion fee counted on the buy and the sale; no
-  usable rate = no entry. Stops and fill checks stay in dollars. Every other pair is refused.
+  than 2 min to size, 15 min for the cost gate, 0.80–2.50) with a 0.5 % margin against the
+  account (cost side at the bid + 0.5 %, gain side at the ask − 0.5 %) and Trading 212's 0.15 %
+  conversion fee in the price per share and in the cost gate (buy and sale); no usable rate =
+  no entry. Stops and fill checks stay in dollars. Every other pair is refused.
   Budget, limits, minimum order, reservations, events and the UI are in the account's currency.
 - **g – Sizing.** quantity = truncate(size ÷ (ask × 1.02)); reservation = ceil(quantity × ask
   × 1.02) ≤ min(fresh `availableToTrade` − reserved, remaining budget). The 2 % buffer equals the

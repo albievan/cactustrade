@@ -116,9 +116,10 @@ func (s *Service) fxInstrument(bctx context.Context, pair string) (domain.Instru
 // t212Rate is the rate that converts an instrument's price into a Trading 212 account's minor
 // units: none needed for the account's own currency (or GBX on GBP); for a USD share on a GBP
 // account (D75) eToro's GBP/USD quote, read through the account's eToro price source (pctx),
-// no older than FXMaxAge, with T212FXMarginBp against the account. Anything else, a failed
+// no older than maxAge (FXMaxAge for the cost gate, T212FXSizingMaxAge to size), with
+// T212FXMarginBp against the account. Anything else, a failed
 // lookup or a stale rate is an error (no entry: fail closed).
-func (s *Service) t212Rate(pctx context.Context, instrumentCurrency, accountCurrency string) (domain.T212Rate, error) {
+func (s *Service) t212Rate(pctx context.Context, instrumentCurrency, accountCurrency string, maxAge time.Duration) (domain.T212Rate, error) {
 	if !domain.T212NeedsFX(instrumentCurrency, accountCurrency) {
 		return domain.T212SameRate(instrumentCurrency, accountCurrency)
 	}
@@ -137,7 +138,7 @@ func (s *Service) t212Rate(pctx context.Context, instrumentCurrency, accountCurr
 	if i < 0 {
 		return domain.T212Rate{}, fmt.Errorf("eToro returned no GBP/USD rate")
 	}
-	r, err := domain.T212FXRate(qs[i], s.d.Clock.Now(), FXMaxAge)
+	r, err := domain.T212FXRate(qs[i], s.d.Clock.Now(), maxAge)
 	if err != nil {
 		return domain.T212Rate{}, fmt.Errorf("eToro's GBP/USD rate: %w", err)
 	}
