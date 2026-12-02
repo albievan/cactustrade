@@ -1182,13 +1182,36 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+         * Start copying another account's watchlist and themes into the current account (trade access, web UI; R78, R80)
          * @description The source is any account the caller can view, on any platform. It is merged like an
          *     imported file: every share takes the current account's own check (eToro's, or the
          *     Trading 212 match the owner confirms), refused ones are reported, themes merge by name
-         *     with their parents. Copying twice changes nothing the second time.
+         *     with their parents. Copying twice changes nothing the second time. The checks run
+         *     first; the copy then runs in the background (leaving the page does not stop it) and is
+         *     followed with `GET /api/v1/watchlist/copy-jobs`; its end is an event in the feed. One
+         *     copy per account at a time (409).
          */
         post: operations["copyWatchlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/copy-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current account's latest watchlist copies, newest first (trade access; R80)
+         * @description Kept in memory, at most 5 per account; a restart forgets them (the feed keeps the event).
+         */
+        get: operations["listWatchlistCopyJobs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3363,6 +3386,27 @@ export interface components {
         WatchlistCopyRequest: {
             /** @description The account to copy from */
             fromAccountId: string;
+        };
+        WatchlistCopyJob: {
+            id: string;
+            fromAccountId: string;
+            fromName: string;
+            intoName: string;
+            /** @description Who started it */
+            by: string;
+            /** @enum {string} */
+            state: "running" | "done" | "failed";
+            /** @description Shares on the source's watchlist */
+            shares: number;
+            /** @description Shares looked at so far */
+            checked: number;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            result?: components["schemas"]["WatchlistImportResult"];
+            /** @description Why a failed copy failed; what was merged before stays */
+            error?: string;
         };
         WatchlistImportResult: {
             added: string[];
@@ -6946,20 +6990,44 @@ export interface operations {
             };
         };
         responses: {
-            /** @description What was merged */
-            200: {
+            /** @description The copy is running */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WatchlistImportResult"];
+                    "application/json": components["schemas"]["WatchlistCopyJob"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listWatchlistCopyJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The copies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistCopyJob"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     listPlatformWatchlists: {

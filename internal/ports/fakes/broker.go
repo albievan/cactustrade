@@ -39,6 +39,8 @@ type Broker struct {
 	History      []domain.ClosedTrade
 	HistoryErr   error
 	HistoryCalls []HistoryCall
+	// Hook runs at the start of every Instruments call (e.g. to hold a background job).
+	Hook func()
 }
 
 // HistoryCall is one TradeHistory call: the account it was for and its since.
@@ -205,6 +207,9 @@ func (b *Broker) Search(_ context.Context, query string) ([]domain.Instrument, e
 
 // Instruments returns the Known ones among ids.
 func (b *Broker) Instruments(_ context.Context, ids []domain.InstrumentID) ([]domain.Instrument, error) {
+	if b.Hook != nil {
+		b.Hook()
+	}
 	if err := b.fail(); err != nil {
 		return nil, err
 	}

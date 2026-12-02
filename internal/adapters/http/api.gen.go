@@ -1088,6 +1088,27 @@ func (e WatchItemOrigin) Valid() bool {
 	}
 }
 
+// Defines values for WatchlistCopyJobState.
+const (
+	WatchlistCopyJobStateDone    WatchlistCopyJobState = "done"
+	WatchlistCopyJobStateFailed  WatchlistCopyJobState = "failed"
+	WatchlistCopyJobStateRunning WatchlistCopyJobState = "running"
+)
+
+// Valid indicates whether the value is a known member of the WatchlistCopyJobState enum.
+func (e WatchlistCopyJobState) Valid() bool {
+	switch e {
+	case WatchlistCopyJobStateDone:
+		return true
+	case WatchlistCopyJobStateFailed:
+		return true
+	case WatchlistCopyJobStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WatchlistFileVersion.
 const (
 	N1 WatchlistFileVersion = 1
@@ -4509,6 +4530,32 @@ type WatchItem struct {
 // WatchItemOrigin who put it on the watchlist: a person, the scanner or web research (R29)
 type WatchItemOrigin string
 
+// WatchlistCopyJob defines model for WatchlistCopyJob.
+type WatchlistCopyJob struct {
+	// By Who started it
+	By string `json:"by"`
+
+	// Checked Shares looked at so far
+	Checked int `json:"checked"`
+
+	// Error Why a failed copy failed; what was merged before stays
+	Error         *string                `json:"error,omitempty"`
+	FinishedAt    *time.Time             `json:"finishedAt,omitempty"`
+	FromAccountId string                 `json:"fromAccountId"`
+	FromName      string                 `json:"fromName"`
+	Id            string                 `json:"id"`
+	IntoName      string                 `json:"intoName"`
+	Result        *WatchlistImportResult `json:"result,omitempty"`
+
+	// Shares Shares on the source's watchlist
+	Shares    int                   `json:"shares"`
+	StartedAt time.Time             `json:"startedAt"`
+	State     WatchlistCopyJobState `json:"state"`
+}
+
+// WatchlistCopyJobState defines model for WatchlistCopyJob.State.
+type WatchlistCopyJobState string
+
 // WatchlistCopyRequest defines model for WatchlistCopyRequest.
 type WatchlistCopyRequest struct {
 	// FromAccountId The account to copy from
@@ -5418,9 +5465,12 @@ type ServerInterface interface {
 	// AddToWatchlist Add a share after eToro confirms it can be bought as a real share at leverage 1 (admin)
 	// (POST /api/v1/watchlist)
 	AddToWatchlist(w http.ResponseWriter, r *http.Request)
-	// CopyWatchlist Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+	// CopyWatchlist Start copying another account's watchlist and themes into the current account (trade access, web UI; R78, R80)
 	// (POST /api/v1/watchlist/copy)
 	CopyWatchlist(w http.ResponseWriter, r *http.Request)
+	// ListWatchlistCopyJobs The current account's latest watchlist copies, newest first (trade access; R80)
+	// (GET /api/v1/watchlist/copy-jobs)
+	ListWatchlistCopyJobs(w http.ResponseWriter, r *http.Request)
 	// ListWatchlistCounts How many shares the watchlist of each eToro account the caller can see holds (viewer)
 	// (GET /api/v1/watchlist/counts)
 	ListWatchlistCounts(w http.ResponseWriter, r *http.Request)
@@ -8733,6 +8783,20 @@ func (siw *ServerInterfaceWrapper) CopyWatchlist(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListWatchlistCopyJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListWatchlistCopyJobs(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWatchlistCopyJobs(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWatchlistCounts operation middleware
 func (siw *ServerInterfaceWrapper) ListWatchlistCounts(w http.ResponseWriter, r *http.Request) {
 
@@ -9142,6 +9206,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/export", wrapper.ExportWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/import", wrapper.ImportWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/copy", wrapper.CopyWatchlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/copy-jobs", wrapper.ListWatchlistCopyJobs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/platform", wrapper.ListPlatformWatchlists)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/platform/{watchlistId}/import", wrapper.ImportPlatformWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}/match/confirm", wrapper.ConfirmBrokerMatch)

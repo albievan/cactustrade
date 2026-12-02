@@ -631,10 +631,7 @@ func TestCopyWatchlistBetweenPlatforms(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := svc.CopyWatchlist(ctx, te.owner, te.etoro.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	res := copyAndWait(t, te, te.etoro.ID)
 	if !slices.Contains(res.Added, "BARC.L") || len(res.Skipped) != 1 || res.Skipped[0].Name != "CBA.ASX" || len(res.ThemesCreated) != 3 {
 		t.Fatalf("first copy %+v", res)
 	}
@@ -652,9 +649,9 @@ func TestCopyWatchlistBetweenPlatforms(t *testing.T) {
 	if n := audited(te.env, "watchlist.copy"); n != 1 {
 		t.Fatalf("audited %d", n)
 	}
-	res, err = svc.CopyWatchlist(ctx, te.owner, te.etoro.ID)
-	if err != nil || len(res.Added) != 0 || len(res.ThemesCreated) != 0 || len(res.ThemesUpdated) != 0 {
-		t.Fatalf("second copy %+v %v", res, err)
+	res = copyAndWait(t, te, te.etoro.ID)
+	if len(res.Added) != 0 || len(res.ThemesCreated) != 0 || len(res.ThemesUpdated) != 0 {
+		t.Fatalf("second copy %+v", res)
 	}
 	// the copy back to eToro and the themes page work on the practice account too
 	if vs, err := svc.Themes(ctx, te.owner); err != nil || len(vs) != 3 {
@@ -675,5 +672,76 @@ func TestCopyWatchlistBetweenPlatforms(t *testing.T) {
 		if _, err := svc.CopyWatchlist(ctx, te.owner, te.etoro.ID); !errors.Is(err, domain.ErrViewOnly) {
 			t.Fatalf("real Trading 212 target: %v", err)
 		}
+	}
+}
+
+// copyAndWait starts a copy into the current account, waits for the background job and
+// returns what it merged.
+func copyAndWait(t *testing.T, te *t212Env, from string) ImportResult {
+	t.Helper()
+	job, err := te.svc.CopyWatchlist(te.ctx, te.owner, from)
+	if err != nil || job.State != CopyRunning {
+		t.Fatalf("copy %+v %v", job, err)
+	}
+	te.svc.waitCopy(job.ID)
+	js, _ := te.svc.CopyJobs(te.ctx, te.owner)
+	if len(js) == 0 || js[0].ID != job.ID || js[0].State != CopyDone || js[0].Checked != js[0].Shares {
+		t.Fatalf("job %+v", js)
+	}
+	return js[0].Result
+}
+
+// R80: the copy runs in the background, so a request that ends (the user leaves the page, a
+// server timeout) does not stop it; one copy per account at a time; a failure is reported in
+// the job and as an event.
+func TestCopyWatchlistInBackground(t *testing.T) {
+	te := newT212Env(t)
+	ctx, cancel := context.WithCancel(te.ctx)
+	now := te.clock.T
+	in := te.market.Known[1]
+	_ = te.store.Instruments().Upsert(te.ctx, in, domain.Eligibility{Instrument: 1, Symbol: in.Symbol, RealLong: true, CheckedAt: now}, now)
+	_ = te.store.Watchlist().Add(te.ctx, te.etoro.ID, 1, "olga", now)
+	// hold the first copy at its first eToro lookup, so a second can be tried while it runs
+	gate := make(chan struct{})
+	te.market.Hook = func() { <-gate }
+	job, err := te.svc.CopyWatchlist(ctx, te.owner, te.etoro.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel() // the request ends: the copy goes on
+	if _, err := te.svc.CopyWatchlist(te.ctx, te.owner, te.etoro.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("a second copy at the same time: %v", err)
+	}
+	close(gate)
+	te.svc.waitCopy(job.ID)
+	js, _ := te.svc.CopyJobs(te.ctx, te.owner)
+	if js[0].State != CopyDone || !slices.Contains(js[0].Result.Added, "BARC.L") || js[0].FromName != te.etoro.Name {
+		t.Fatalf("job after the request ended %+v", js[0])
+	}
+	if n := audited(te.env, "watchlist.copy"); n != 1 {
+		t.Fatalf("audited %d", n)
+	}
+	// a failure: Trading 212 down when the shares are checked
+	te.market.Hook = nil
+	vod := te.market.Known[4]
+	if err := te.store.Instruments().Upsert(te.ctx, vod, domain.Eligibility{Instrument: 4, Symbol: vod.Symbol, RealLong: true, CheckedAt: now}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := te.store.Watchlist().Add(te.ctx, te.etoro.ID, 4, "olga", now); err != nil {
+		t.Fatal(err)
+	}
+	te.market.Err = errors.New("boom")
+	job, err = te.svc.CopyWatchlist(te.ctx, te.owner, te.etoro.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	te.svc.waitCopy(job.ID)
+	js, _ = te.svc.CopyJobs(te.ctx, te.owner)
+	if js[0].State != CopyFailed || !strings.Contains(js[0].Error, "copied so far stays") {
+		t.Fatalf("failed job %+v", js[0])
+	}
+	es, _ := te.store.Events().List(te.ctx, []string{te.t212.ID}, 20)
+	if !slices.ContainsFunc(es, func(e domain.Event) bool { return e.Kind == "watchlist.copy_failed" }) {
+		t.Fatal("no failure event")
 	}
 }

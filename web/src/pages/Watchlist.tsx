@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   amount, api, errorText, platformLabel, WATCHLIST_EXPORT_URL, type Account, type AskJob, type Instrument, type Quote, type Theme, type ThemeProposals, type WatchHolding,
-  type PlatformWatchlist, type WatchItem, type WatchlistCount, type WatchlistImportResult, type WatchlistOverview,
+  type PlatformWatchlist, type WatchItem, type WatchlistCopyJob, type WatchlistCount, type WatchlistImportResult, type WatchlistOverview,
 } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useMode, useRefreshMode } from "../lib/mode";
@@ -15,6 +15,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 const QUOTE_REFRESH_MS = 15_000; // 4 calls a minute: well inside eToro's market-data quota
 const ASK_POLL_MS = 3_000; // a running question is read again this often (R66)
 const MAX_FILE_BYTES = 1 << 20; // the server refuses bigger files too (R27)
+const COPY_POLL_MS = 2_000; // a running copy is read again this often (R80)
+const COPY_SHOWN_MS = 60 * 60_000; // a finished copy is shown for an hour after it ended
 
 // EXCHANGES names a market for people (NYSE stands for NYSE and NASDAQ: same hours).
 const EXCHANGES: Record<string, string> = { LSE: "LSE", NYSE: "NYSE / NASDAQ", ASX: "ASX" };
@@ -46,6 +48,9 @@ export function Watchlist() {
   const [imported, setImported] = useState<WatchlistImportResult | null>(null);
   const [platformLists, setPlatformLists] = useState<PlatformWatchlist[] | null>(null);
   const [copySources, setCopySources] = useState<Account[] | null>(null); // R78: "copy from another account" is open
+  // R80: the copy runs on the server; the page follows the latest one, also after coming back
+  const [copyJob, setCopyJob] = useState<WatchlistCopyJob | null>(null);
+  const [copyDismissed, setCopyDismissed] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
@@ -58,6 +63,23 @@ export function Watchlist() {
   }, []);
   const accountId = status?.account?.id;
   useEffect(() => { if (accountId) load(); }, [load, accountId]);
+  useEffect(() => {
+    if (!accountId) return;
+    let stop = false;
+    const read = () => api.copyJobs().then((js) => {
+      if (stop) return;
+      const j = js[0] ?? null;
+      setCopyJob((prev) => {
+        if (prev?.state === "running" && j?.id === prev.id && j.state !== "running") load(); // it just ended
+        return j;
+      });
+    }).catch(() => undefined);
+    void read();
+    const t = window.setInterval(read, COPY_POLL_MS);
+    return () => { stop = true; window.clearInterval(t); };
+  }, [accountId, load]);
+  const showCopy = !!copyJob && copyJob.id !== copyDismissed &&
+    (copyJob.state === "running" || Date.now() - new Date(copyJob.finishedAt ?? copyJob.startedAt).getTime() < COPY_SHOWN_MS);
   useEffect(() => {
     if (items.length === 0) return;
     const tick = () =>
@@ -188,11 +210,12 @@ export function Watchlist() {
       {copySources && (
         <CopyFromAccount sources={copySources} into={status?.account?.name ?? "this account"} busy={busy} onClose={() => setCopySources(null)}
           onCopy={(id) => void run(async () => {
-            setImported(await api.copyWatchlist(id));
+            setImported(null);
+            setCopyJob(await api.copyWatchlist(id));
             setCopySources(null);
-            load();
           })} />
       )}
+      {showCopy && copyJob && <CopyProgress job={copyJob} onClose={() => setCopyDismissed(copyJob.id)} />}
       {platformLists && (
         <PlatformImport lists={platformLists} busy={busy} onClose={() => setPlatformLists(null)}
           onImport={(id) => void run(async () => {
@@ -420,6 +443,39 @@ function CopyFromAccount({ sources, into, busy, onCopy, onClose }: {
         </form>
       )}
     </div></div>
+  );
+}
+
+// CopyProgress follows a copy running on the server (R80): how far it got, then what it
+// merged (the import report) or why it failed.
+function CopyProgress({ job, onClose }: { job: WatchlistCopyJob; onClose: () => void }) {
+  if (job.state === "running") {
+    const pct = job.shares > 0 ? Math.round((job.checked / job.shares) * 100) : 0;
+    return (
+      <div className="card mb-3" role="status" aria-label="Copy in progress"><div className="card-body py-2">
+        <div className="d-flex align-items-center gap-2 mb-2">
+          <span className="spinner-border spinner-border-sm text-success" aria-hidden="true" />
+          <strong className="me-auto">Copying the watchlist and themes from {job.fromName} into {job.intoName}</strong>
+        </div>
+        <div className="progress mb-1" role="progressbar" aria-label="Shares checked" aria-valuenow={job.checked} aria-valuemin={0} aria-valuemax={job.shares}>
+          <div className="progress-bar bg-success" style={{ width: `${pct}%` }} />
+        </div>
+        <div className="small text-secondary">
+          {job.checked} of {job.shares} shares checked. You can leave this page: the copy goes on, and its result shows here and in the notifications.
+        </div>
+      </div></div>
+    );
+  }
+  return (
+    <div aria-label="Copy result">
+      {job.state === "failed" && (
+        <div className="alert alert-warning d-flex align-items-start gap-2" role="alert">
+          <div className="me-auto">Copying from {job.fromName} into {job.intoName} failed: {job.error}</div>
+          <button type="button" className="btn-close" aria-label="Close" onClick={onClose} />
+        </div>
+      )}
+      {job.state === "done" && job.result && <ImportResult result={job.result} onClose={onClose} />}
+    </div>
   );
 }
 

@@ -1313,28 +1313,49 @@ paths:
     post:
       tags: [market]
       operationId: copyWatchlist
-      summary: Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+      summary: Start copying another account's watchlist and themes into the current account (trade access, web UI; R78, R80)
       description: |
         The source is any account the caller can view, on any platform. It is merged like an
         imported file: every share takes the current account's own check (eToro's, or the
         Trading 212 match the owner confirms), refused ones are reported, themes merge by name
-        with their parents. Copying twice changes nothing the second time.
+        with their parents. Copying twice changes nothing the second time. The checks run
+        first; the copy then runs in the background (leaving the page does not stop it) and is
+        followed with `GET /api/v1/watchlist/copy-jobs`; its end is an event in the feed. One
+        copy per account at a time (409).
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/WatchlistCopyRequest" }
       responses:
-        "200":
-          description: What was merged
+        "202":
+          description: The copy is running
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/WatchlistImportResult" }
+              schema: { $ref: "#/components/schemas/WatchlistCopyJob" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/watchlist/copy-jobs:
+    get:
+      tags: [market]
+      operationId: listWatchlistCopyJobs
+      summary: The current account's latest watchlist copies, newest first (trade access; R80)
+      description: Kept in memory, at most 5 per account; a restart forgets them (the feed keeps the event).
+      responses:
+        "200":
+          description: The copies
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WatchlistCopyJob" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/watchlist/platform:
     get:
       tags: [market]
@@ -3763,6 +3784,22 @@ components:
       required: [fromAccountId]
       properties:
         fromAccountId: { type: string, maxLength: 64, description: "The account to copy from" }
+    WatchlistCopyJob:
+      type: object
+      required: [id, fromAccountId, fromName, intoName, by, state, shares, checked, startedAt]
+      properties:
+        id: { type: string }
+        fromAccountId: { type: string }
+        fromName: { type: string }
+        intoName: { type: string }
+        by: { type: string, description: "Who started it" }
+        state: { type: string, enum: [running, done, failed] }
+        shares: { type: integer, description: "Shares on the source's watchlist" }
+        checked: { type: integer, description: "Shares looked at so far" }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        result: { $ref: "#/components/schemas/WatchlistImportResult" }
+        error: { type: string, description: "Why a failed copy failed; what was merged before stays" }
     WatchlistImportResult:
       type: object
       required: [added, already, skipped, themesCreated, themesUpdated, themesUnchanged, themesSkipped, notes]

@@ -105,7 +105,16 @@ describe("Watchlist themes, file and holdings (R27)", () => {
   ];
   const themes = [{ id: "t1", name: "Tech", keywords: ["tech"], industryId: 0, enabled: true, instruments: [1001], shares: [], createdAt: "", updatedAt: "" },
     { id: "t2", name: "Banks", keywords: ["bank"], industryId: 0, enabled: true, instruments: [], shares: [], createdAt: "", updatedAt: "" }];
+  const copyJob = (state: string, checked: number) => ({
+    id: "c1", fromAccountId: "a2", fromName: "T212 Test", intoName: "Main", by: "admin", state, shares: 2, checked, startedAt: new Date().toISOString(),
+    ...(state === "done" ? { finishedAt: new Date().toISOString(), result: {
+      added: ["BARC.L"], already: ["EXMP"], skipped: [], themesCreated: ["UK", "Banks"], themesUpdated: [], themesUnchanged: [], themesSkipped: [], notes: [] } } : {}),
+  });
+  let copied = false;
+  let copyReads = 0;
   function serve(canEdit: boolean) {
+    copied = false;
+    copyReads = 0;
     const posts: { url: string; body: unknown }[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
@@ -135,8 +144,8 @@ describe("Watchlist themes, file and holdings (R27)", () => {
         { id: "a2", name: "T212 Test", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "", platform: "trading212" },
         { id: "a3", name: "Old", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "view", createdAt: "", platform: "etoro" },
       ]);
-      if (url.endsWith("/api/v1/watchlist/copy")) return json({
-        added: ["BARC.L"], already: ["EXMP"], skipped: [], themesCreated: ["UK", "Banks"], themesUpdated: [], themesUnchanged: [], themesSkipped: [], notes: [] });
+      if (url.endsWith("/api/v1/watchlist/copy")) { copied = true; return new Response(JSON.stringify(copyJob("running", 0)), { status: 202 }); }
+      if (url.endsWith("/api/v1/watchlist/copy-jobs")) return json(copied ? [copyJob(++copyReads > 1 ? "done" : "running", copyReads > 1 ? 2 : 1)] : []);
       if (url.endsWith("/api/v1/watchlist/import")) return json({
         added: ["AAPL"], already: ["EXMP"], skipped: [{ instrumentId: 3, name: "SAP.DE", reason: "only shares listed in London (LSE), New York (NYSE/NASDAQ) or Sydney (ASX) can be traded" }],
         themesCreated: ["Space"], themesUpdated: [], themesUnchanged: ["Tech"], themesSkipped: [], notes: [] });
@@ -234,11 +243,16 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     // every other account, on any platform; not the current one
     expect(Array.from(pick.options).map((o) => o.text)).toEqual(["demo · Trading 212 · T212 Test", "demo · eToro · Old"]);
     fireEvent.click(screen.getByRole("button", { name: "Copy into Main" }));
-    const res = await screen.findByRole("status", { name: "Import result" });
-    expect(res).toHaveTextContent("1 share added, 1 already there");
+    // R80: it runs on the server; the page shows how far it got, then the result
+    const progress = await screen.findByRole("status", { name: "Copy in progress" });
+    expect(progress).toHaveTextContent("Copying the watchlist and themes from T212 Test into Main");
+    expect(progress).toHaveTextContent("You can leave this page");
     expect(posts).toContainEqual({ url: "/api/v1/watchlist/copy", body: { fromAccountId: "a2" } });
     expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
-  });
+    const res = await screen.findByRole("status", { name: "Import result" }, { timeout: 6000 });
+    expect(res).toHaveTextContent("1 share added, 1 already there");
+    expect(screen.queryByRole("status", { name: "Copy in progress" })).not.toBeInTheDocument();
+  }, 10_000); // the page reads the job every 2 s
 
   it("refuses a file that is not JSON before sending it", async () => {
     const posts = serve(true);

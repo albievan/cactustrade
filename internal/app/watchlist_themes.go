@@ -330,39 +330,87 @@ func (s *Service) ImportWatchlist(ctx context.Context, p Principal, f domain.Wat
 	return res, nil
 }
 
-// CopyWatchlist merges the watchlist and themes of another account the caller can view (any
-// platform) into the current account (trade access, web session only; R78). It is an import
-// of the source's file: every share takes the target's own check (eToro's, or the Trading 212
-// match the owner confirms), themes merge by name, and copying twice changes nothing.
-func (s *Service) CopyWatchlist(ctx context.Context, p Principal, fromID string) (ImportResult, error) {
+// CopyWatchlist starts merging the watchlist and themes of another account the caller can
+// view (any platform) into the current account (trade access, web session only; R78) and
+// returns the running job at once (R80): the checks that can refuse it run first, then the
+// copy runs in the background, so leaving the page does not stop it. It is an import of the
+// source's file: every share takes the target's own check (eToro's, or the Trading 212 match
+// the owner confirms), themes merge by name, and copying twice changes nothing. One copy runs
+// per account at a time; its end is an event in the feed.
+func (s *Service) CopyWatchlist(ctx context.Context, p Principal, fromID string) (CopyJob, error) {
 	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
-		return ImportResult{}, err
+		return CopyJob{}, err
 	}
 	if p.Via != ViaSession {
-		return ImportResult{}, fmt.Errorf("copying a watchlist is only possible from the web UI: %w", domain.ErrForbidden)
+		return CopyJob{}, fmt.Errorf("copying a watchlist is only possible from the web UI: %w", domain.ErrForbidden)
 	}
 	if strings.TrimSpace(fromID) == "" {
-		return ImportResult{}, domain.Invalid("fromAccountId", "choose the account to copy from")
+		return CopyJob{}, domain.Invalid("fromAccountId", "choose the account to copy from")
 	}
 	if fromID == v.ID {
-		return ImportResult{}, domain.Invalid("fromAccountId", "choose another account than the one you are copying into")
+		return CopyJob{}, domain.Invalid("fromAccountId", "choose another account than the one you are copying into")
 	}
 	src, err := s.anyAccount(ctx, p, fromID, domain.AccessView)
 	if err != nil {
-		return ImportResult{}, err
+		return CopyJob{}, err
 	}
 	f, err := s.watchlistFile(ctx, src)
 	if err != nil {
-		return ImportResult{}, err
+		return CopyJob{}, err
 	}
-	res, summary, err := s.mergeWatchlistFile(ctx, p, v, f)
+	if f, err = domain.ValidateWatchlistFile(f); err != nil {
+		return CopyJob{}, err
+	}
+	release, err := s.copies.claim(v.ID)
 	if err != nil {
-		return ImportResult{}, err
+		return CopyJob{}, err
 	}
-	s.audit(ctx, p, "watchlist.copy", src.ID+" -> "+v.ID, summary)
-	s.emitFor(ctx, v.ID, p.Username, "watchlist.copied", domain.SeverityInfo, "Watchlist and themes copied from "+src.Name+" into "+v.Name, summary)
-	return res, nil
+	// The job outlives the request (the user may leave the page; the server's timeouts end
+	// requests): only CopyTimeout ends it.
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), CopyTimeout)
+	job := CopyJob{
+		ID: s.d.Random.ID(), FromID: src.ID, FromName: src.Name, IntoName: v.Name, By: p.Username,
+		State: CopyRunning, Shares: len(f.Watchlist), StartedAt: s.d.Clock.Now().UTC(),
+	}
+	done := make(chan struct{})
+	s.copies.mu.Lock()
+	s.copies.done[job.ID] = done
+	s.copies.mu.Unlock()
+	s.copies.put(v.ID, job)
+	go func(job CopyJob) { // its own copy: the caller gets the running job
+		defer close(done)
+		defer cancel()
+		defer release()
+		pctx := withProgress(cctx, func(n int) { s.copies.progress(v.ID, job.ID, n) })
+		res, summary, err := s.mergeWatchlistFile(pctx, p, v, f)
+		job.FinishedAt, job.Checked = s.d.Clock.Now().UTC(), job.Shares
+		if err != nil {
+			job.State, job.Error, job.Result = CopyFailed, copyFailure(err), res
+			s.d.Log.WarnContext(cctx, "watchlist copy failed", "from", src.ID, "into", v.ID, "err", err)
+			s.audit(cctx, p, "watchlist.copy", src.ID+" -> "+v.ID, "failed: "+job.Error)
+			s.emitFor(cctx, v.ID, p.Username, "watchlist.copy_failed", domain.SeverityWarning,
+				"Copying the watchlist and themes from "+src.Name+" into "+v.Name+" failed", job.Error)
+			s.copies.put(v.ID, job)
+			return
+		}
+		job.State, job.Result = CopyDone, res
+		s.copies.put(v.ID, job)
+		s.audit(cctx, p, "watchlist.copy", src.ID+" -> "+v.ID, summary)
+		s.emitFor(cctx, v.ID, p.Username, "watchlist.copied", domain.SeverityInfo, "Watchlist and themes copied from "+src.Name+" into "+v.Name, summary)
+	}(job)
+	return job, nil
+}
+
+// copyFailure says why a copy failed, for people. What was merged before stays.
+func copyFailure(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Sprintf("it took longer than %s; what was copied so far stays. Copy again to finish: shares already copied are skipped", CopyTimeout)
+	case errors.Is(err, domain.ErrUnavailable):
+		return "eToro or Trading 212 could not be asked just now; what was copied so far stays. Copy again later to finish"
+	}
+	return "it stopped (" + err.Error() + "); what was copied so far stays. Copy again to finish"
 }
 
 // mergeWatchlistFile checks a file whole, then merges its shares and themes into the account
@@ -399,7 +447,8 @@ func (s *Service) importShares(ctx context.Context, v domain.AccountView, actor 
 	for _, it := range items {
 		on[it.Instrument.ID] = it.Instrument.Symbol
 	}
-	for _, sh := range shares {
+	for i, sh := range shares {
+		reportProgress(ctx, i)
 		name := cmp.Or(sh.Symbol, "#"+strconv.FormatInt(int64(sh.Instrument), 10))
 		if sym, ok := on[sh.Instrument]; ok {
 			res.Already = append(res.Already, cmp.Or(sym, name))

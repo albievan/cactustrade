@@ -224,16 +224,47 @@ func (s *Server) ImportPlatformWatchlist(w http.ResponseWriter, r *http.Request,
 	writeJSON(w, http.StatusOK, toImportResult(res))
 }
 
-// CopyWatchlist copies another account's watchlist and themes into the current account (R78).
+// CopyWatchlist starts copying another account's watchlist and themes into the current
+// account in the background (R78, R80).
 func (s *Server) CopyWatchlist(w http.ResponseWriter, r *http.Request) {
 	var req WatchlistCopyRequest
 	if !decode(w, r, &req) {
 		return
 	}
-	res, err := s.svc.CopyWatchlist(r.Context(), state(r).principal, req.FromAccountId)
+	job, err := s.svc.CopyWatchlist(r.Context(), state(r).principal, req.FromAccountId)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toImportResult(res))
+	writeJSON(w, http.StatusAccepted, toCopyJob(job))
+}
+
+// ListWatchlistCopyJobs lists the current account's latest copies (R80).
+func (s *Server) ListWatchlistCopyJobs(w http.ResponseWriter, r *http.Request) {
+	js, err := s.svc.CopyJobs(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]WatchlistCopyJob, 0, len(js))
+	for _, j := range js {
+		out = append(out, toCopyJob(j))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func toCopyJob(j app.CopyJob) WatchlistCopyJob {
+	out := WatchlistCopyJob{
+		Id: j.ID, FromAccountId: j.FromID, FromName: j.FromName, IntoName: j.IntoName, By: j.By,
+		State: WatchlistCopyJobState(j.State), Shares: j.Shares, Checked: j.Checked, StartedAt: j.StartedAt,
+	}
+	if j.State != app.CopyRunning {
+		at, res := j.FinishedAt, toImportResult(j.Result)
+		out.FinishedAt, out.Result = &at, &res
+	}
+	if j.Error != "" {
+		e := j.Error
+		out.Error = &e
+	}
+	return out
 }

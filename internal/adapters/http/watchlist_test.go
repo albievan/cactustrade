@@ -76,8 +76,16 @@ func TestWatchlistThemesExportImport(t *testing.T) {
 		t.Fatalf("second account %d %v", code, m)
 	}
 	second, _ := m["id"].(string)
-	if code, m, _ := x.do("POST", "/api/v1/watchlist/copy", `{"fromAccountId":"`+second+`"}`, csrf...); code != 200 || len(m["added"].([]any)) != 0 || len(m["skipped"].([]any)) != 0 {
+	// R80: the copy answers 202 with the running job and is followed in copy-jobs
+	code, m, _ = x.do("POST", "/api/v1/watchlist/copy", `{"fromAccountId":"`+second+`"}`, csrf...)
+	if code != 202 || m["state"] != "running" || m["fromName"] != "Second demo" {
 		t.Fatalf("copy %d %v", code, m)
+	}
+	x.svc.WaitCopyForTest(m["id"].(string))
+	var jobs []map[string]any
+	if code := x.getJSON("/api/v1/watchlist/copy-jobs", &jobs); code != 200 || len(jobs) != 1 || jobs[0]["state"] != "done" ||
+		len(jobs[0]["result"].(map[string]any)["added"].([]any)) != 0 || jobs[0]["finishedAt"] == nil {
+		t.Fatalf("copy jobs %d %v", code, jobs)
 	}
 	for _, tc := range []struct {
 		body string

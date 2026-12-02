@@ -110,6 +110,7 @@ export type ThemeAssignment = components["schemas"]["ThemeAssignment"];
 export type ThemeProposal = components["schemas"]["ThemeProposal"];
 export type ThemeProposals = components["schemas"]["ThemeProposals"];
 export type WatchlistImportResult = components["schemas"]["WatchlistImportResult"];
+export type WatchlistCopyJob = components["schemas"]["WatchlistCopyJob"];
 export type PlatformWatchlist = components["schemas"]["PlatformWatchlist"];
 export type ResearchView = components["schemas"]["ResearchView"];
 export type ResearchRun = components["schemas"]["ResearchRun"];
@@ -390,7 +391,8 @@ export const api = {
   researchSettings: () => request<ResearchSetup>("GET", "/api/v1/llm/research"),
   setResearchSettings: (c: ResearchConfig) => request<ResearchSetup>("PUT", "/api/v1/llm/research", c),
   importWatchlist: (file: unknown) => request<WatchlistImportResult>("POST", "/api/v1/watchlist/import", file),
-  copyWatchlist: (fromAccountId: string) => request<WatchlistImportResult>("POST", "/api/v1/watchlist/copy", { fromAccountId }),
+  copyWatchlist: (fromAccountId: string) => request<WatchlistCopyJob>("POST", "/api/v1/watchlist/copy", { fromAccountId }),
+  copyJobs: () => request<WatchlistCopyJob[]>("GET", "/api/v1/watchlist/copy-jobs"),
   platformWatchlists: () => request<PlatformWatchlist[]>("GET", "/api/v1/watchlist/platform"),
   importPlatformWatchlist: (id: string) =>
     request<WatchlistImportResult>("POST", `/api/v1/watchlist/platform/${encodeURIComponent(id)}/import`),
