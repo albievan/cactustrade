@@ -702,6 +702,14 @@ func TestMatchInstrument(t *testing.T) {
 		{"London", barc, cat, "BARCl_EQ", nil},
 		{"London ETF", vusa, cat, "VUSAl_EQ", nil},
 		{"GBp spelling", func() Instrument { i := barc; i.Currency = "GBp"; return i }(), cat, "BARCl_EQ", nil},
+		// R81: eToro's instrument data names no currency; its market's is used
+		{"New York, no currency from eToro", func() Instrument { i := aapl; i.Currency = ""; return i }(), cat, "AAPL_US_EQ", nil},
+		{"London, no currency from eToro", func() Instrument { i := barc; i.Currency = ""; return i }(), cat, "BARCl_EQ", nil},
+		{
+			"no currency from eToro, Trading 212's in pounds", func() Instrument { i := barc; i.Currency = ""; return i }(),
+			[]T212Instrument{{Ticker: "BARCl_EQ", ShortName: "BARC", Currency: "GBP", Type: "STOCK"}},
+			"", ErrNotFound,
+		},
 		{"lower-case symbol", func() Instrument { i := aapl; i.Symbol = "aapl"; return i }(), cat, "AAPL_US_EQ", nil},
 		{"wrong suffix", aapl, []T212Instrument{{Ticker: "AAPLl_EQ", ShortName: "AAPL", Currency: "USD", Type: "STOCK"}}, "", ErrNotFound},
 		{"short name differs", aapl, []T212Instrument{{Ticker: "AAPL_US_EQ", ShortName: "APPL", Currency: "USD", Type: "STOCK"}}, "", ErrNotFound},

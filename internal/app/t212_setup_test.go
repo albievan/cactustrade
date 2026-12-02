@@ -49,13 +49,14 @@ func newT212Env(t *testing.T) *t212Env {
 	t.Helper()
 	e := newEnv(t)
 	ctx := context.Background()
+	// eToro's instrument data names no currency, as live (R81)
 	market := &fakes.Broker{Known: map[domain.InstrumentID]domain.Instrument{
-		1: {ID: 1, Symbol: "BARC.L", Name: "Barclays", Type: "Stocks", Market: domain.MarketLSE, Currency: "GBX"},
-		2: {ID: 2, Symbol: "AAPL", Name: "Apple", Type: "Stocks", Market: domain.MarketNYSE, Currency: "USD"},
-		3: {ID: 3, Symbol: "CBA.ASX", Type: "Stocks", Market: domain.MarketASX, Currency: "AUD"},
-		4: {ID: 4, Symbol: "VOD.L", Type: "Stocks", Market: domain.MarketLSE, Currency: "GBX"},
-		5: {ID: 5, Symbol: "NONE.L", Type: "Stocks", Market: domain.MarketLSE, Currency: "GBX"},
-		6: {ID: 6, Symbol: "TINY.L", Type: "Stocks", Market: domain.MarketLSE, Currency: "GBX"},
+		1: {ID: 1, Symbol: "BARC.L", Name: "Barclays", Type: "Stocks", Market: domain.MarketLSE},
+		2: {ID: 2, Symbol: "AAPL", Name: "Apple", Type: "Stocks", Market: domain.MarketNYSE},
+		3: {ID: 3, Symbol: "CBA.ASX", Type: "Stocks", Market: domain.MarketASX},
+		4: {ID: 4, Symbol: "VOD.L", Type: "Stocks", Market: domain.MarketLSE},
+		5: {ID: 5, Symbol: "NONE.L", Type: "Stocks", Market: domain.MarketLSE},
+		6: {ID: 6, Symbol: "TINY.L", Type: "Stocks", Market: domain.MarketLSE},
 	}, Prices: map[domain.InstrumentID]domain.Quote{1: {Instrument: 1, Bid: 199_000_000, Ask: 200_000_000}}}
 	sim := &fakes.T212Sim{Now: e.clock.Now, Currency: "GBP", Cash: 500_000, Catalogue: t212Catalogue}
 	e.svc.d.Broker, e.svc.d.Market, e.svc.d.T212, e.svc.d.Calendar = market, market, sim, fixedCalendar{}

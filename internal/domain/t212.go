@@ -664,8 +664,8 @@ func t212MatchCurrency(m Market) string {
 
 // MatchInstrument finds the Trading 212 instrument of an eToro share (D42, T212-p): market
 // and ticker suffix (_US_EQ for NYSE/NASDAQ, l_EQ for LSE), symbol (the eToro symbol without
-// ".L" equals Trading 212's shortName), currency (USD, or GBX on both) and type (STOCK or
-// ETF) must all agree, and exactly one instrument may fit. None: ErrNotFound; several:
+// ".L" equals Trading 212's shortName), currency (USD, or GBX on both; eToro's is its
+// market's when it names none) and type (STOCK or ETF) must all agree, and exactly one instrument may fit. None: ErrNotFound; several:
 // ErrConflict (ambiguous); another market or type: ErrInvalid. A match is only a candidate:
 // the account owner confirms it (InstrumentMatch).
 func MatchInstrument(in Instrument, cands []T212Instrument) (T212Instrument, error) {
@@ -678,7 +678,10 @@ func MatchInstrument(in Instrument, cands []T212Instrument) (T212Instrument, err
 		return T212Instrument{}, Invalid("type", "only shares and ETFs are traded")
 	}
 	cur := t212MatchCurrency(in.Market)
-	if NormCurrency(in.Currency) != cur {
+	// eToro's instrument data names no currency (docs/etoro-api.md): its quotes are in the
+	// market's currency (USD in New York, GBX in London), so an empty one is that (R81). A
+	// currency eToro does name must agree.
+	if c := NormCurrency(in.Currency); c != "" && c != cur {
 		return T212Instrument{}, Invalid("currency", fmt.Sprintf("%s is priced in %q on eToro, not %s", in.Symbol, in.Currency, cur))
 	}
 	sym := strings.ToUpper(strings.TrimSpace(in.Symbol))
