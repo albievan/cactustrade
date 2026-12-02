@@ -223,3 +223,17 @@ func (s *Server) ImportPlatformWatchlist(w http.ResponseWriter, r *http.Request,
 	}
 	writeJSON(w, http.StatusOK, toImportResult(res))
 }
+
+// CopyWatchlist copies another account's watchlist and themes into the current account (R78).
+func (s *Server) CopyWatchlist(w http.ResponseWriter, r *http.Request) {
+	var req WatchlistCopyRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	res, err := s.svc.CopyWatchlist(r.Context(), state(r).principal, req.FromAccountId)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toImportResult(res))
+}

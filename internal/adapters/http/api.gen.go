@@ -4509,6 +4509,12 @@ type WatchItem struct {
 // WatchItemOrigin who put it on the watchlist: a person, the scanner or web research (R29)
 type WatchItemOrigin string
 
+// WatchlistCopyRequest defines model for WatchlistCopyRequest.
+type WatchlistCopyRequest struct {
+	// FromAccountId The account to copy from
+	FromAccountId string `json:"fromAccountId"`
+}
+
 // WatchlistCount defines model for WatchlistCount.
 type WatchlistCount struct {
 	Account Account `json:"account"`
@@ -4984,6 +4990,9 @@ type UpdateUserJSONRequestBody = UpdateUserRequest
 // AddToWatchlistJSONRequestBody defines body for AddToWatchlist for application/json ContentType.
 type AddToWatchlistJSONRequestBody = AddWatchRequest
 
+// CopyWatchlistJSONRequestBody defines body for CopyWatchlist for application/json ContentType.
+type CopyWatchlistJSONRequestBody = WatchlistCopyRequest
+
 // ImportWatchlistJSONRequestBody defines body for ImportWatchlist for application/json ContentType.
 type ImportWatchlistJSONRequestBody = WatchlistFile
 
@@ -5409,6 +5418,9 @@ type ServerInterface interface {
 	// AddToWatchlist Add a share after eToro confirms it can be bought as a real share at leverage 1 (admin)
 	// (POST /api/v1/watchlist)
 	AddToWatchlist(w http.ResponseWriter, r *http.Request)
+	// CopyWatchlist Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+	// (POST /api/v1/watchlist/copy)
+	CopyWatchlist(w http.ResponseWriter, r *http.Request)
 	// ListWatchlistCounts How many shares the watchlist of each eToro account the caller can see holds (viewer)
 	// (GET /api/v1/watchlist/counts)
 	ListWatchlistCounts(w http.ResponseWriter, r *http.Request)
@@ -8707,6 +8719,20 @@ func (siw *ServerInterfaceWrapper) AddToWatchlist(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CopyWatchlist operation middleware
+func (siw *ServerInterfaceWrapper) CopyWatchlist(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyWatchlist(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWatchlistCounts operation middleware
 func (siw *ServerInterfaceWrapper) ListWatchlistCounts(w http.ResponseWriter, r *http.Request) {
 
@@ -9115,6 +9141,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/theme-proposals", wrapper.ProposeWatchlistThemes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/export", wrapper.ExportWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/import", wrapper.ImportWatchlist)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/copy", wrapper.CopyWatchlist)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/platform", wrapper.ListPlatformWatchlists)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/platform/{watchlistId}/import", wrapper.ImportPlatformWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}/match/confirm", wrapper.ConfirmBrokerMatch)

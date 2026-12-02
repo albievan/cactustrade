@@ -390,6 +390,7 @@ export const api = {
   researchSettings: () => request<ResearchSetup>("GET", "/api/v1/llm/research"),
   setResearchSettings: (c: ResearchConfig) => request<ResearchSetup>("PUT", "/api/v1/llm/research", c),
   importWatchlist: (file: unknown) => request<WatchlistImportResult>("POST", "/api/v1/watchlist/import", file),
+  copyWatchlist: (fromAccountId: string) => request<WatchlistImportResult>("POST", "/api/v1/watchlist/copy", { fromAccountId }),
   platformWatchlists: () => request<PlatformWatchlist[]>("GET", "/api/v1/watchlist/platform"),
   importPlatformWatchlist: (id: string) =>
     request<WatchlistImportResult>("POST", `/api/v1/watchlist/platform/${encodeURIComponent(id)}/import`),

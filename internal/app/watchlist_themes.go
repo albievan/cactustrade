@@ -70,7 +70,7 @@ type ImportResult struct {
 // the account; ThemeID "" removes it from all. Everything is checked before anything is
 // stored. It returns how many themes were stored.
 func (s *Service) AssignThemes(ctx context.Context, p Principal, as []ThemeAssignment) (int, error) {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return 0, err
 	}
@@ -156,7 +156,7 @@ func (s *Service) storeThemes(ctx context.Context, themes []domain.Theme, change
 // are read from eToro (one screen per theme industry, read-only market data); when that
 // fails the industry is not scored and a note says so.
 func (s *Service) ProposeThemes(ctx context.Context, p Principal) (ThemeProposals, error) {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return ThemeProposals{}, err
 	}
@@ -223,7 +223,10 @@ func (s *Service) shareIndustries(ctx context.Context, v domain.AccountView, the
 		wanted[it.Instrument.ID] = true
 	}
 	var notes []string
-	bctx := brokerCtx(ctx, v)
+	bctx, err := s.etoroCtx(ctx, v)
+	if err != nil {
+		return industryOf, names, []string{"eToro's industries could not be read: industries were not scored."}
+	}
 	for _, ind := range inds {
 		res, err := s.d.Research.Screen(bctx, ind, industryScreenSize)
 		if err != nil {
@@ -253,10 +256,21 @@ func (s *Service) shareIndustries(ctx context.Context, v domain.AccountView, the
 // ExportWatchlist returns the current account's watchlist and themes as a file (trade
 // access). It holds no secret and no account id; LLM profiles are named, never copied.
 func (s *Service) ExportWatchlist(ctx context.Context, p Principal) (domain.WatchlistFile, error) {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return domain.WatchlistFile{}, err
 	}
+	f, err := s.watchlistFile(ctx, v)
+	if err != nil {
+		return domain.WatchlistFile{}, err
+	}
+	s.audit(ctx, p, "watchlist.export", v.ID, strconv.Itoa(len(f.Watchlist))+" shares, "+strconv.Itoa(len(f.Themes))+" themes")
+	return f, nil
+}
+
+// watchlistFile is an account's watchlist and themes as a watchlist file (the export, and
+// the source of a copy).
+func (s *Service) watchlistFile(ctx context.Context, v domain.AccountView) (domain.WatchlistFile, error) {
 	items, err := s.d.Store.Watchlist().List(ctx, v.ID)
 	if err != nil {
 		return domain.WatchlistFile{}, fmt.Errorf("app.ExportWatchlist: %w", err)
@@ -289,7 +303,6 @@ func (s *Service) ExportWatchlist(ctx context.Context, p Principal) (domain.Watc
 		}
 		f.Themes = append(f.Themes, ft)
 	}
-	s.audit(ctx, p, "watchlist.export", v.ID, strconv.Itoa(len(f.Watchlist))+" shares, "+strconv.Itoa(len(f.Themes))+" themes")
 	return f, nil
 }
 
@@ -301,31 +314,77 @@ func (s *Service) ExportWatchlist(ctx context.Context, p Principal) (domain.Watc
 // page; each imported theme's shares leave every other theme (one theme per share).
 // Importing the same file again changes nothing.
 func (s *Service) ImportWatchlist(ctx context.Context, p Principal, f domain.WatchlistFile) (ImportResult, error) {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	if p.Via != ViaSession {
 		return ImportResult{}, fmt.Errorf("importing a watchlist is only possible from the web UI: %w", domain.ErrForbidden)
 	}
-	if f, err = domain.ValidateWatchlistFile(f); err != nil {
+	res, summary, err := s.mergeWatchlistFile(ctx, p, v, f)
+	if err != nil {
 		return ImportResult{}, err
+	}
+	s.audit(ctx, p, "watchlist.import", v.ID, summary)
+	s.emitFor(ctx, v.ID, p.Username, "watchlist.imported", domain.SeverityInfo, "Watchlist file imported into "+v.Name, summary)
+	return res, nil
+}
+
+// CopyWatchlist merges the watchlist and themes of another account the caller can view (any
+// platform) into the current account (trade access, web session only; R78). It is an import
+// of the source's file: every share takes the target's own check (eToro's, or the Trading 212
+// match the owner confirms), themes merge by name, and copying twice changes nothing.
+func (s *Service) CopyWatchlist(ctx context.Context, p Principal, fromID string) (ImportResult, error) {
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	if p.Via != ViaSession {
+		return ImportResult{}, fmt.Errorf("copying a watchlist is only possible from the web UI: %w", domain.ErrForbidden)
+	}
+	if strings.TrimSpace(fromID) == "" {
+		return ImportResult{}, domain.Invalid("fromAccountId", "choose the account to copy from")
+	}
+	if fromID == v.ID {
+		return ImportResult{}, domain.Invalid("fromAccountId", "choose another account than the one you are copying into")
+	}
+	src, err := s.anyAccount(ctx, p, fromID, domain.AccessView)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	f, err := s.watchlistFile(ctx, src)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	res, summary, err := s.mergeWatchlistFile(ctx, p, v, f)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	s.audit(ctx, p, "watchlist.copy", src.ID+" -> "+v.ID, summary)
+	s.emitFor(ctx, v.ID, p.Username, "watchlist.copied", domain.SeverityInfo, "Watchlist and themes copied from "+src.Name+" into "+v.Name, summary)
+	return res, nil
+}
+
+// mergeWatchlistFile checks a file whole, then merges its shares and themes into the account
+// and says what happened (import and copy).
+func (s *Service) mergeWatchlistFile(ctx context.Context, p Principal, v domain.AccountView, f domain.WatchlistFile) (ImportResult, string, error) {
+	f, err := domain.ValidateWatchlistFile(f)
+	if err != nil {
+		return ImportResult{}, "", err
 	}
 	res := ImportResult{
 		Added: []string{}, Already: []string{}, Skipped: []ImportSkip{}, ThemesCreated: []string{},
 		ThemesUpdated: []string{}, ThemesUnchanged: []string{}, ThemesSkipped: []ImportSkip{}, Notes: []string{},
 	}
 	if err := s.importShares(ctx, v, p.Username, f.Watchlist, true, &res); err != nil {
-		return ImportResult{}, err
+		return ImportResult{}, "", err
 	}
 	if err := s.importThemes(ctx, p, v, f.Themes, &res); err != nil {
-		return ImportResult{}, err
+		return ImportResult{}, "", err
 	}
 	summary := fmt.Sprintf("%d added, %d already there, %d refused; themes %d created, %d updated, %d unchanged, %d refused",
 		len(res.Added), len(res.Already), len(res.Skipped), len(res.ThemesCreated), len(res.ThemesUpdated), len(res.ThemesUnchanged), len(res.ThemesSkipped))
-	s.audit(ctx, p, "watchlist.import", v.ID, summary)
-	s.emitFor(ctx, v.ID, p.Username, "watchlist.imported", domain.SeverityInfo, "Watchlist file imported into "+v.Name, summary)
-	return res, nil
+	return res, summary, nil
 }
 
 // importShares adds the shares through addToWatchlist. fileMarket: the file names each

@@ -29,7 +29,7 @@ func (s *Service) themeView(ctx context.Context, t domain.Theme) ThemeView {
 
 // Themes lists the current account's themes with their picked shares (view).
 func (s *Service) Themes(ctx context.Context, p Principal) ([]ThemeView, error) {
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +59,11 @@ func (s *Service) cachePicked(ctx context.Context, v domain.AccountView, ids []d
 	if err := s.needBroker(); err != nil {
 		return err
 	}
-	ins, err := s.d.Market.Instruments(brokerCtx(ctx, v), missing)
+	ectx, err := s.etoroCtx(ctx, v)
+	if err != nil {
+		return err
+	}
+	ins, err := s.d.Market.Instruments(ectx, missing)
 	if err != nil {
 		return fmt.Errorf("looking up the picked shares: %w", err)
 	}
@@ -96,7 +100,7 @@ func (s *Service) SaveTheme(ctx context.Context, p Principal, t domain.Theme, pa
 // saveTheme creates or updates t; setParent says whether t.ParentID is meant (else an existing
 // theme keeps its parent and a new one goes to the top).
 func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme, setParent bool) (domain.Theme, error) {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return domain.Theme{}, err
 	}
@@ -157,7 +161,7 @@ func (s *Service) saveTheme(ctx context.Context, p Principal, t domain.Theme, se
 
 // DeleteTheme removes a theme of the current account (trade access).
 func (s *Service) DeleteTheme(ctx context.Context, p Principal, id string) error {
-	v, err := s.account(ctx, p, "", domain.AccessTrade)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessTrade)
 	if err != nil {
 		return err
 	}
@@ -185,18 +189,33 @@ func (s *Service) DeleteTheme(ctx context.Context, p Principal, id string) error
 	return nil
 }
 
-// Industries lists eToro's stock industries (view; read with the current account's keys).
+// Industries lists eToro's stock industries (view; read with the current account's keys, or
+// a Trading 212 practice account's eToro price source).
 func (s *Service) Industries(ctx context.Context, p Principal) ([]domain.Industry, error) {
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
 	if err != nil {
 		return nil, err
 	}
 	if s.d.Research == nil {
 		return nil, fmt.Errorf("industries are not available: %w", domain.ErrUnavailable)
 	}
-	inds, err := s.d.Research.Industries(brokerCtx(ctx, v))
+	ectx, err := s.etoroCtx(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	inds, err := s.d.Research.Industries(ectx)
 	if err != nil {
 		return nil, fmt.Errorf("app.Industries: %w", err)
 	}
 	return inds, nil
+}
+
+// etoroCtx is the context for an eToro read on behalf of an account: the account itself, or
+// for a Trading 212 practice account its eToro price-source account (R78), as adding a share
+// does (checkAndAddT212).
+func (s *Service) etoroCtx(ctx context.Context, v domain.AccountView) (context.Context, error) {
+	if v.T212Trading() {
+		return s.t212PriceCtx(ctx, v.Account)
+	}
+	return brokerCtx(ctx, v), nil
 }

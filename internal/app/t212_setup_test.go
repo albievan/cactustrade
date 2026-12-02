@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -601,5 +602,78 @@ func TestStatusWithT212PracticeCurrent(t *testing.T) {
 	}
 	if _, err := te.svc.agentAccount(te.ctx, te.owner, te.t212Rl.ID, domain.AccessView); !errors.Is(err, domain.ErrViewOnly) {
 		t.Fatalf("real Trading 212 account not view-only: %v", err)
+	}
+}
+
+// R78: the watchlist and themes of an eToro account are copied into a Trading 212 practice
+// account through the import path: every share takes the Trading 212 match (an ASX share is
+// refused and reported), themes and their parents are created, theme lookups go through the
+// eToro price source, and a second copy changes nothing.
+func TestCopyWatchlistBetweenPlatforms(t *testing.T) {
+	te := newT212Env(t)
+	ctx, svc, st := te.ctx, te.svc, te.store
+	now := te.clock.T
+	for _, id := range []domain.InstrumentID{1, 3} {
+		in := te.market.Known[id]
+		if err := st.Instruments().Upsert(ctx, in, domain.Eligibility{Instrument: id, Symbol: in.Symbol, RealLong: true, CheckedAt: now}, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Watchlist().Add(ctx, te.etoro.ID, id, "olga", now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, th := range []domain.Theme{
+		{ID: "th-uk", AccountID: te.etoro.ID, Name: "UK", Keywords: []string{"london"}, Enabled: true, CreatedAt: now, UpdatedAt: now},
+		{ID: "th-banks", AccountID: te.etoro.ID, Name: "Banks", Enabled: true, ParentID: "th-uk", Instruments: []domain.InstrumentID{1}, CreatedAt: now, UpdatedAt: now},
+		{ID: "th-tel", AccountID: te.etoro.ID, Name: "Telecoms", Enabled: true, Instruments: []domain.InstrumentID{4}, CreatedAt: now, UpdatedAt: now}, // VOD.L: not cached yet
+	} {
+		if err := st.Themes().Create(ctx, th); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := svc.CopyWatchlist(ctx, te.owner, te.etoro.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(res.Added, "BARC.L") || len(res.Skipped) != 1 || res.Skipped[0].Name != "CBA.ASX" || len(res.ThemesCreated) != 3 {
+		t.Fatalf("first copy %+v", res)
+	}
+	ts, _ := st.Themes().List(ctx, te.t212.ID)
+	byName := map[string]domain.Theme{}
+	for _, x := range ts {
+		byName[x.Name] = x
+	}
+	if byName["Banks"].ParentID != byName["UK"].ID || !slices.Equal(byName["Telecoms"].Instruments, []domain.InstrumentID{4}) {
+		t.Fatalf("themes on the Trading 212 account %+v", ts)
+	}
+	if _, _, err := st.Instruments().Get(ctx, 4); err != nil {
+		t.Fatalf("VOD.L not looked up through the eToro price source: %v", err)
+	}
+	if n := audited(te.env, "watchlist.copy"); n != 1 {
+		t.Fatalf("audited %d", n)
+	}
+	res, err = svc.CopyWatchlist(ctx, te.owner, te.etoro.ID)
+	if err != nil || len(res.Added) != 0 || len(res.ThemesCreated) != 0 || len(res.ThemesUpdated) != 0 {
+		t.Fatalf("second copy %+v %v", res, err)
+	}
+	// the copy back to eToro and the themes page work on the practice account too
+	if vs, err := svc.Themes(ctx, te.owner); err != nil || len(vs) != 3 {
+		t.Fatalf("themes view %d %v", len(vs), err)
+	}
+	if _, err := svc.CopyWatchlist(ctx, te.owner, te.t212.ID); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("copy into itself: %v", err)
+	}
+	if _, err := svc.CopyWatchlist(ctx, te.owner, "no-such-account"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("unknown source: %v", err)
+	}
+	api := te.owner
+	api.Via = ViaAPIKey
+	if _, err := svc.CopyWatchlist(ctx, api, te.etoro.ID); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("API key: %v", err)
+	}
+	if _, err := svc.SetCurrentAccount(ctx, te.owner, te.t212Rl.ID); err == nil {
+		if _, err := svc.CopyWatchlist(ctx, te.owner, te.etoro.ID); !errors.Is(err, domain.ErrViewOnly) {
+			t.Fatalf("real Trading 212 target: %v", err)
+		}
 	}
 }

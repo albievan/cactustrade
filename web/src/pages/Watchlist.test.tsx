@@ -130,6 +130,13 @@ describe("Watchlist themes, file and holdings (R27)", () => {
       if (url.endsWith("/api/v1/watchlist/theme-proposals")) return json({
         proposals: [{ instrumentId: 1002, symbol: "BARC.L", themeId: "t2", themeName: "Banks", score: 3, reasons: ["name contains “bank”"] }], unmatched: [], notes: [] });
       if (url.endsWith("/api/v1/watchlist/theme-assignments")) return json({ changedThemes: 1 });
+      if (url.endsWith("/api/v1/accounts")) return json([
+        { id: "a1", name: "Main", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "", platform: "etoro" },
+        { id: "a2", name: "T212 Test", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "owner", createdAt: "", platform: "trading212" },
+        { id: "a3", name: "Old", ownerId: "1", ownerName: "admin", mode: "demo", envKeys: false, access: "view", createdAt: "", platform: "etoro" },
+      ]);
+      if (url.endsWith("/api/v1/watchlist/copy")) return json({
+        added: ["BARC.L"], already: ["EXMP"], skipped: [], themesCreated: ["UK", "Banks"], themesUpdated: [], themesUnchanged: [], themesSkipped: [], notes: [] });
       if (url.endsWith("/api/v1/watchlist/import")) return json({
         added: ["AAPL"], already: ["EXMP"], skipped: [{ instrumentId: 3, name: "SAP.DE", reason: "only shares listed in London (LSE), New York (NYSE/NASDAQ) or Sydney (ASX) can be traded" }],
         themesCreated: ["Space"], themesUpdated: [], themesUnchanged: ["Tech"], themesSkipped: [], notes: [] });
@@ -194,7 +201,7 @@ describe("Watchlist themes, file and holdings (R27)", () => {
 
   it("links the export and shows the import result", async () => {
     const posts = serve(true);
-    const link = await screen.findByRole("link", { name: "Export the watchlist and themes as JSON" });
+    const link = await screen.findByRole("link", { name: "Download the watchlist and themes (one JSON file)" });
     expect(link).toHaveAttribute("href", "/api/v1/watchlist/export");
     expect(link).toHaveAttribute("download");
     const file = new File([JSON.stringify({ version: 1, watchlist: [], themes: [] })], "w.json", { type: "application/json" });
@@ -220,9 +227,22 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     expect(screen.queryByLabelText("eToro watchlist")).not.toBeInTheDocument();
   });
 
+  it("copies the watchlist and themes from another account (R78)", async () => {
+    const posts = serve(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Copy the watchlist and themes from another account" }));
+    const pick = await screen.findByLabelText("From") as HTMLSelectElement;
+    // every other account, on any platform; not the current one
+    expect(Array.from(pick.options).map((o) => o.text)).toEqual(["demo · Trading 212 · T212 Test", "demo · eToro · Old"]);
+    fireEvent.click(screen.getByRole("button", { name: "Copy into Main" }));
+    const res = await screen.findByRole("status", { name: "Import result" });
+    expect(res).toHaveTextContent("1 share added, 1 already there");
+    expect(posts).toContainEqual({ url: "/api/v1/watchlist/copy", body: { fromAccountId: "a2" } });
+    expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
+  });
+
   it("refuses a file that is not JSON before sending it", async () => {
     const posts = serve(true);
-    await screen.findByRole("link", { name: "Export the watchlist and themes as JSON" });
+    await screen.findByRole("link", { name: "Download the watchlist and themes (one JSON file)" });
     fireEvent.change(screen.getByLabelText("Watchlist file"), { target: { files: [new File(["not json"], "w.json")] } });
     expect(await screen.findByText("The file is not JSON.")).toBeInTheDocument();
     expect(posts.filter((p) => p.url.endsWith("/import"))).toEqual([]);
@@ -257,7 +277,7 @@ describe("Watchlist themes, file and holdings (R27)", () => {
     expect(await screen.findByText("Tech", { selector: "td span" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Theme for EXMP")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Auto-assign themes" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Export the watchlist and themes as JSON" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download the watchlist and themes (one JSON file)" })).not.toBeInTheDocument();
   });
 });
 

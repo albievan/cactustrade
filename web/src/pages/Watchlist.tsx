@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
-  amount, api, errorText, WATCHLIST_EXPORT_URL, type AskJob, type Instrument, type Quote, type Theme, type ThemeProposals, type WatchHolding,
+  amount, api, errorText, platformLabel, WATCHLIST_EXPORT_URL, type Account, type AskJob, type Instrument, type Quote, type Theme, type ThemeProposals, type WatchHolding,
   type PlatformWatchlist, type WatchItem, type WatchlistCount, type WatchlistImportResult, type WatchlistOverview,
 } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -45,6 +45,7 @@ export function Watchlist() {
   const [proposals, setProposals] = useState<ThemeProposals | null>(null);
   const [imported, setImported] = useState<WatchlistImportResult | null>(null);
   const [platformLists, setPlatformLists] = useState<PlatformWatchlist[] | null>(null);
+  const [copySources, setCopySources] = useState<Account[] | null>(null); // R78: "copy from another account" is open
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [loaded, setLoaded] = useState(false);
@@ -160,9 +161,17 @@ export function Watchlist() {
               <i className="bi bi-magic" />
             </button>
             <a className="btn btn-outline-secondary" href={WATCHLIST_EXPORT_URL} download
-              title="Export the watchlist and themes as JSON" aria-label="Export the watchlist and themes as JSON">
+              title="Download the watchlist and themes (one JSON file)" aria-label="Download the watchlist and themes (one JSON file)">
               <i className="bi bi-download" />
             </a>
+            <button type="button" className="btn btn-outline-secondary" title="Copy the watchlist and themes from another account"
+              aria-label="Copy the watchlist and themes from another account" disabled={busy}
+              onClick={() => void run(async () => {
+                setImported(null);
+                setCopySources((await api.accounts()).filter((a) => a.id !== accountId));
+              })}>
+              <i className="bi bi-files" />
+            </button>
             <button type="button" className="btn btn-outline-secondary" title="Import a watchlist from eToro"
               aria-label="Import a watchlist from eToro" disabled={busy}
               onClick={() => void run(async () => { setImported(null); setPlatformLists(await api.platformWatchlists()); })}>
@@ -176,6 +185,14 @@ export function Watchlist() {
           </div>
         )}
       </div>
+      {copySources && (
+        <CopyFromAccount sources={copySources} into={status?.account?.name ?? "this account"} busy={busy} onClose={() => setCopySources(null)}
+          onCopy={(id) => void run(async () => {
+            setImported(await api.copyWatchlist(id));
+            setCopySources(null);
+            load();
+          })} />
+      )}
       {platformLists && (
         <PlatformImport lists={platformLists} busy={busy} onClose={() => setPlatformLists(null)}
           onImport={(id) => void run(async () => {
@@ -374,6 +391,38 @@ function readText(f: Blob): Promise<string> {
   });
 }
 
+// CopyFromAccount picks another account (any platform) whose watchlist and themes are merged
+// into the current account (R78). The server checks every share for this account's platform.
+function CopyFromAccount({ sources, into, busy, onCopy, onClose }: {
+  sources: Account[]; into: string; busy: boolean; onCopy: (id: string) => void; onClose: () => void;
+}) {
+  const [from, setFrom] = useState(sources[0]?.id ?? "");
+  const label = (a: Account) => `${a.mode === "real" ? "REAL" : "demo"} · ${platformLabel[a.platform ?? "etoro"]} · ${a.name}`;
+  return (
+    <div className="card mb-3" aria-label="Copy from another account"><div className="card-body py-2">
+      <div className="d-flex align-items-center mb-2">
+        <strong className="me-auto">Copy the watchlist and themes from another account</strong>
+        <button type="button" className="btn-close" aria-label="Close" onClick={onClose} />
+      </div>
+      {sources.length === 0 ? <p className="text-secondary small mb-0">You have no other account to copy from.</p> : (
+        <form className="d-flex flex-wrap align-items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (from) onCopy(from); }}>
+          <div className="flex-grow-1" style={{ minWidth: "14rem" }}>
+            <label className="form-label small mb-1" htmlFor="copy-from">From</label>
+            <select id="copy-from" className="form-select form-select-sm" value={from} onChange={(e) => setFrom(e.target.value)}>
+              {sources.map((a) => <option key={a.id} value={a.id}>{label(a)}</option>)}
+            </select>
+          </div>
+          <button className="btn btn-sm btn-success" disabled={busy || !from}>Copy into {into}</button>
+          <div className="form-text w-100 mt-0">
+            Shares and themes are added to what is already here, nothing is removed. Each share is checked for this account
+            (on Trading 212 it needs its match, which you confirm); refused ones are listed. Copying again changes nothing.
+          </div>
+        </form>
+      )}
+    </div></div>
+  );
+}
+
 // ImportButton opens a JSON file and hands its parsed content on. The server checks it.
 function ImportButton({ disabled, onPicked, onError }: { disabled: boolean; onPicked: (file: unknown) => void; onError: (e: unknown) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -400,7 +449,7 @@ function ImportButton({ disabled, onPicked, onError }: { disabled: boolean; onPi
   }
   return (
     <>
-      <button type="button" className="btn btn-outline-secondary" title="Import a watchlist file (JSON)" aria-label="Import a watchlist file (JSON)"
+      <button type="button" className="btn btn-outline-secondary" title="Import a watchlist and themes file (JSON)" aria-label="Import a watchlist and themes file (JSON)"
         disabled={disabled} onClick={() => input.current?.click()}>
         <i className="bi bi-upload" />
       </button>

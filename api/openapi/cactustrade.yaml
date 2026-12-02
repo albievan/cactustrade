@@ -1309,6 +1309,32 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/watchlist/copy:
+    post:
+      tags: [market]
+      operationId: copyWatchlist
+      summary: Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+      description: |
+        The source is any account the caller can view, on any platform. It is merged like an
+        imported file: every share takes the current account's own check (eToro's, or the
+        Trading 212 match the owner confirms), refused ones are reported, themes merge by name
+        with their parents. Copying twice changes nothing the second time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WatchlistCopyRequest" }
+      responses:
+        "200":
+          description: What was merged
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchlistImportResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/watchlist/platform:
     get:
       tags: [market]
@@ -3731,6 +3757,12 @@ components:
         isDefault: { type: boolean }
         shares: { type: integer, description: "instruments on the list (each is checked on import)" }
         others: { type: integer, description: "entries that are not instruments (people); never imported" }
+    WatchlistCopyRequest:
+      type: object
+      additionalProperties: false
+      required: [fromAccountId]
+      properties:
+        fromAccountId: { type: string, maxLength: 64, description: "The account to copy from" }
     WatchlistImportResult:
       type: object
       required: [added, already, skipped, themesCreated, themesUpdated, themesUnchanged, themesSkipped, notes]

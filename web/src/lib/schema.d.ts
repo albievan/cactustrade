@@ -1172,6 +1172,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy another account's watchlist and themes into the current account (trade access, web UI; R78)
+         * @description The source is any account the caller can view, on any platform. It is merged like an
+         *     imported file: every share takes the current account's own check (eToro's, or the
+         *     Trading 212 match the owner confirms), refused ones are reported, themes merge by name
+         *     with their parents. Copying twice changes nothing the second time.
+         */
+        post: operations["copyWatchlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist/platform": {
         parameters: {
             query?: never;
@@ -3336,6 +3359,10 @@ export interface components {
             shares: number;
             /** @description entries that are not instruments (people); never imported */
             others: number;
+        };
+        WatchlistCopyRequest: {
+            /** @description The account to copy from */
+            fromAccountId: string;
         };
         WatchlistImportResult: {
             added: string[];
@@ -6903,6 +6930,35 @@ export interface operations {
             404: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    copyWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchlistCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description What was merged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistImportResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };

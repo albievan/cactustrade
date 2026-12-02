@@ -70,6 +70,26 @@ func TestWatchlistThemesExportImport(t *testing.T) {
 	if code != 200 || len(m["already"].([]any)) != 1 || len(m["themesUnchanged"].([]any)) != 1 || len(m["added"].([]any)) != 0 {
 		t.Fatalf("import %d %v", code, m)
 	}
+	// R78: copy another account's watchlist and themes into the current one
+	code, m, _ = x.do("POST", "/api/v1/accounts", `{"name":"Second demo","mode":"demo"}`, csrf...)
+	if code != 201 {
+		t.Fatalf("second account %d %v", code, m)
+	}
+	second, _ := m["id"].(string)
+	if code, m, _ := x.do("POST", "/api/v1/watchlist/copy", `{"fromAccountId":"`+second+`"}`, csrf...); code != 200 || len(m["added"].([]any)) != 0 || len(m["skipped"].([]any)) != 0 {
+		t.Fatalf("copy %d %v", code, m)
+	}
+	for _, tc := range []struct {
+		body string
+		code int
+	}{{`{}`, 400}, {`{"fromAccountId":"nope"}`, 404}, {`{"fromAccountId":"` + second + `","x":1}`, 400}} {
+		if code, m, _ := x.do("POST", "/api/v1/watchlist/copy", tc.body, csrf...); code != tc.code {
+			t.Fatalf("copy %s: %d %v, want %d", tc.body, code, m, tc.code)
+		}
+	}
+	if code, _, _ := x.do("POST", "/api/v1/watchlist/copy", `{"fromAccountId":"`+second+`"}`); code != 403 {
+		t.Fatalf("copy without CSRF %d", code)
+	}
 	// a larger file than a plain JSON body may be (64 KiB) is fine up to 1 MiB
 	padded := strings.Replace(string(body), "{", "{"+strings.Repeat(" ", 100<<10), 1)
 	if code, m, _ := x.do("POST", "/api/v1/watchlist/import", padded, csrf...); code != 200 {

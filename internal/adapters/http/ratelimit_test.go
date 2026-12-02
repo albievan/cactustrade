@@ -36,6 +36,7 @@ func TestRateLimitClassify(t *testing.T) {
 		{"GET", "/api/v1/watchlist/export", "GET /api/v1/watchlist/export", classExport},
 		{"GET", "/api/v1/watchlist/theme-proposals", "GET /api/v1/watchlist/theme-proposals", classExport},
 		{"POST", "/api/v1/watchlist/import", "POST /api/v1/watchlist/import", classMutation},
+		{"POST", "/api/v1/watchlist/copy", "POST /api/v1/watchlist/copy", classMutation},
 		{"GET", "/api/v1/watchlist/overview", "GET /api/v1/watchlist/overview", classRead},
 		{"GET", "/api/v1/live", "GET /api/v1/live", classStream},
 		{"PUT", "/api/v1/me/preferences", "PUT /api/v1/me/preferences", classPrefs},
