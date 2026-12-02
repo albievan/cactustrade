@@ -582,3 +582,24 @@ func mustAccounts(t *testing.T, e *env) []domain.AccountView {
 	}
 	return vs
 }
+
+// R76 (owner, 2026-12-02): with a Trading 212 practice account as the current account the
+// status names it (the banner and every page need it; it was refused as view-only, so the
+// real banner said "state unknown" and Risk limits stayed empty), and its reviews list reads.
+// A real Trading 212 account stays view-only.
+func TestStatusWithT212PracticeCurrent(t *testing.T) {
+	te := newT212Env(t)
+	st, err := te.svc.Status(te.ctx, te.owner)
+	if err != nil || st.Account == nil || st.Account.ID != te.t212.ID || st.Mode != domain.ModeDemo || st.RealArmedUnknown {
+		t.Fatalf("status %+v %v", st, err)
+	}
+	if _, _, err := te.svc.Reviews(te.ctx, te.owner, 0); err != nil {
+		t.Fatalf("reviews: %v", err)
+	}
+	if _, err := te.svc.RiskLimitsView(te.ctx, te.owner); err != nil {
+		t.Fatalf("risk limits: %v", err)
+	}
+	if _, err := te.svc.agentAccount(te.ctx, te.owner, te.t212Rl.ID, domain.AccessView); !errors.Is(err, domain.ErrViewOnly) {
+		t.Fatalf("real Trading 212 account not view-only: %v", err)
+	}
+}

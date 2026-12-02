@@ -57,7 +57,7 @@ func (s *Service) Status(ctx context.Context, p Principal) (SystemStatus, error)
 		Version: s.cfg.Version, Build: s.cfg.Build, Mode: domain.ModeDemo, AgentState: domain.AgentStopped,
 		Database: s.d.Store.Driver(), StartedAt: s.startedAt, Now: s.d.Clock.Now().UTC(),
 	}
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView) // a Trading 212 practice account too (R76)
 	switch {
 	case err == nil:
 		st.Mode, st.AgentState, st.Account = accountMode(v.Account), s.agentState(ctx, v.ID), &v

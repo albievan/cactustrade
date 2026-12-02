@@ -430,7 +430,7 @@ func (s *Service) ScanAll(ctx context.Context) {
 
 // Reviews returns the current account's latest reviews (view).
 func (s *Service) Reviews(ctx context.Context, p Principal, limit int) ([]domain.Review, bool, error) {
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
 	if err != nil {
 		return nil, false, err
 	}
