@@ -134,8 +134,9 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
               </button>
             )}
           </div>
-          <div className="flex-grow-1">
-            <div className="d-flex align-items-center gap-2 mb-2">
+          <div className="flex-grow-1 min-w-0">
+            {/* R77: wraps on a phone (the Trading 212 badge made the page wider than the screen) */}
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
               <h2 className="h5 mb-0">Agent</h2>
               <span className={"badge text-capitalize " + stateBadge[p.state]}>{p.state}</span>
               <span className={"badge " + (p.reconciliation.ok ? "text-bg-success" : "text-bg-warning")}>

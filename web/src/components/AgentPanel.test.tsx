@@ -308,7 +308,11 @@ describe("AgentPanel force close (R24)", () => {
       account: { id: "t1", name: "Practice", ownerId: "1", ownerName: "admin", mode: "demo", platform: "trading212", envKeys: false, access: "owner", createdAt: "" },
       currency: "GBP",
     }));
-    expect(await screen.findByText("Trading 212 practice · GBP")).toBeInTheDocument();
+    const badge = await screen.findByText("Trading 212 practice · GBP");
+    expect(badge).toBeInTheDocument();
+    // R77: the title row wraps and its column can shrink, so a phone never scrolls sideways
+    expect(badge.parentElement).toHaveClass("flex-wrap");
+    expect(badge.parentElement?.parentElement).toHaveClass("min-w-0");
     expect(screen.getByText("£9,900.00")).toBeInTheDocument(); // equity
     expect(screen.getByText("£100.00")).toBeInTheDocument(); // to the daily floor
     expect(screen.getByLabelText("Reconcile with Trading 212")).toBeEnabled();
