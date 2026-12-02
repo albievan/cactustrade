@@ -385,7 +385,7 @@ func TestPasswordReset(t *testing.T) {
 		_ = e.svc.RequestPasswordReset(ctx, "vera", "")
 		e.settle(t)
 	}
-	if out, _ := e.svc.Outbox(ctx, e.admin, 0); len(out) != 1+domain.PasswordResetPerHour {
+	if out, _ := e.store.Outbox().List(ctx, 50); len(out) != 1+domain.PasswordResetPerHour {
 		t.Fatalf("hourly cap: %d mails", len(out))
 	}
 	_, _ = e.svc.DeliverMail(ctx)
@@ -463,7 +463,7 @@ func TestLinkMailsScrubbed(t *testing.T) {
 			if _, err := e.svc.PurgeOldMail(ctx); err != nil {
 				t.Fatal(err)
 			}
-			out, err := e.svc.Outbox(ctx, e.admin, 0)
+			out, err := e.store.Outbox().List(ctx, 50)
 			if err != nil || len(out) != 1 {
 				t.Fatalf("outbox = %+v %v", out, err)
 			}
@@ -821,5 +821,82 @@ func TestAlertsAtOnce(t *testing.T) {
 	}
 	if !strings.Contains(got["vera@example.com"], "Daily loss limit reached") || !strings.Contains(got["vera@example.com"], "Bought AAPL") {
 		t.Fatalf("vera's summary:\n%s", got["vera@example.com"])
+	}
+}
+
+// R73 (owner 2026-12-02): trade updates are gathered for the user's interval (any number of
+// minutes, e.g. 20) and sent as one e-mail; alerts go at once unless switched off; the outbox
+// lists only mail still waiting, and the summaries being gathered say what is queued and when
+// it goes.
+func TestR73IntervalAlertsAndWaitingMail(t *testing.T) {
+	ctx := context.Background()
+	e, m := withMail(t)
+	if _, err := e.svc.SetEmailSetup(ctx, e.admin, gmail(true), sp("app password")); err != nil {
+		t.Fatal(err)
+	}
+	acct, err := e.svc.CreateAccount(ctx, e.admin, "Main", domain.ModeDemo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := e.svc.MyProfile(ctx, e.admin); !p.AlertsAtOnce {
+		t.Fatal("alerts at once should be on by default")
+	}
+	p, err := e.svc.SetMyProfile(ctx, e.admin, Profile{Email: "admin@example.com", Notify: domain.DefaultNotifyPrefs(), IntervalMinutes: 20, AlertsAtOnce: true}, "admin password 1")
+	if err != nil || p.IntervalMinutes != 20 {
+		t.Fatalf("profile %+v %v", p, err)
+	}
+	_, _ = e.svc.SendDigests(ctx) // starts the window
+	start := e.clock.T
+	for i := range 3 {
+		e.clock.T = e.clock.T.Add(5 * time.Minute)
+		e.svc.emitFor(ctx, acct.ID, "agent", "order.filled", domain.SeverityInfo, "Fill "+string(rune('A'+i)), "")
+	}
+	ps, err := e.svc.PendingSummaries(ctx, e.admin)
+	if err != nil || len(ps) != 1 || ps[0].Queued != 3 || ps[0].IntervalMinutes != 20 || !ps[0].NextAt.Equal(start.Add(20*time.Minute)) {
+		t.Fatalf("pending %+v %v", ps, err)
+	}
+	// an alert goes at once, not with the summary
+	e.svc.emitFor(ctx, acct.ID, "agent", "limit.daily", domain.SeverityWarning, "Daily loss limit reached", "")
+	waiting, _ := e.svc.Outbox(ctx, e.admin, 0)
+	if len(waiting) != 1 || !strings.Contains(waiting[0].Subject, "Daily loss limit reached") || waiting[0].NextAt.IsZero() {
+		t.Fatalf("waiting %+v", waiting)
+	}
+	// alerts already mailed by their own mail are not mailed twice
+	e.svc.emitFor(ctx, acct.ID, "admin", "real.disarmed", domain.SeverityDanger, "Real trading disarmed on Main", "")
+	if waiting, _ = e.svc.Outbox(ctx, e.admin, 0); len(waiting) != 1 {
+		t.Fatalf("a second alert mail %+v", waiting)
+	}
+	if n, _ := e.svc.SendDigests(ctx); n != 0 {
+		t.Fatal("summary before the 20 minutes")
+	}
+	e.clock.T = start.Add(20 * time.Minute)
+	if n, _ := e.svc.SendDigests(ctx); n != 1 {
+		t.Fatal("no summary after 20 minutes")
+	}
+	waiting, _ = e.svc.Outbox(ctx, e.admin, 0)
+	if len(waiting) != 2 || !strings.Contains(waiting[1].Subject, "3 updates") || strings.Contains(waiting[1].Body, "Daily loss") ||
+		!strings.Contains(waiting[1].Body, "every 20 minutes") {
+		t.Fatalf("summary %+v", waiting)
+	}
+	if _, err := e.svc.DeliverMail(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if waiting, _ = e.svc.Outbox(ctx, e.admin, 0); len(waiting) != 0 || m.Count() != 2 {
+		t.Fatalf("sent mail still listed %+v (sent %d)", waiting, m.Count())
+	}
+	if ps, _ = e.svc.PendingSummaries(ctx, e.admin); len(ps) != 1 || ps[0].Queued != 0 || !ps[0].NextAt.Equal(e.clock.T.Add(20*time.Minute)) {
+		t.Fatalf("pending after sending %+v", ps)
+	}
+	// switched off, alerts wait for the summary
+	if _, err := e.svc.SetMyProfile(ctx, e.admin, Profile{Email: "admin@example.com", Notify: domain.DefaultNotifyPrefs(), IntervalMinutes: 20}, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.emitFor(ctx, acct.ID, "agent", "limit.daily", domain.SeverityWarning, "Daily loss limit reached again", "")
+	if waiting, _ = e.svc.Outbox(ctx, e.admin, 0); len(waiting) != 0 {
+		t.Fatalf("alert mailed at once although switched off %+v", waiting)
+	}
+	vera := e.user(t, "vera", domain.RoleOperator)
+	if _, err := e.svc.PendingSummaries(ctx, vera); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("operator saw the summaries: %v", err)
 	}
 }

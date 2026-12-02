@@ -312,7 +312,7 @@ func (s *Service) PurgeOldMail(ctx context.Context) (int64, error) {
 	return n + m, err
 }
 
-// Outbox lists the newest mail (admin). Bodies are returned as stored: an unsent account
+// Outbox lists the mail still waiting to be sent, oldest first (admin; R73). Bodies are returned as stored: an unsent account
 // mail (password reset, invitation) still holds its one-time link until it is sent or its
 // link expires (then the body is blanked, R54.3), so callers must not expose bodies; the
 // HTTP adapter returns only the envelope (to, subject, times, attempts, last error).
@@ -323,7 +323,9 @@ func (s *Service) Outbox(ctx context.Context, p Principal, limit int) ([]domain.
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	return s.d.Store.Outbox().List(ctx, limit)
+	// R73: only mail still waiting to be sent (not given up), oldest first; sent mail is not
+	// listed.
+	return s.d.Store.Outbox().Due(ctx, s.d.Clock.Now().UTC().AddDate(100, 0, 0), limit)
 }
 
 // ---- notifications --------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, type AccountMailStatus, type EmailSetup, type EmailSetupInput, type OutboxMail } from "../lib/api";
+import { api, type AccountMailStatus, type EmailSetup, type EmailSetupInput, type OutboxMail, type PendingSummary, type Profile } from "../lib/api";
+import { IntervalInput, intervalLabel } from "../components/IntervalInput";
 import { useSession } from "../lib/session";
 import { usePref } from "../lib/prefs";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -33,6 +34,14 @@ const guide: Record<string, ReactNode[]> = {
   ],
 };
 
+// sendsAt says when a mail goes: "now" when due, else the local time (and date if not today).
+function sendsAt(iso: string): string {
+  const t = new Date(iso);
+  if (t.getTime() <= Date.now()) return "now";
+  const sameDay = t.toDateString() === new Date().toDateString();
+  return sameDay ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : t.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function Email() {
   const { me } = useSession();
   const session = me?.via === "session";
@@ -42,6 +51,11 @@ export function Email() {
   const [password, setPassword] = useState("");
   const [to, setTo] = useState("");
   const [outbox, setOutbox] = useState<OutboxMail[]>([]);
+  const [summaries, setSummaries] = useState<PendingSummary[]>([]);
+  // R73: the caller's own update e-mails (interval, alerts at once), also on Your account
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [pmsg, setPmsg] = useState("");
+  const [perr, setPerr] = useState<unknown>(null);
   // R54: whether the account e-mails work, and why not (null: not known, e.g. no users.manage).
   const [accountMail, setAccountMail] = useState<AccountMailStatus | null>(null);
   const [showGuide, setShowGuide] = usePref<boolean>("email.showGuide", false); // R50
@@ -53,14 +67,29 @@ export function Email() {
     setForm({ enabled: s.enabled, host: s.host, port: s.port, username: s.username, from: s.from, tls: s.tls as EmailSetupInput["tls"] });
     setPreset(s.presets.find((p) => p.host !== "" && p.host === s.host)?.id ?? "custom");
   };
-  const loadOutbox = () => api.outbox().then(setOutbox).catch(() => undefined);
+  const loadOutbox = () => Promise.all([
+    api.outbox().then(setOutbox).catch(() => undefined),
+    api.pendingSummaries().then(setSummaries).catch(() => undefined),
+  ]);
   const loadAccountMail = () => api.accountMail().then(setAccountMail).catch(() => setAccountMail(null));
   useEffect(() => {
     api.emailSetup().then(apply).catch(setError);
     void loadOutbox();
     void loadAccountMail();
-    api.myProfile().then((p) => setTo(p.email)).catch(() => undefined);
+    api.myProfile().then((p) => { setTo(p.email); setProfile(p); }).catch(() => undefined);
+    const t = setInterval(() => void loadOutbox(), 30_000); // the queue moves on its own
+    return () => clearInterval(t);
   }, []);
+  async function saveUpdates(e: FormEvent) {
+    e.preventDefault();
+    if (!profile) return;
+    setPerr(null); setPmsg("");
+    try {
+      setProfile(await api.setMyProfile(profile));
+      setPmsg("Saved.");
+      void loadOutbox();
+    } catch (err) { setPerr(err); }
+  }
   async function run(label: string, f: () => Promise<void>) {
     setBusy(label); setError(null); setMsg("");
     try { await f(); } catch (e) { setError(e); } finally { setBusy(""); }
@@ -176,24 +205,63 @@ export function Email() {
         </div>
       </div></div>
 
+      {profile && (
+        <form className="card mb-4" onSubmit={saveUpdates} data-testid="my-updates"><div className="card-body">
+          <h2 className="h5">Your update e-mails</h2>
+          <label className="form-label fw-semibold" htmlFor="e-interval">Gather trade updates into one e-mail every</label>
+          <IntervalInput id="e-interval" value={profile.notifyIntervalMinutes} onChange={(n) => setProfile({ ...profile, notifyIntervalMinutes: n })} />
+          <div className="form-text mb-2">
+            Trades (and watchlist changes, if you chose them) are queued and sent together at the end of each interval, e.g. every
+            20 minutes. Nothing is sent when nothing happened.
+          </div>
+          <div className="form-check">
+            <input className="form-check-input" type="checkbox" id="e-alerts-now" checked={profile.alertsAtOnce} disabled={!profile.notify.alerts}
+              onChange={(e) => setProfile({ ...profile, alertsAtOnce: e.target.checked })} />
+            <label className="form-check-label" htmlFor="e-alerts-now">
+              Send alerts at once <span className="text-secondary small">— kill switch, limits reached, failures: each in its own e-mail as soon as it happens</span>
+            </label>
+          </div>
+          {!profile.notify.trades && !profile.notify.alerts && !profile.notify.watchlist && (
+            <div className="alert alert-light border small py-2 mt-2 mb-0">You chose no updates: tick what you want under <em>Your account</em>.</div>
+          )}
+          <ProblemAlert error={perr} className="py-2 mt-2" />
+          {pmsg && <div className="alert alert-success py-2 mt-2" role="status">{pmsg}</div>}
+          <button className="btn btn-success mt-2" disabled={!session}>Save</button>
+        </div></form>
+      )}
+
       <div className="d-flex align-items-center mb-2">
-        <h2 className="h5 mb-0 flex-grow-1">Outbox</h2>
+        <h2 className="h5 mb-0 flex-grow-1">Waiting to be sent</h2>
         <button className="btn btn-sm btn-outline-secondary" onClick={() => void loadOutbox()}><i className="bi bi-arrow-clockwise" /> Refresh</button>
       </div>
-      {outbox.length === 0 ? <p className="text-secondary">No e-mail yet.</p> : (
-        <div className="table-responsive"><table className="table table-sm align-middle">
-          <thead><tr><th>Queued</th><th>To</th><th>Subject</th><th>Status</th></tr></thead>
+      {outbox.length === 0 ? <p className="text-secondary">Nothing is waiting: every e-mail has been sent.</p> : (
+        <div className="table-responsive mb-4"><table className="table table-sm align-middle" data-testid="waiting">
+          <thead><tr><th>To</th><th>Subject</th><th>Sends at</th><th>Status</th></tr></thead>
           <tbody>{outbox.map((m) => (
             <tr key={m.id}>
-              <td className="text-nowrap small">{new Date(m.createdAt).toLocaleString()}</td>
               <td className="small">{m.to}</td>
               <td className="small">{m.subject}</td>
-              <td className="small">{m.sentAt ? <span className="badge text-bg-success">sent</span>
-                : m.attempts >= 10 ? <span className="badge text-bg-danger" title={m.lastError}>given up</span>
-                : m.attempts > 0 ? <span className="badge text-bg-warning" title={m.lastError}>retrying ({m.attempts})</span>
+              <td className="text-nowrap small">{sendsAt(m.nextAt)}</td>
+              <td className="small">{m.attempts > 0
+                ? <span className="badge text-bg-warning" title={m.lastError}>retrying ({m.attempts})</span>
                 : <span className="badge text-bg-secondary">waiting</span>}
-                {!m.sentAt && m.lastError && <div className="text-secondary text-truncate" style={{ maxWidth: "24rem" }}>{m.lastError}</div>}
+                {m.lastError && <div className="text-secondary text-truncate" style={{ maxWidth: "24rem" }}>{m.lastError}</div>}
               </td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+
+      <h2 className="h5">Summaries being gathered</h2>
+      {summaries.length === 0 ? <p className="text-secondary">No one gets update e-mails yet.</p> : (
+        <div className="table-responsive"><table className="table table-sm align-middle" data-testid="summaries">
+          <thead><tr><th>For</th><th>Every</th><th>Updates so far</th><th>Sends at</th></tr></thead>
+          <tbody>{summaries.map((p) => (
+            <tr key={p.username}>
+              <td className="small">{p.username} <span className="text-secondary">{p.email}</span></td>
+              <td className="small">{intervalLabel(p.intervalMinutes)}</td>
+              <td className="small">{p.queued}</td>
+              <td className="text-nowrap small">{p.queued > 0 ? sendsAt(p.nextAt) : <span className="text-secondary">{sendsAt(p.nextAt)} (only if an update comes)</span>}</td>
             </tr>
           ))}</tbody>
         </table></div>

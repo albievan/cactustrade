@@ -61,7 +61,7 @@ func (s *Server) SendTestEmail(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ListOutbox lists the newest mail.
+// ListOutbox lists the mail waiting to be sent (R73).
 func (s *Server) ListOutbox(w http.ResponseWriter, r *http.Request) {
 	ms, err := s.svc.Outbox(r.Context(), state(r).principal, 100)
 	if err != nil {
@@ -70,11 +70,25 @@ func (s *Server) ListOutbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]OutboxMail, 0, len(ms))
 	for _, m := range ms {
-		o := OutboxMail{Id: m.ID, To: m.To, Subject: m.Subject, CreatedAt: m.CreatedAt, Attempts: m.Attempts, LastError: m.LastError}
+		o := OutboxMail{Id: m.ID, To: m.To, Subject: m.Subject, CreatedAt: m.CreatedAt, NextAt: m.NextAt, Attempts: m.Attempts, LastError: m.LastError}
 		if !m.SentAt.IsZero() {
 			o.SentAt = ptr(m.SentAt)
 		}
 		out = append(out, o)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ListPendingSummaries lists the summary e-mails being gathered (R73).
+func (s *Server) ListPendingSummaries(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.svc.PendingSummaries(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]PendingSummary, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, PendingSummary{Username: p.Username, Email: p.Email, IntervalMinutes: p.IntervalMinutes, Queued: p.Queued, NextAt: p.NextAt})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

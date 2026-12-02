@@ -60,6 +60,7 @@ export type ThemeShare = components["schemas"]["ThemeShare"];
 export type EmailSetup = components["schemas"]["EmailSetup"];
 export type EmailSetupInput = components["schemas"]["EmailSetupInput"];
 export type OutboxMail = components["schemas"]["OutboxMail"];
+export type PendingSummary = components["schemas"]["PendingSummary"];
 export type Profile = components["schemas"]["Profile"];
 export type ProfileInput = components["schemas"]["ProfileInput"];
 export type Preferences = components["schemas"]["Preferences"];
@@ -303,6 +304,7 @@ export const api = {
   setEmailSetup: (e: EmailSetupInput) => request<EmailSetup>("PUT", "/api/v1/email", e),
   sendTestEmail: (to: string) => request<void>("POST", "/api/v1/email/test", { to }),
   outbox: () => request<OutboxMail[]>("GET", "/api/v1/email/outbox"),
+  pendingSummaries: () => request<PendingSummary[]>("GET", "/api/v1/email/summaries"),
   myProfile: () => request<Profile>("GET", "/api/v1/me/profile"),
   setMyProfile: (p: ProfileInput) => request<Profile>("PUT", "/api/v1/me/profile", p),
   // R50: the signed-in user's own view preferences (a merge patch; null deletes a key).

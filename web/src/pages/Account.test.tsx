@@ -59,15 +59,16 @@ describe("Account e-mail (PLAN 7.1.11)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("is not correct");
   });
 
-  it("sets how often the summary e-mail comes (R67)", async () => {
+  it("sets how often the summary e-mail comes, any number of minutes (R67, R73)", async () => {
     const puts = serve();
-    const sel = await screen.findByLabelText("Send at most one summary e-mail every") as HTMLSelectElement;
-    expect(sel.value).toBe("5");
-    expect(Array.from(sel.options).map((o) => o.text)).toEqual(["1 minute", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours", "1 day"]);
-    fireEvent.change(sel, { target: { value: "60" } });
+    const box = await screen.findByLabelText("Gather trade updates into one e-mail every") as HTMLInputElement;
+    expect(box.value).toBe("5");
+    expect(box.min).toBe("1");
+    expect(box.max).toBe("1440");
+    fireEvent.change(box, { target: { value: "20" } });
     fireEvent.click(screen.getByLabelText(/Send alerts at once/));
     fireEvent.click(screen.getByRole("button", { name: "Save e-mail settings" }));
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]).toMatchObject({ notifyIntervalMinutes: 60, alertsAtOnce: true });
+    expect(puts[0]).toMatchObject({ notifyIntervalMinutes: 20, alertsAtOnce: true });
   });
 });

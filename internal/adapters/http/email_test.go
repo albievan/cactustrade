@@ -106,12 +106,20 @@ func TestEmailEndpoints(t *testing.T) {
 		t.Fatalf("reset %d", code)
 	}
 	x.settle()
+	x.c.Jar = signedIn
+	// R73: the outbox lists only mail still waiting, with when it will be sent
+	if code := x.getJSON("/api/v1/email/outbox", &out); code != 200 || len(out) != 1 || out[0]["nextAt"] == nil || out[0]["sentAt"] != nil {
+		t.Fatalf("outbox before send %d %v", code, out)
+	}
 	if n, err := x.svc.DeliverMail(context.Background()); n != 1 || err != nil {
 		t.Fatalf("deliver %d %v", n, err)
 	}
-	x.c.Jar = signedIn
-	if code := x.getJSON("/api/v1/email/outbox", &out); code != 200 || len(out) != 1 || out[0]["sentAt"] == nil {
+	if code := x.getJSON("/api/v1/email/outbox", &out); code != 200 || len(out) != 0 {
 		t.Fatalf("outbox after send %d %v", code, out)
+	}
+	var sums []map[string]any
+	if code := x.getJSON("/api/v1/email/summaries", &sums); code != 200 {
+		t.Fatalf("summaries %d %v", code, sums)
 	}
 	x.c.Jar, _ = cookiejar.New(nil)
 	link := m.Sent[len(m.Sent)-1].Body

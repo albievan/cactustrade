@@ -2,12 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, errorText, type Profile } from "../lib/api";
 import { useSession } from "../lib/session";
 import { ProblemAlert } from "../components/ProblemAlert";
-
-// R67: the summary e-mail interval choices, in minutes (the server accepts 1-1440)
-const intervals: { minutes: number; label: string }[] = [
-  { minutes: 1, label: "1 minute" }, { minutes: 5, label: "5 minutes" }, { minutes: 15, label: "15 minutes" },
-  { minutes: 30, label: "30 minutes" }, { minutes: 60, label: "1 hour" }, { minutes: 240, label: "4 hours" }, { minutes: 1440, label: "1 day" },
-];
+import { IntervalInput } from "../components/IntervalInput";
 
 const kinds: { key: keyof Profile["notify"]; label: string; help: string }[] = [
   { key: "trades", label: "Trades", help: "buying, selling and shorting: orders, fills and closes" },
@@ -75,24 +70,19 @@ export function Account() {
               <label className="form-check-label" htmlFor={"n-" + k.key}>{k.label} <span className="text-secondary small">— {k.help}</span></label>
             </div>
           ))}
-          <label className="form-label fw-semibold mt-3" htmlFor="n-interval">Send at most one summary e-mail every</label>
-          <select id="n-interval" className="form-select w-auto mb-1" value={profile.notifyIntervalMinutes}
-            onChange={(e) => setProfile({ ...profile, notifyIntervalMinutes: Number(e.target.value) })}>
-            {!intervals.some((i) => i.minutes === profile.notifyIntervalMinutes) && (
-              <option value={profile.notifyIntervalMinutes}>{profile.notifyIntervalMinutes} minutes</option>
-            )}
-            {intervals.map((i) => <option key={i.minutes} value={i.minutes}>{i.label}</option>)}
-          </select>
+          <label className="form-label fw-semibold mt-3" htmlFor="n-interval">Gather trade updates into one e-mail every</label>
+          <IntervalInput id="n-interval" value={profile.notifyIntervalMinutes}
+            onChange={(n) => setProfile({ ...profile, notifyIntervalMinutes: n })} />
           <div className="form-check mt-2">
             <input className="form-check-input" type="checkbox" id="n-alerts-now" checked={profile.alertsAtOnce} disabled={!profile.notify.alerts}
               onChange={(e) => setProfile({ ...profile, alertsAtOnce: e.target.checked })} />
             <label className="form-check-label" htmlFor="n-alerts-now">
-              Send alerts at once <span className="text-secondary small">— each alert in its own e-mail straight away, not in the summary</span>
+              Send alerts at once <span className="text-secondary small">— each alert in its own e-mail as soon as it happens, not in the summary (on unless you switch it off)</span>
             </label>
           </div>
           <div className="form-text">
-            Updates are gathered into one e-mail (a clear HTML summary, with plain text for mail apps that show no HTML) at most
-            this often; nothing is sent when nothing happened. For the trading accounts you own or that are shared with you. An
+            Trade and watchlist updates are gathered into one e-mail (a clear HTML summary, with plain text for mail apps that
+            show no HTML) and sent at the end of each interval, e.g. every 20 minutes; nothing is sent when nothing happened. For the trading accounts you own or that are shared with you. An
             administrator sets up the mail server under E-mail.
           </div>
           <ProblemAlert error={perr} className="py-2 mt-2" />

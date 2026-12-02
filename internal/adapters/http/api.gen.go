@@ -3448,13 +3448,16 @@ type Order struct {
 
 // OutboxMail defines model for OutboxMail.
 type OutboxMail struct {
-	Attempts  int        `json:"attempts"`
-	CreatedAt time.Time  `json:"createdAt"`
-	Id        string     `json:"id"`
-	LastError string     `json:"lastError"`
-	SentAt    *time.Time `json:"sentAt,omitempty"`
-	Subject   string     `json:"subject"`
-	To        string     `json:"to"`
+	Attempts  int       `json:"attempts"`
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+	LastError string    `json:"lastError"`
+
+	// NextAt R73: when it will be sent (the next attempt)
+	NextAt  time.Time  `json:"nextAt"`
+	SentAt  *time.Time `json:"sentAt,omitempty"`
+	Subject string     `json:"subject"`
+	To      string     `json:"to"`
 }
 
 // Overview defines model for Overview.
@@ -3472,6 +3475,21 @@ type PasswordResetConfirm struct {
 
 // PasswordResetRequest defines model for PasswordResetRequest.
 type PasswordResetRequest struct {
+	Username string `json:"username"`
+}
+
+// PendingSummary defines model for PendingSummary.
+type PendingSummary struct {
+	Email string `json:"email"`
+
+	// IntervalMinutes the user's summary interval
+	IntervalMinutes int `json:"intervalMinutes"`
+
+	// NextAt when the summary is sent (nothing is sent if no update was gathered)
+	NextAt time.Time `json:"nextAt"`
+
+	// Queued updates gathered so far
+	Queued   int    `json:"queued"`
 	Username string `json:"username"`
 }
 
@@ -3598,20 +3616,20 @@ type Problem struct {
 
 // Profile defines model for Profile.
 type Profile struct {
-	// AlertsAtOnce R67: alerts come in their own e-mail at once instead of in the summary
+	// AlertsAtOnce R67/R73: alerts come in their own e-mail at once instead of in the summary; on unless switched off
 	AlertsAtOnce bool `json:"alertsAtOnce"`
 
 	// Email empty = no e-mail
 	Email  string      `json:"email"`
 	Notify NotifyPrefs `json:"notify"`
 
-	// NotifyIntervalMinutes R67: notifications come as one summary e-mail (HTML and plain text) at most this often; default 5
+	// NotifyIntervalMinutes R67/R73: trade and watchlist updates come as one summary e-mail (HTML and plain text) at most this often, any number of minutes; default 5
 	NotifyIntervalMinutes int `json:"notifyIntervalMinutes"`
 }
 
 // ProfileInput defines model for ProfileInput.
 type ProfileInput struct {
-	// AlertsAtOnce absent = false
+	// AlertsAtOnce absent = false (off)
 	AlertsAtOnce *bool `json:"alertsAtOnce,omitempty"`
 
 	// CurrentPassword Your current password; required when the e-mail address changes, never stored or returned
@@ -5139,9 +5157,12 @@ type ServerInterface interface {
 	// SetEmailSetup Change the outgoing mail server (admin, web UI). password absent keeps the stored one, "" removes it.
 	// (PUT /api/v1/email)
 	SetEmailSetup(w http.ResponseWriter, r *http.Request)
-	// ListOutbox The newest e-mails, sent or waiting (admin)
+	// ListOutbox The e-mails waiting to be sent, oldest first, with when each will be sent (admin; R73)
 	// (GET /api/v1/email/outbox)
 	ListOutbox(w http.ResponseWriter, r *http.Request)
+	// ListPendingSummaries The summary e-mails being gathered, per user, with the updates so far and when each is sent (admin; R73)
+	// (GET /api/v1/email/summaries)
+	ListPendingSummaries(w http.ResponseWriter, r *http.Request)
 	// SendTestEmail Send a test e-mail now through the saved server (admin, web UI)
 	// (POST /api/v1/email/test)
 	SendTestEmail(w http.ResponseWriter, r *http.Request)
@@ -6846,6 +6867,20 @@ func (siw *ServerInterfaceWrapper) ListOutbox(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListOutbox(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPendingSummaries operation middleware
+func (siw *ServerInterfaceWrapper) ListPendingSummaries(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPendingSummaries(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9027,6 +9062,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/email", wrapper.SetEmailSetup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/email/test", wrapper.SendTestEmail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/email/outbox", wrapper.ListOutbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/email/summaries", wrapper.ListPendingSummaries)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/auth/password", wrapper.ChangePassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/status", wrapper.GetSystemStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/health", wrapper.GetSystemHealth)

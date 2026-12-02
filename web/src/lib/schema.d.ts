@@ -250,8 +250,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The newest e-mails, sent or waiting (admin) */
+        /** The e-mails waiting to be sent, oldest first, with when each will be sent (admin; R73) */
         get: operations["listOutbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/email/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The summary e-mails being gathered, per user, with the updates so far and when each is sent (admin; R73) */
+        get: operations["listPendingSummaries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2769,9 +2786,9 @@ export interface components {
             /** @description empty = no e-mail */
             email: string;
             notify: components["schemas"]["NotifyPrefs"];
-            /** @description R67: notifications come as one summary e-mail (HTML and plain text) at most this often; default 5 */
+            /** @description R67/R73: trade and watchlist updates come as one summary e-mail (HTML and plain text) at most this often, any number of minutes; default 5 */
             notifyIntervalMinutes: number;
-            /** @description R67: alerts come in their own e-mail at once instead of in the summary */
+            /** @description R67/R73: alerts come in their own e-mail at once instead of in the summary; on unless switched off */
             alertsAtOnce: boolean;
         };
         ProfileInput: {
@@ -2780,7 +2797,7 @@ export interface components {
             notify: components["schemas"]["NotifyPrefs"];
             /** @description absent = 5 minutes */
             notifyIntervalMinutes?: number;
-            /** @description absent = false */
+            /** @description absent = false (off) */
             alertsAtOnce?: boolean;
             /** @description Your current password; required when the e-mail address changes, never stored or returned */
             currentPassword?: string;
@@ -2835,10 +2852,28 @@ export interface components {
             subject: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description R73: when it will be sent (the next attempt)
+             */
+            nextAt: string;
             /** Format: date-time */
             sentAt?: string;
             attempts: number;
             lastError: string;
+        };
+        PendingSummary: {
+            username: string;
+            email: string;
+            /** @description the user's summary interval */
+            intervalMinutes: number;
+            /** @description updates gathered so far */
+            queued: number;
+            /**
+             * Format: date-time
+             * @description when the summary is sent (nothing is sent if no update was gathered)
+             */
+            nextAt: string;
         };
         SystemStatus: {
             version: string;
@@ -5517,6 +5552,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutboxMail"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    listPendingSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingSummary"][];
                 };
             };
             401: components["responses"]["Problem"];
