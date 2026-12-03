@@ -542,7 +542,8 @@ func toLiveFigures(f domain.LiveFigures) LiveFigures {
 	out := LiveFigures{
 		AsOf: f.AsOf, EquityCents: Cents(f.Equity), CashCents: Cents(f.Cash), ReservedCents: Cents(f.Reserved),
 		CashLeftCents: Cents(f.CashLeft), BudgetCents: Cents(f.Budget), BudgetUsedCents: Cents(f.BudgetUsed),
-		BudgetLeftCents: Cents(f.BudgetLeft), DayKnown: f.DayKnown, Day: string(f.Day), StartOfDayCents: Cents(f.StartOfDay),
+		BudgetLeftCents: Cents(f.BudgetLeft), InvestedCents: Cents(f.Invested), InvestedPnlCents: Cents(f.InvestedPnL),
+		Positions: f.Positions, InOrdersCents: Cents(f.InOrders), DayKnown: f.DayKnown, Day: string(f.Day), StartOfDayCents: Cents(f.StartOfDay),
 		DayPnlCents: Cents(f.DayPnL), DailyFloorCents: Cents(f.DailyFloor), ToDailyFloorCents: Cents(f.ToDailyFloor),
 		DayStopped: f.DayStopped, HighWaterMarkCents: Cents(f.HighWaterMark), DrawdownFloorCents: Cents(f.DrawdownFloor),
 		ToDrawdownFloorCents: Cents(f.ToDrawdownFloor), Killed: f.Killed, Open: f.Open, Cap: f.Cap, SlotsLeft: f.SlotsLeft,

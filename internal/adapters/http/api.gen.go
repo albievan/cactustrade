@@ -2868,12 +2868,24 @@ type LiveFigures struct {
 	EquityCents Cents `json:"equityCents"`
 
 	// HighWaterMarkCents US dollars in cents (the eToro account currency is USD)
-	HighWaterMarkCents Cents             `json:"highWaterMarkCents"`
-	Killed             bool              `json:"killed"`
-	Markets            []LiveMarketClock `json:"markets"`
+	HighWaterMarkCents Cents `json:"highWaterMarkCents"`
+
+	// InOrdersCents committed to orders not filled yet (pending opens and our reservations); budgetUsedCents = investedCents + inOrdersCents
+	InOrdersCents Cents `json:"inOrdersCents"`
+
+	// InvestedCents the amount in the account's open positions (what was paid for them)
+	InvestedCents Cents `json:"investedCents"`
+
+	// InvestedPnlCents the open positions' unrealised P&L together
+	InvestedPnlCents Cents             `json:"investedPnlCents"`
+	Killed           bool              `json:"killed"`
+	Markets          []LiveMarketClock `json:"markets"`
 
 	// Open open positions plus our unfinished open orders
 	Open int `json:"open"`
+
+	// Positions how many open positions the account has
+	Positions int `json:"positions"`
 
 	// ReservedCents US dollars in cents (the eToro account currency is USD)
 	ReservedCents Cents `json:"reservedCents"`

@@ -4782,6 +4782,14 @@ export interface components {
             budgetCents: components["schemas"]["Cents"];
             budgetUsedCents: components["schemas"]["Cents"];
             budgetLeftCents: components["schemas"]["Cents"];
+            /** @description the amount in the account's open positions (what was paid for them) */
+            investedCents: components["schemas"]["Cents"];
+            /** @description the open positions' unrealised P&L together */
+            investedPnlCents: components["schemas"]["Cents"];
+            /** @description how many open positions the account has */
+            positions: number;
+            /** @description committed to orders not filled yet (pending opens and our reservations); budgetUsedCents = investedCents + inOrdersCents */
+            inOrdersCents: components["schemas"]["Cents"];
             /** @description the day figures (start of day, day P&L, daily floor) are today's */
             dayKnown: boolean;
             /** @description today's risk day (22:00 UTC boundary) */

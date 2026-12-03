@@ -48,6 +48,14 @@ type LiveFigures struct {
 	Budget     Cents
 	BudgetUsed Cents
 	BudgetLeft Cents
+	// Invested is the amount in the account's open positions (what was paid for them), Positions
+	// how many there are and InvestedPnL their unrealised P&L together; InOrders is the amount
+	// committed to orders not filled yet (eToro's pending opens plus our reservations).
+	// BudgetUsed = Invested + InOrders.
+	Invested    Cents
+	InvestedPnL Cents
+	Positions   int
+	InOrders    Cents
 	// DayKnown: the stored risk state belongs to today's risk day and has a start-of-day
 	// equity. Only then are StartOfDay, DayPnL, DailyFloor and ToDailyFloor set (else 0).
 	DayKnown     bool
@@ -92,11 +100,14 @@ func LimitDistances(pf Portfolio, st AccountRiskState, l RiskLimits, r Reservati
 	// Sums are exact in 128 bits and clamped to the int64 range only when shown, so a
 	// distance is never off because an intermediate sum saturated.
 	equity := wideOf(pf.AvailableCash).add(pf.PendingOpen)
-	invested := wideOf(pf.PendingOpen).add(rs.Reserved)
+	inOrders := wideOf(pf.PendingOpen).add(rs.Reserved)
+	invested := inOrders
+	var inPositions, pnl wide
 	shortUsed := wideOf(rs.ReservedShort)
 	for _, p := range pf.Positions {
 		equity = equity.add(p.Amount).add(p.UnrealisedPnL)
 		invested = invested.add(p.Amount)
+		inPositions, pnl = inPositions.add(p.Amount), pnl.add(p.UnrealisedPnL)
 		if !p.Long {
 			shortUsed = shortUsed.add(p.Amount)
 		}
@@ -107,6 +118,7 @@ func LimitDistances(pf Portfolio, st AccountRiskState, l RiskLimits, r Reservati
 		f.Budget = min(l.TradingBudget, f.Equity)
 	}
 	f.BudgetUsed, f.BudgetLeft = invested.clamp(), wideOf(f.Budget).subWide(invested).clamp()
+	f.Invested, f.InvestedPnL, f.Positions, f.InOrders = inPositions.clamp(), pnl.clamp(), len(pf.Positions), inOrders.clamp()
 
 	if rs.Day == f.Day && rs.StartOfDayEquity > 0 {
 		f.DayKnown, f.StartOfDay = true, rs.StartOfDayEquity

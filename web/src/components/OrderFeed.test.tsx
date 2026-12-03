@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Order } from "../lib/api";
+import type { LiveFigures } from "../lib/live";
 import { OrderFeed } from "./LiveCards";
 import { PrefsStore, PrefsStoreProvider } from "../lib/prefs";
 
@@ -95,5 +96,26 @@ describe("OrderFeed", () => {
     expect(within(lines[1]).getByText("Sell stop for BARC.L (BARCl_EQ)")).toBeInTheDocument();
     expect(within(lines[1]).getByText("1 share")).toBeInTheDocument();
     expect(within(lines[1]).getByText("resting at Trading 212")).toBeInTheDocument();
+  });
+
+  it("shows how much is invested and how much waits in orders", () => {
+    const figures = {
+      investedCents: 300000, investedPnlCents: -5000, positions: 2, inOrdersCents: 80000, budgetCents: 500000, budgetUsedCents: 380000,
+    } as LiveFigures;
+    render(<OrderFeed orders={[]} figures={figures} />);
+    const box = screen.getByRole("group", { name: "Invested" });
+    expect(box).toHaveTextContent("Invested $3,000.00 in 2 open positions (-$50.00)");
+    expect(box).toHaveTextContent("In orders $800.00");
+    expect(box).toHaveTextContent("budget used $3,800.00 of $5,000.00");
+  });
+
+  it("shows nothing invested before the first portfolio read, and 1 position in the singular", () => {
+    const { unmount } = render(<OrderFeed orders={[]} />);
+    expect(screen.queryByRole("group", { name: "Invested" })).not.toBeInTheDocument();
+    unmount();
+    render(<OrderFeed orders={[]} figures={{ investedCents: 1000, investedPnlCents: 0, positions: 1, inOrdersCents: 0, budgetCents: 0, budgetUsedCents: 1000 } as LiveFigures} />);
+    const box = screen.getByRole("group", { name: "Invested" });
+    expect(box).toHaveTextContent("in 1 open position (+$0.00)");
+    expect(box).not.toHaveTextContent("budget used");
   });
 });

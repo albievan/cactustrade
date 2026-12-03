@@ -216,7 +216,7 @@ export function LivePositions({ snapshot }: { snapshot: LiveSnapshot | null }) {
 // OrderFeed is the orders and fills feed (the events are in the activity log, R26): each line
 // shows its direction (long or short), the feed can show long or short orders only, and
 // identical requests in a row (e.g. a cancel repeated every minute) are folded into one line.
-export function OrderFeed({ orders, account, currency }: { orders: Order[]; account?: Account; currency?: string }) {
+export function OrderFeed({ orders, account, currency, figures }: { orders: Order[]; account?: Account; currency?: string; figures?: LiveFigures }) {
   const cur = currency ?? account?.currency;
   const [only, setOnly] = usePref<"" | "long" | "short">("dashboard.orders.side", "", isSide); // R50
   const count = (d: string) => orders.filter((o) => o.direction === d).length;
@@ -236,6 +236,7 @@ export function OrderFeed({ orders, account, currency }: { orders: Order[]; acco
           </div>
         )}
       </div>
+      <Invested figures={figures} cur={cur} />
       {orders.length === 0 && <p className="text-secondary mb-0">No orders yet.</p>}
       {orders.length > 0 && lines.length === 0 && <p className="text-secondary mb-0">No {only} orders.</p>}
       {lines.length > 0 && (
@@ -257,6 +258,33 @@ export function OrderFeed({ orders, account, currency }: { orders: Order[]; acco
         </ul>
       )}
     </div></div>
+  );
+}
+
+// Invested is how much the account has in open positions and in orders not filled yet (the
+// server's figures; budget used = the two together).
+function Invested({ figures: f, cur }: { figures?: LiveFigures; cur?: string }) {
+  if (!f) return null;
+  const n = f.positions;
+  return (
+    <div className="d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 small mb-2 pb-2 border-bottom" role="group" aria-label="Invested">
+      <span>
+        <span className="text-secondary">Invested </span>
+        <span className="fw-semibold fs-6">{amount(f.investedCents, cur)}</span>
+        <span className="text-secondary"> in {n} open {n === 1 ? "position" : "positions"}</span>
+        {n > 0 && (
+          <span className={f.investedPnlCents < 0 ? "text-danger" : "text-success"} title="Unrealised P&L of the open positions">
+            {" "}({f.investedPnlCents >= 0 ? "+" : ""}{amount(f.investedPnlCents, cur)})
+          </span>
+        )}
+      </span>
+      <span title="Committed to orders not filled yet: pending opens and the cash cactusTrade holds for its own orders">
+        <span className="text-secondary">In orders </span>{amount(f.inOrdersCents, cur)}
+      </span>
+      {f.budgetCents > 0 && (
+        <span className="text-secondary">budget used {amount(f.budgetUsedCents, cur)} of {amount(f.budgetCents, cur)}</span>
+      )}
+    </div>
   );
 }
 

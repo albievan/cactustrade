@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -5113,7 +5113,7 @@ components:
         the cached portfolio (`asOf`). Distances are the amounts left before a limit refuses
         an entry; a distance at or below 0 means no new entry.
       required: [asOf, equityCents, cashCents, reservedCents, cashLeftCents, budgetCents, budgetUsedCents, budgetLeftCents,
-                 dayKnown, day, startOfDayCents, dayPnlCents, dailyFloorCents, toDailyFloorCents, dayStopped,
+                 investedCents, investedPnlCents, positions, inOrdersCents, dayKnown, day, startOfDayCents, dayPnlCents, dailyFloorCents, toDailyFloorCents, dayStopped,
                  highWaterMarkCents, drawdownFloorCents, toDrawdownFloorCents, killed, open, cap, slotsLeft,
                  shortUsedCents, shortCapCents, shortLeftCents, markets]
       properties:
@@ -5125,6 +5125,16 @@ components:
         budgetCents: { $ref: "#/components/schemas/Cents" }
         budgetUsedCents: { $ref: "#/components/schemas/Cents" }
         budgetLeftCents: { $ref: "#/components/schemas/Cents" }
+        investedCents:
+          allOf: [{ $ref: "#/components/schemas/Cents" }]
+          description: the amount in the account's open positions (what was paid for them)
+        investedPnlCents:
+          allOf: [{ $ref: "#/components/schemas/Cents" }]
+          description: the open positions' unrealised P&L together
+        positions: { type: integer, description: "how many open positions the account has" }
+        inOrdersCents:
+          allOf: [{ $ref: "#/components/schemas/Cents" }]
+          description: committed to orders not filled yet (pending opens and our reservations); budgetUsedCents = investedCents + inOrdersCents
         dayKnown: { type: boolean, description: "the day figures (start of day, day P&L, daily floor) are today's" }
         day: { type: string, description: "today's risk day (22:00 UTC boundary)" }
         startOfDayCents: { $ref: "#/components/schemas/Cents" }

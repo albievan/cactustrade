@@ -36,7 +36,7 @@ function snapshot(over: Partial<LiveSnapshot> = {}): LiveSnapshot {
     account, at: "2026-11-24T15:00:05Z", portfolioKnown: true, portfolioAt: "2026-11-24T15:00:00Z", stale: false,
     figures: {
       asOf: "2026-11-24T15:00:00Z", equityCents: 1234567, cashCents: 800000, reservedCents: 50000, cashLeftCents: 750000,
-      budgetCents: 500000, budgetUsedCents: 120000, budgetLeftCents: 380000, dayKnown: true, day: "2026-11-24",
+      budgetCents: 500000, budgetUsedCents: 120000, budgetLeftCents: 380000, investedCents: 100000, investedPnlCents: 2500, positions: 1, inOrdersCents: 20000, dayKnown: true, day: "2026-11-24",
       startOfDayCents: 1200000, dayPnlCents: 34567, dailyFloorCents: 1176000, toDailyFloorCents: 58567, dayStopped: false,
       highWaterMarkCents: 1250000, drawdownFloorCents: 1125000, toDrawdownFloorCents: 109567, killed: false,
       open: 2, cap: 8, slotsLeft: 6, shortUsedCents: 0, shortCapCents: 125000, shortLeftCents: 125000,
