@@ -469,6 +469,40 @@ orders from Trading 212.
   account in its own currency; the watchlist shows each share's match, which its owner confirms
   once (D42).
 
+### Learning and knowledge (R85, ADR-009)
+
+Decisions D76–D83. A track record describes past trades; it is not a forecast.
+
+- **Learning after the close** (`internal/app/learning.go`, `learning_t212.go`; the learn loop
+  every 10 min in the trader process). Once every market an account trades has closed (+30 min)
+  and nothing of ours is open, `Learn` builds `domain.TradeOutcome`s from the account's closed
+  trades of ours joined with their decisions (by request id), folds them into versioned
+  `TrackRecord`s (instrument · playbook × regime · direction × market; R-multiples, shrunk
+  score) and stores a new version with an audit row and an event; a failure keeps the previous
+  version. eToro: its trade history (synced first). Trading 212 practice accounts: our closed
+  agent positions (buy, then our stops and sales) with their fills from the order history, in
+  the account currency (`domain.T212TradeFrom`, FX per D75); a real Trading 212 account never
+  learns. Only reads; no order call.
+- **Decision time** (`learnTick`, both agents). One read per tick of the mode and the latest
+  records. Off: nothing. Observe (default): the step "record" and the trace say what learning
+  would do; no order changes and the LLM reviewer gets no context. Apply: rank the watchlist,
+  skip (`rejected_record`) or scale 50–150 % (enlarge capped at the playbook's position cap),
+  before the unchanged cost gate, reviewer and `AssessEntry`. Unreadable knowledge in apply (or
+  an unreadable mode) = no entry (D78).
+- **Public sources** (`internal/adapters/sources`, `internal/app/knowledge_fetch.go`). A fixed
+  host allowlist (EDGAR, Federal Reserve, BLS) plus admin-added IR feeds; GET only, guarded dial,
+  robots.txt, size/time/rate limits; read while no watched market is in session; dated
+  `KnowledgeNote`s kept 400 days, optionally AI-summarised (no tools, 50/day). Depguard keeps the
+  package away from brokers, the LLM and secrets.
+- **Untrusted context** (`knowledge_review.go`). In apply mode only, the reviewer sees the
+  record's action and up to five recent notes inside the delimited untrusted block; the verdict
+  is still clamped by `ApplyVerdict` (shrink or reject only). Event days (FOMC table, CPI, jobs,
+  an 8-K today) shrink only.
+- **Store and API.** Migrations 00026–00032 in both dialects (`trade_outcomes`,
+  `knowledge_versions`, `track_records`, `knowledge_settings`, `knowledge_notes`,
+  `knowledge_feeds`, `knowledge_source_settings`); `/api/v1/accounts/{id}/knowledge…` and
+  `/api/v1/knowledge/{sources,feeds}`; the Knowledge page.
+
 ## Accounts
 
 Every eToro call is made for one account: the app checks the caller's access (owner / trade /

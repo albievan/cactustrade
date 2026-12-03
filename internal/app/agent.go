@@ -682,9 +682,10 @@ func (s *Service) costGate(bctx context.Context, c domain.Candidate, size domain
 // the size (domain.ApplyVerdict). Every call is logged (PLAN 5.5); a call that cannot be
 // logged is a rejection too.
 //
-// The reviewer also sees the untrusted context (85.13, D81): the share's track record and up
-// to five recent notes, inside the delimited block. Notes that cannot be read reject the
-// trade in apply mode (D78, fail closed); in observe the review goes on without them.
+// In apply mode the reviewer also sees the untrusted context (85.13, D81): the share's track
+// record and up to five recent notes, inside the delimited block; notes that cannot be read
+// then reject the trade (D78, fail closed). Observe and off send no context (D76: observe
+// changes no order); observe only notes in the trace what would have been shown.
 func (s *Service) agentReview(ctx context.Context, a domain.Account, lt learnTick, in domain.Instrument, c domain.Candidate, size domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
 	reject := func(format string, args ...any) (domain.Cents, bool) {
 		it.fail(StepReview, format, args...)
@@ -722,13 +723,11 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, lt learnTic
 		today = pf.Equity() - rs.State.StartOfDayEquity
 	}
 	rc, cerr := s.reviewContext(ctx, lt, in, c)
-	contextNote := ""
-	switch {
-	case cerr != nil && lt.mode.Applies():
+	if cerr != nil {
+		// Only apply builds a context to send (D76), so only apply gets here.
 		return reject("the knowledge notes cannot be read in apply mode: no entry (D78): %v", cerr)
-	case cerr != nil:
-		contextNote = "; reviewed without notes (they cannot be read)"
 	}
+	contextNote := s.observedContext(ctx, lt, in, c)
 	c.SuggestedSize = size
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

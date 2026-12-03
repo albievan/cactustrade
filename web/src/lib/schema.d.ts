@@ -886,9 +886,12 @@ export interface paths {
          *     has already learnt after the latest close (its closed trades not folded yet are added).
          *     Refused with 409 and the reason while any market the account trades is open (or closed
          *     less than 30 minutes ago), while a position or an order of cactusTrade's is open on it,
-         *     while learning is off or already running, and for a Trading 212 account (its learning
-         *     comes later). It only reads eToro's trade history; it never sends, closes or cancels an
-         *     order. Audited, with an event. Rate-limited like the exports (10/min).
+         *     while learning is off or already running, and for an account that does not learn (a
+         *     real Trading 212 account, or a platform cactusTrade does not trade). It only reads: on
+         *     eToro the trade history, on a Trading 212 practice account cactusTrade's own closed
+         *     positions and their fills in the order history (in the account currency). It never
+         *     sends, closes or cancels an order. Audited, with an event. Rate-limited like the exports
+         *     (10/min).
          */
         post: operations["learnKnowledgeNow"];
         delete?: never;
@@ -4769,7 +4772,7 @@ export interface components {
                 [key: string]: number;
             };
         };
-        /** @description One closed trade of cactusTrade's joined with the decision that opened it (past results only) */
+        /** @description One closed trade of cactusTrade's joined with the decision that opened it (past results only). Money in minor units of the account currency (USD cents on eToro; e.g. pence on a GBP Trading 212 practice account) */
         KnowledgeOutcome: {
             /** Format: int64 */
             positionId: number;

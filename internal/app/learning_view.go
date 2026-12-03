@@ -236,16 +236,16 @@ func (s *Service) userNames(ctx context.Context) func(string) string {
 // learnNowStatic says why account v cannot learn now whatever the markets ("" = it can).
 func (s *Service) learnNowStatic(ctx context.Context, v domain.AccountView, mode domain.LearnMode) string {
 	switch {
-	case !v.Tradable():
-		return "only eToro accounts learn after the close for now (Trading 212 learning comes later)"
+	case s.learnPlatform(v.Account) != "":
+		return s.learnPlatform(v.Account)
 	case !mode.Learns():
 		return "learning is off: switch it to observe or apply first"
 	case s.rt.resetting.Load():
 		return msgResetting
-	case s.d.Broker == nil:
+	case v.Tradable() && s.d.Broker == nil:
 		return "the eToro client is not configured"
 	case !s.hasKeys(ctx, v.Account):
-		return "the account has no eToro keys"
+		return "the account has no " + v.OnPlatform().Label() + " keys"
 	}
 	return ""
 }
@@ -264,8 +264,8 @@ func (s *Service) learnNowBlocked(ctx context.Context, v domain.AccountView, mod
 // session): what Learn does after the close, also when the account has learnt since the
 // latest close. Refused (domain.ErrConflict, with the reason) while a market it trades is
 // open or closed less than LearnAfterClose ago, a position or order of ours is open, learning
-// is off or already running, or for a Trading 212 account. Read-only towards eToro; audited
-// with the user as the actor, with an event.
+// is off or already running, or for an account that does not learn (learnPlatform).
+// Read-only towards the broker; audited with the user as the actor, with an event.
 func (s *Service) LearnNow(ctx context.Context, p Principal, accountID string) (LearnRun, error) {
 	v, err := s.knowledgeAccount(ctx, p, accountID)
 	if err != nil {
@@ -300,8 +300,10 @@ func (s *Service) LearnNow(ctx context.Context, p Principal, accountID string) (
 	if why != "" {
 		return run, fmt.Errorf("learn now: %s: %w", why, domain.ErrConflict)
 	}
-	if run.Sync, err = s.SyncTrades(ctx, v.ID); err != nil {
-		return run, fmt.Errorf("app.LearnNow: syncing the closed trades first: %w", err)
+	if v.Tradable() {
+		if run.Sync, err = s.SyncTrades(ctx, v.ID); err != nil {
+			return run, fmt.Errorf("app.LearnNow: syncing the closed trades first: %w", err)
+		}
 	}
 	run, err = s.learnFrom(ctx, v.Account, now, latest, has, run, p)
 	if err != nil {

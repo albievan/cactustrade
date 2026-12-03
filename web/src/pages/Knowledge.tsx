@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  agentTradable, api, usd, type Account, type KnowledgeOutcome, type KnowledgeStatus, type KnowledgeVersion, type LearnMode, type TrackRecord,
+  agentTradable, amount, api, type Account, type KnowledgeOutcome, type KnowledgeStatus, type KnowledgeVersion, type LearnMode, type TrackRecord,
 } from "../lib/api";
 import { useMode } from "../lib/mode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -86,7 +86,7 @@ export function Knowledge() {
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.mode === "real" ? "REAL · " : "demo · "}{a.name}</option>)}
             </select>
           </div>
-          {accountId && <AccountKnowledge key={accountId} accountId={accountId} />}
+          {accountId && <AccountKnowledge key={accountId} accountId={accountId} currency={accounts.find((a) => a.id === accountId)?.currency} />}
         </>
       )}
       <SourcesAdmin />
@@ -94,7 +94,9 @@ export function Knowledge() {
   );
 }
 
-function AccountKnowledge({ accountId }: { accountId: string }) {
+// currency is the account's (USD on eToro, e.g. GBP on a Trading 212 practice account): the
+// outcomes' money is in its minor units.
+function AccountKnowledge({ accountId, currency }: { accountId: string; currency?: string }) {
   const [st, setSt] = useState<KnowledgeStatus | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [msg, setMsg] = useState("");
@@ -196,7 +198,7 @@ function AccountKnowledge({ accountId }: { accountId: string }) {
       </div>
       <Records st={st} />
       <Versions key={"v" + listsKey} accountId={accountId} />
-      <Outcomes key={"o" + listsKey} accountId={accountId} />
+      <Outcomes key={"o" + listsKey} accountId={accountId} currency={currency} />
       <Notes accountId={accountId} />
       <Constants st={st} />
       {resetting && (
@@ -282,7 +284,7 @@ function Versions({ accountId }: { accountId: string }) {
   );
 }
 
-function Outcomes({ accountId }: { accountId: string }) {
+function Outcomes({ accountId, currency }: { accountId: string; currency?: string }) {
   const [rows, setRows] = useState<KnowledgeOutcome[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -318,8 +320,8 @@ function Outcomes({ accountId }: { accountId: string }) {
                   <td>{o.direction}</td>
                   <td>{o.playbook.replaceAll("_", " ")}</td>
                   <td>{o.regime || "—"}</td>
-                  <td className="text-end">{usd(o.netCents)}</td>
-                  <td className="text-end">{usd(o.riskCents)}</td>
+                  <td className="text-end">{amount(o.netCents, currency)}</td>
+                  <td className="text-end">{amount(o.riskCents, currency)}</td>
                   <td className="text-end">{r(o.rBp)}</td>
                 </tr>
               ))}

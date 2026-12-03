@@ -417,6 +417,7 @@ func (s *T212Sim) fill(o *domain.BrokerOrder, q, price domain.Micros) {
 			return
 		}
 		s.Cash -= cost
+		o.FillValue += cost // the history's walletImpact.netValue, in the account currency
 		p.Ticker, p.Cost = o.Ticker, p.Cost+cost
 		p.AvgPrice = price
 		if p.OpenedAt.IsZero() {
@@ -431,7 +432,9 @@ func (s *T212Sim) fill(o *domain.BrokerOrder, q, price domain.Micros) {
 			s.finish(o, "REJECTED")
 			return
 		}
-		s.Cash += s.value(o.Ticker, q, price, false)
+		proceeds := s.value(o.Ticker, q, price, false)
+		s.Cash += proceeds
+		o.FillValue += proceeds
 		if p.Quantity > 0 {
 			p.Cost -= domain.Cents(int64(p.Cost) * int64(q) / int64(p.Quantity))
 		}
@@ -454,6 +457,7 @@ func (s *T212Sim) fill(o *domain.BrokerOrder, q, price domain.Micros) {
 	}
 	o.FilledQuantity += q
 	o.FilledAt = s.now()
+	o.FillID, o.FillCurrency = o.ID, domain.NormCurrency(s.Currency) // one fill per order, as the history lists it
 	if o.FilledQuantity >= o.Quantity {
 		s.finish(o, "FILLED")
 		return

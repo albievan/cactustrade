@@ -65,11 +65,14 @@ type historyWire struct {
 	Items []struct {
 		Order orderWire `json:"order"`
 		Fill  *struct {
+			ID           int64    `json:"id"`
 			FilledAt     string   `json:"filledAt"`
 			Price        *float64 `json:"price"`
 			Quantity     *float64 `json:"quantity"`
 			WalletImpact *struct {
-				Taxes []struct {
+				Currency string   `json:"currency"`
+				NetValue *float64 `json:"netValue"`
+				Taxes    []struct {
 					Name     string  `json:"name"`
 					Quantity float64 `json:"quantity"`
 					Currency string  `json:"currency"`
@@ -285,7 +288,14 @@ func (c *Client) History(ctx context.Context, ticker, cursor string) (domain.T21
 			if t, err := time.Parse(time.RFC3339Nano, f.FilledAt); err == nil {
 				o.FilledAt = t.UTC()
 			}
+			o.FillID = f.ID
 			if f.WalletImpact != nil {
+				// The fill's value in the account currency (conversion and taxes included), a
+				// magnitude: the side says whether it was paid or received (PLAN 85.15).
+				if f.WalletImpact.NetValue != nil {
+					o.FillValue = cv.cents(abs(*f.WalletImpact.NetValue))
+					o.FillCurrency = domain.NormCurrency(f.WalletImpact.Currency)
+				}
 				for _, tx := range f.WalletImpact.Taxes {
 					o.Taxes = append(o.Taxes, domain.T212Tax{Name: tx.Name, Amount: cv.micros(tx.Quantity), Currency: tx.Currency})
 				}

@@ -270,8 +270,8 @@ func TestResetKnowledgeConfirmation(t *testing.T) {
 }
 
 // TestLearnNowRefusals: learn now is refused (409) while NYSE is open, with a position of
-// ours open, with learning off, while learning runs and for a Trading 212 account; it runs
-// again after the account has learnt since the close.
+// ours open, with learning off, while learning runs and during a data reset; it runs again
+// after the account has learnt since the close. (Trading 212: TestT212LearnAllAndNow.)
 func TestLearnNowRefusals(t *testing.T) {
 	tests := []struct {
 		name  string

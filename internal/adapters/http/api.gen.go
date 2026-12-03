@@ -3079,7 +3079,7 @@ type KnowledgeNote struct {
 // KnowledgeNoteKind defines model for KnowledgeNote.Kind.
 type KnowledgeNoteKind string
 
-// KnowledgeOutcome One closed trade of cactusTrade's joined with the decision that opened it (past results only)
+// KnowledgeOutcome One closed trade of cactusTrade's joined with the decision that opened it (past results only). Money in minor units of the account currency (USD cents on eToro; e.g. pence on a GBP Trading 212 practice account)
 type KnowledgeOutcome struct {
 	// CloseRate An exact decimal (prices and units, up to 6 places)
 	CloseRate Decimal                   `json:"closeRate"`

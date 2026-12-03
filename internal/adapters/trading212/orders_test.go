@@ -357,6 +357,13 @@ func TestReadsFromFixtures(t *testing.T) {
 		f.FilledAt.IsZero() || len(f.Taxes) != 2 || f.Taxes[0].Name != "STAMP_DUTY" {
 		t.Fatalf("fill %+v", f)
 	}
+	// The fill's id and its value in the account currency (85.15: learning's cost and proceeds).
+	if f.FillID != 50001 || f.FillValue != 6_05 || f.FillCurrency != "GBP" {
+		t.Fatalf("fill value %+v", f)
+	}
+	if nf := p1.Orders[1]; nf.FillID != 0 || nf.FillValue != 0 || nf.FillCurrency != "" {
+		t.Fatalf("an order without a fill has a value: %+v", nf)
+	}
 	q := e.demo.reqs[len(e.demo.reqs)-1].URL.Query()
 	if q.Get("ticker") != "BARCl_EQ" || q.Get("limit") != "50" {
 		t.Fatalf("query %v", q)

@@ -139,7 +139,9 @@ const (
 
 // TradeOutcome is one of cactusTrade's closed trades joined with the decision that opened it:
 // what was planned (entry, stop, playbook, regime, verdict) and what happened (open and close
-// rates, hold, net). Money in USD cents, rates in the instrument's quote currency (micros).
+// rates, hold, net). Money in minor units of the account currency (USD cents on eToro, e.g.
+// pence on a GBP Trading 212 practice account, T212TradeFrom), rates in the instrument's quote
+// currency (micros); the R-multiple is currency-free.
 type TradeOutcome struct {
 	AccountID     string
 	PositionID    int64
@@ -152,11 +154,12 @@ type TradeOutcome struct {
 	Playbook      string
 	Regime        Regime // the most probable regime the decision logged ("" = none)
 	Verdict       VerdictKind
-	// Entry and Stop are the decision's logged entry and stop; Open and Close eToro's rates.
+	// Entry and Stop are the decision's logged entry and stop; Open and Close the broker's rates.
 	Entry, Stop, Open, Close Micros
 	OpenedAt, ClosedAt       time.Time
 	HoldSeconds              int64
-	// Net is eToro's net profit, Invested the amount invested, Risk the loss at the stop:
+	// Net is the broker's net profit (eToro's; on Trading 212 the sales' proceeds − the buy's
+	// cost, T212TradeFrom), Invested the amount invested, Risk the loss at the stop:
 	// Invested × |Open − Stop| / Open (rounded down, > 0).
 	Net, Invested, Risk Cents
 	// Rbp is the R-multiple Net ÷ Risk in basis points (10 000 = 1 R), truncated towards

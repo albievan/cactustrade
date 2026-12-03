@@ -40,7 +40,7 @@ const outcome = {
 
 interface Call { method: string; url: string; body?: unknown }
 
-function serve(k: ReturnType<typeof know>, answers: Record<string, { status: number; body: unknown }> = {}) {
+function serve(k: ReturnType<typeof know>, answers: Record<string, { status: number; body: unknown }> = {}, accounts: unknown[] = [demo, live, saxo]) {
   const calls: Call[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -50,7 +50,7 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
     const json = (v: unknown, s = 200) => new Response(JSON.stringify(v), { status: s });
     for (const [part, a] of Object.entries(answers)) if (url.includes(part)) return json(a.body, a.status);
     if (url.endsWith("/api/v1/system/status")) return json(status);
-    if (url.endsWith("/api/v1/accounts")) return json([demo, live, saxo]);
+    if (url.endsWith("/api/v1/accounts")) return json(accounts);
     if (url.includes("/knowledge/notes")) return json([]);
     if (url.includes("/api/v1/knowledge/sources")) return json({ title: "Forbidden" }, 403);
     if (url.includes("/api/v1/knowledge/feeds")) return json([]);
@@ -100,6 +100,7 @@ describe("Knowledge", () => {
     const outs = await screen.findByRole("table", { name: "Outcomes" });
     expect(outs).toHaveTextContent("AAPL");
     expect(outs).toHaveTextContent("0.30 R");
+    expect(outs).toHaveTextContent("$9.00");
     const params = screen.getByLabelText("Learning parameters");
     expect(params).toHaveTextContent("50 % to 150 %");
     expect(params).toHaveTextContent("−0.25 R");
@@ -160,6 +161,15 @@ describe("Knowledge", () => {
     fireEvent.change(screen.getByLabelText(/Type/), { target: { value: "RESET KNOWLEDGE Practice" } });
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(await screen.findByText(/only an admin can reset/)).toBeInTheDocument();
+  });
+
+  it("shows a Trading 212 practice account's outcomes in its own currency (85.15)", async () => {
+    const t212 = { ...demo, platform: "trading212", currency: "GBP" };
+    serve(know(), {}, [t212]);
+    const outs = await screen.findByRole("table", { name: "Outcomes" });
+    expect(outs).toHaveTextContent("£9.00");
+    expect(outs).toHaveTextContent("£30.00");
+    expect(outs).not.toHaveTextContent("$");
   });
 
   it("pages the outcomes after the last row's close time and position", async () => {

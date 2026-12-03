@@ -497,6 +497,13 @@ type BrokerOrder struct {
 	CreatedAt     time.Time
 	FilledAt      time.Time
 	Taxes         []T212Tax
+	// FillID, FillValue and FillCurrency come from the order history's fill only (0 and ""
+	// elsewhere): Trading 212's fill id, and the fill's value in the account currency
+	// (walletImpact.netValue as a magnitude, conversion and taxes included; minor units of
+	// FillCurrency, walletImpact.currency). Learning (PLAN 85.15) reads them; trading does not.
+	FillID       int64
+	FillValue    Cents
+	FillCurrency string
 }
 
 // T212OrderState maps Trading 212's order status to ours, and whether it can still change.

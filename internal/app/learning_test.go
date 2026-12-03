@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -559,7 +560,8 @@ func (ae *agentEnv) onlyDecision(t *testing.T) domain.Decision {
 
 // TestLearningObserveChangesNothing: whatever the record, observe (and off) send exactly the
 // order learning off sends; observe writes what it would have done into the trace and the
-// decision log.
+// decision log. The LLM reviewer's input in observe equals its input with learning off (D76:
+// the record and the notes are not sent; the trace only says what would have been shown).
 func TestLearningObserveChangesNothing(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -574,9 +576,21 @@ func TestLearningObserveChangesNothing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var amounts []domain.Cents
+			var inputs []ports.ReviewInput
 			for _, mode := range []domain.LearnMode{domain.LearnOff, domain.LearnObserve} {
 				ae := learnAgent(t, mode, tt.rec)
+				ae.noteWith(t, "n-share", domain.NoteFeedItem, instNYSE, ae.clock.Now().Add(-time.Hour), "Results", "A summary.")
+				ae.noteWith(t, "n-market", domain.NoteRelease, 0, ae.clock.Now().Add(-2*time.Hour), "Statement", "", domain.CodeMonetary)
+				r := ae.reviewing(t, verdict(domain.Verdict{Kind: domain.VerdictApprove, SizeBp: domain.FullSize}, nil))
 				tr := ae.tick(t)
+				if len(r.seen) != 1 {
+					t.Fatalf("%s: the reviewer was asked %d times", mode, len(r.seen))
+				}
+				inputs = append(inputs, r.seen[0])
+				rv, _ := stepOf(tr.Instruments[0], StepReview)
+				if want := mode == domain.LearnObserve; strings.Contains(rv.Detail, "observe: would have shown the reviewer") != want {
+					t.Fatalf("%s: review step %+v", mode, rv)
+				}
 				if tr.Entries != 1 || len(ae.b.Intents) != 1 {
 					t.Fatalf("%s: trace %+v", mode, tr)
 				}
@@ -598,6 +612,9 @@ func TestLearningObserveChangesNothing(t *testing.T) {
 			}
 			if amounts[0] != 2_000_00 || amounts[1] != amounts[0] {
 				t.Fatalf("amounts off/observe = %v", amounts)
+			}
+			if !reflect.DeepEqual(inputs[0], inputs[1]) || !inputs[1].Context.Empty() {
+				t.Fatalf("the reviewer's input differs:\noff     %+v\nobserve %+v", inputs[0], inputs[1])
 			}
 		})
 	}

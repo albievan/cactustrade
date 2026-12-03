@@ -18,8 +18,10 @@ import (
 // closed for the day, with nothing of ours open, cactusTrade syncs the account's closed trades,
 // joins each new closed trade of ours with the decision that opened it (a domain.TradeOutcome),
 // folds the outcomes into the previous version's track records and stores the result as a new
-// knowledge version. It only reads from eToro (the trade history); it never sends, closes or
-// cancels an order. A failure stores nothing new and keeps the previous version. A track
+// knowledge version. On eToro the closed trades come from eToro's trade history; on a Trading
+// 212 practice account from cactusTrade's own closed positions and their fills in Trading
+// 212's order history (85.15, learning_t212.go). It only reads from the broker; it never
+// sends, closes or cancels an order. A failure stores nothing new and keeps the previous version. A track
 // record describes past trades only; it says nothing about future results.
 //
 // At decision time (learnTick) the agent reads the account's mode and latest records once per
@@ -70,10 +72,11 @@ type LearnRun struct {
 // Learned reports whether the run stored a new version.
 func (r LearnRun) Learned() bool { return r.Why == "" && r.Err == nil && r.Version.ID != "" }
 
-// LearnAll learns for every eToro account with keys that is due (system; the learn loop),
-// one after the other, each bounded by learnTimeout. Trading 212 practice accounts learn from
-// their own order pairs later (85.15). A failing account is logged and reported in its run;
-// the error is only for a store failure listing the accounts or a cancelled ctx.
+// LearnAll learns for every eToro account and Trading 212 practice account with keys that is
+// due (system; the learn loop), one after the other, each bounded by learnTimeout. A real
+// Trading 212 account never learns (it is never traded, D41 g). A failing account is logged
+// and reported in its run; the error is only for a store failure listing the accounts or a
+// cancelled ctx.
 func (s *Service) LearnAll(ctx context.Context) ([]LearnRun, error) {
 	as, err := s.d.Store.Accounts().List(ctx)
 	if err != nil {
@@ -84,7 +87,7 @@ func (s *Service) LearnAll(ctx context.Context) ([]LearnRun, error) {
 		if err := ctx.Err(); err != nil {
 			return out, fmt.Errorf("app.LearnAll: %w", err)
 		}
-		if !a.Tradable() || !s.hasKeys(ctx, a) {
+		if !a.Agentable() || !s.hasKeys(ctx, a) {
 			continue
 		}
 		actx, cancel := context.WithTimeout(ports.WithAccount(ctx, a), learnTimeout)
@@ -102,10 +105,11 @@ func (s *Service) LearnAll(ctx context.Context) ([]LearnRun, error) {
 	return out, nil
 }
 
-// Learn learns from an eToro account's closed trades when it is due (system): its mode learns
+// Learn learns from an eToro account's or a Trading 212 practice account's closed trades when
+// it is due (system): its mode learns
 // (observe or apply), every market it trades has closed for the day (LearnAfterClose after
 // the close; a market that does not trade today counts as closed), it has not learnt since
-// the latest of those closes, and no position or order of ours is open. Then it syncs the
+// the latest of those closes, and no position or order of ours is open. Then it syncs an eToro
 // account's trades (read-only), turns each new closed trade of ours into an outcome, stores
 // them, folds them onto the previous version's records and stores the new version with an
 // audit row and an event. Not due = Why set and no error. A failure returns the error and
@@ -116,8 +120,8 @@ func (s *Service) Learn(ctx context.Context, accountID string) (LearnRun, error)
 		return LearnRun{AccountID: accountID}, fmt.Errorf("app.Learn: %w", err)
 	}
 	run := LearnRun{AccountID: a.ID}
-	if !a.Tradable() {
-		run.Why = "only eToro accounts learn after the close for now"
+	if why := s.learnPlatform(a); why != "" {
+		run.Why = why
 		return run, nil
 	}
 	set, err := s.d.Store.Knowledge().Settings(ctx, a.ID)
@@ -149,10 +153,36 @@ func (s *Service) Learn(ctx context.Context, accountID string) (LearnRun, error)
 		run.Why = why
 		return run, nil
 	}
-	if run.Sync, err = s.SyncTrades(ctx, a.ID); err != nil {
-		return run, fmt.Errorf("app.Learn: syncing the closed trades first: %w", err)
+	if a.Tradable() {
+		if run.Sync, err = s.SyncTrades(ctx, a.ID); err != nil {
+			return run, fmt.Errorf("app.Learn: syncing the closed trades first: %w", err)
+		}
 	}
 	return s.learnFrom(ctx, a, now, latest, has, run, Principal{})
+}
+
+// learnPlatform says why account a cannot learn on its platform ("" = it can): only eToro
+// accounts and Trading 212 practice accounts learn (a real Trading 212 account is never
+// traded, D41 g), and a Trading 212 account needs the Trading 212 client.
+func (s *Service) learnPlatform(a domain.Account) string {
+	switch {
+	case !a.Agentable():
+		return "only eToro accounts and Trading 212 practice accounts learn after the close"
+	case a.T212Trading() && s.d.T212 == nil:
+		return "the Trading 212 client is not configured"
+	}
+	return ""
+}
+
+// learnTrades reads the account's closed trades of ours closed at or after from (zero = all),
+// oldest first: eToro's synced trade history, or a Trading 212 practice account's own closed
+// positions with their fills (t212LearnTrades, with the positions it cannot learn from).
+func (s *Service) learnTrades(ctx context.Context, a domain.Account, from time.Time) ([]domain.Trade, map[domain.OutcomeSkip]int, error) {
+	if a.T212Trading() {
+		return s.t212LearnTrades(ctx, a, from)
+	}
+	ts, err := s.ourTradesSince(ctx, a.ID, from)
+	return ts, nil, err
 }
 
 // learnFrom builds the new outcomes, folds them and stores the version (Learn's second half).
@@ -168,9 +198,15 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 		}
 		from = latest.CreatedAt.Add(-learnLookback)
 	}
-	trades, err := s.ourTradesSince(ctx, a.ID, from)
+	trades, skipped, err := s.learnTrades(ctx, a, from)
 	if err != nil {
 		return run, fmt.Errorf("app.Learn: %w", err)
+	}
+	for k, n := range skipped {
+		if run.Skipped == nil {
+			run.Skipped = map[domain.OutcomeSkip]int{}
+		}
+		run.Skipped[k] += n
 	}
 	learnt, err := s.learntOutcomes(ctx, a.ID, from)
 	if err != nil {
