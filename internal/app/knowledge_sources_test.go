@@ -67,7 +67,7 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	}
 	for _, s := range v.Sources {
 		_, ok := domain.SourceTermsVerified(s.Source)
-		if s.CanEnable != ok || s.On || s.Label == "" || (s.Source != domain.SourceFeeds && len(s.Hosts) == 0) {
+		if s.CanEnable != ok || s.On != domain.DefaultSourceOn(s.Source) || s.Label == "" || (s.Source != domain.SourceFeeds && len(s.Hosts) == 0) {
 			t.Fatalf("source %+v", s)
 		}
 	}

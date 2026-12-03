@@ -436,8 +436,23 @@ type SourceSettings struct {
 	LastError map[NoteSource]string
 }
 
-// Enabled reports whether source s is on.
-func (s SourceSettings) Enabled(src NoteSource) bool { return s.On[src] }
+// Enabled reports whether source s is on. A source never saved by an admin takes its
+// default (DefaultSourceOn); every save stores each source, so a saved "off" stays off.
+func (s SourceSettings) Enabled(src NoteSource) bool {
+	if v, ok := s.On[src]; ok {
+		return v
+	}
+	return DefaultSourceOn(src)
+}
+
+// DefaultSourceOn is a source's setting before an admin saves one: only the Federal
+// Reserve, whose terms were verified (public domain) and which needs no contact, is on
+// (owner, 2026-12-03, R85: "learn from reputable websites"). EDGAR and BLS stay off until
+// verified; IR feeds exist only once an admin adds one; AI summaries stay off (D81).
+func DefaultSourceOn(src NoteSource) bool {
+	_, verified := SourceTermsVerified(src)
+	return src == SourceFed && verified
+}
 
 // ValidateContact checks the User-Agent contact (an e-mail address or a web address the
 // source's operator can reach the owner at): printable ASCII without parentheses or

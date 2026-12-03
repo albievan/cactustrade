@@ -80,3 +80,7 @@ With the owner's contact set (an e-mail address the agencies can reach):
    `bls.ics`; check its `DTSTART` and summary layout against `parseICS`.
 3. Record the date, the robots rules and the terms here, and set the source's result in
    `domain.SourceTermsVerified` (code review, like any guardrail change).
+
+## Default (2026-12-03)
+
+The Federal Reserve source is on by default until an admin saves the sources (a saved off stays off). EDGAR and BLS stay off until verified with the owner's contact.

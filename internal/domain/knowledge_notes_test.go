@@ -290,3 +290,19 @@ func TestFixedSourceDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultSourceOn(t *testing.T) {
+	var unsaved SourceSettings
+	for _, src := range NoteSources {
+		if got, want := unsaved.Enabled(src), src == SourceFed; got != want || DefaultSourceOn(src) != want {
+			t.Fatalf("%s default %v, want %v", src, got, want)
+		}
+	}
+	saved := SourceSettings{On: map[NoteSource]bool{SourceFed: false}}
+	if saved.Enabled(SourceFed) {
+		t.Fatal("a saved off must stay off")
+	}
+	if unsaved.Summaries {
+		t.Fatal("AI summaries must default off (D81)")
+	}
+}

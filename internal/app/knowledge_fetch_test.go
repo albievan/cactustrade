@@ -166,6 +166,7 @@ func TestFetchKnowledgeAll(t *testing.T) {
 
 func TestFetchKnowledgeNotDue(t *testing.T) {
 	f := newFetchEnv(t)
+	f.sources(t, "") // an admin saved every source off: a saved "off" beats the default
 	if r := f.fetch(t); !strings.Contains(r.Why, "no source") {
 		t.Fatalf("nothing on: %+v", r)
 	}
@@ -361,5 +362,20 @@ func TestFetchKnowledgeStopsWhenAMarketOpens(t *testing.T) {
 	cancel()
 	if _, err := h.svc.FetchKnowledgeAll(ended); err == nil || len(h.src.Calls()) != 0 {
 		t.Fatalf("an ended context = %v, calls %v", err, h.src.Calls())
+	}
+}
+
+// Before an admin saves anything, the verified Federal Reserve source is on by default and is
+// read after the close; EDGAR, BLS, feeds and AI summaries are not (R85, owner 2026-12-03).
+func TestFetchKnowledgeFedOnByDefault(t *testing.T) {
+	f := newFetchEnv(t)
+	r := f.fetch(t)
+	if len(r.Read) != 1 || r.Read[0] != domain.SourceFed || r.Added[domain.SourceFed] == 0 {
+		t.Fatalf("default fetch %+v", r)
+	}
+	for _, c := range f.src.Calls() {
+		if c != "fed" {
+			t.Fatalf("a source other than the Fed was read by default: %v", f.src.Calls())
+		}
 	}
 }
