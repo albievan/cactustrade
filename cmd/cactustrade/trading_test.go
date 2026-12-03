@@ -17,13 +17,14 @@ import (
 
 // orderHook is a trader that records the order of the calls (the ordering hook of PLAN 4.14).
 type orderHook struct {
-	mu         sync.Mutex
-	calls      []string
-	reconErr   error
-	resumeErr  error
-	historyErr error
-	learnErr   error
-	started    chan string // a loop has started
+	mu           sync.Mutex
+	calls        []string
+	reconErr     error
+	resumeErr    error
+	historyErr   error
+	learnErr     error
+	knowledgeErr error
+	started      chan string // a loop has started
 }
 
 func newOrderHook() *orderHook { return &orderHook{started: make(chan string, 4)} }
@@ -81,6 +82,11 @@ func (h *orderHook) RefreshT212InstrumentsAuto(context.Context) (app.T212Catalog
 func (h *orderHook) LearnAll(context.Context) ([]app.LearnRun, error) {
 	h.note("learn")
 	return []app.LearnRun{{AccountID: "a", Why: "learning is off"}}, h.learnErr
+}
+
+func (h *orderHook) FetchKnowledgeAll(context.Context) (app.KnowledgeFetch, error) {
+	h.note("knowledge")
+	return app.KnowledgeFetch{Added: map[domain.NoteSource]int{domain.SourceFed: 1}}, h.knowledgeErr
 }
 
 func (h *orderHook) ReleaseLeases(context.Context) error {
@@ -446,6 +452,36 @@ func TestLearnLoop(t *testing.T) {
 	learnLoop(context.Background(), off, slog.New(slog.DiscardHandler), 0, time.Hour) // returns at once
 	if n := countOf(off.seen(), "learn"); n != 0 {
 		t.Fatalf("a zero schedule learnt %d times", n)
+	}
+}
+
+func TestKnowledgeLoop(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("db down")} {
+		h := newOrderHook()
+		h.knowledgeErr = fail
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			knowledgeLoop(ctx, h, slog.New(slog.DiscardHandler), time.Millisecond, time.Millisecond)
+			close(done)
+		}()
+		deadline := time.Now().Add(5 * time.Second)
+		for countOf(h.seen(), "knowledge") < 3 {
+			if time.Now().After(deadline) {
+				t.Fatalf("read %d times (error %v)", countOf(h.seen(), "knowledge"), fail)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		<-done
+	}
+	off := newOrderHook()
+	knowledgeLoop(context.Background(), off, slog.New(slog.DiscardHandler), 0, time.Hour) // returns at once
+	if n := countOf(off.seen(), "knowledge"); n != 0 {
+		t.Fatalf("a zero schedule read %d times", n)
+	}
+	if s := prodSchedule(); s.KnowledgeFirst <= 0 || s.KnowledgeEvery <= 0 {
+		t.Fatalf("production schedule %+v", s)
 	}
 }
 

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/albievan/cactustrade/internal/app"
@@ -173,4 +174,155 @@ func (s *Server) ListKnowledgeOutcomes(w http.ResponseWriter, r *http.Request, a
 		out = append(out, toKnowledgeOutcome(o))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// Notes, sources and feeds (85.11). Who may is decided by the use cases
+// (knowledge_sources.go); notes are untrusted text, sent as JSON strings for the web to show
+// as text.
+
+func toKnowledgeNote(n app.NoteView) KnowledgeNote {
+	codes := n.Codes
+	if codes == nil {
+		codes = []string{}
+	}
+	return KnowledgeNote{
+		Id: n.ID, Source: NoteSource(n.Source), Kind: KnowledgeNoteKind(n.Kind), Title: n.Title, Url: n.URL, Host: n.Host,
+		Codes: codes, InstrumentId: int64(n.Instrument), Symbol: n.Symbol, PublishedAt: n.PublishedAt, FetchedAt: n.FetchedAt,
+		Summary: optText(n.Summary), SummaryModel: optText(n.SummaryModel),
+	}
+}
+
+// ListKnowledgeNotes lists the public notes on the account's Knowledge page (view access).
+func (s *Server) ListKnowledgeNotes(w http.ResponseWriter, r *http.Request, accountID string, params ListKnowledgeNotesParams) {
+	var inst *domain.InstrumentID
+	if params.Instrument != nil {
+		inst = ptr(domain.InstrumentID(*params.Instrument))
+	}
+	var before time.Time
+	if params.Before != nil {
+		before = *params.Before
+	}
+	beforeID, limit := "", 0
+	if params.BeforeId != nil {
+		beforeID = *params.BeforeId
+	}
+	if params.Limit != nil {
+		limit = *params.Limit
+	}
+	ns, err := s.svc.KnowledgeNotes(r.Context(), state(r).principal, accountID, inst, before, beforeID, limit)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]KnowledgeNote, 0, len(ns))
+	for _, n := range ns {
+		out = append(out, toKnowledgeNote(n))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func toKnowledgeSources(v app.SourcesView) KnowledgeSources {
+	out := KnowledgeSources{Contact: v.Contact, UserAgent: v.UserAgent, UpdatedBy: v.UpdatedBy, Sources: make([]KnowledgeSource, 0, len(v.Sources))}
+	if !v.UpdatedAt.IsZero() {
+		out.UpdatedAt = ptr(v.UpdatedAt)
+	}
+	for _, src := range v.Sources {
+		hosts := src.Hosts
+		if hosts == nil {
+			hosts = []string{}
+		}
+		k := KnowledgeSource{
+			Source: NoteSource(src.Source), Label: src.Label, Hosts: hosts, On: src.On, Terms: src.Terms, CanEnable: src.CanEnable, LastError: src.LastError,
+		}
+		if !src.LastFetch.IsZero() {
+			k.LastFetch = ptr(src.LastFetch)
+		}
+		out.Sources = append(out.Sources, k)
+	}
+	return out
+}
+
+// GetKnowledgeSources returns the public sources' settings (admin).
+func (s *Server) GetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.KnowledgeSources(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toKnowledgeSources(v))
+}
+
+// SetKnowledgeSources switches the public sources and sets the contact (admin, web session).
+func (s *Server) SetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
+	var req KnowledgeSourcesRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	on := make(map[domain.NoteSource]bool, len(req.Enabled))
+	for _, src := range req.Enabled {
+		on[domain.NoteSource(src)] = true
+	}
+	v, err := s.svc.SetKnowledgeSources(r.Context(), state(r).principal, on, req.Contact)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toKnowledgeSources(v))
+}
+
+func toKnowledgeFeed(f app.FeedView) KnowledgeFeed {
+	out := KnowledgeFeed{
+		Id: f.ID, InstrumentId: int64(f.Instrument), Symbol: f.Symbol, Url: f.URL, Host: noteHostOf(f.URL), AddedBy: f.AddedByName,
+		AddedAt: f.AddedAt, Enabled: f.Enabled, LastError: f.LastError,
+	}
+	if !f.LastFetch.IsZero() {
+		out.LastFetch = ptr(f.LastFetch)
+	}
+	return out
+}
+
+// noteHostOf is an address's host ("" when it has none).
+func noteHostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// ListKnowledgeFeeds lists the IR feeds (admin).
+func (s *Server) ListKnowledgeFeeds(w http.ResponseWriter, r *http.Request) {
+	fs, err := s.svc.KnowledgeFeeds(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := make([]KnowledgeFeed, 0, len(fs))
+	for _, f := range fs {
+		out = append(out, toKnowledgeFeed(f))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// AddKnowledgeFeed adds an IR feed for a share (admin, web session).
+func (s *Server) AddKnowledgeFeed(w http.ResponseWriter, r *http.Request) {
+	var req KnowledgeFeedRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	f, err := s.svc.AddKnowledgeFeed(r.Context(), state(r).principal, domain.InstrumentID(req.InstrumentId), req.Url)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, toKnowledgeFeed(f))
+}
+
+// DeleteKnowledgeFeed removes an IR feed (admin, web session).
+func (s *Server) DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request, feedID string) {
+	if err := s.svc.DeleteKnowledgeFeed(r.Context(), state(r).principal, feedID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

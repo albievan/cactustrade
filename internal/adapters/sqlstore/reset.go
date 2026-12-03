@@ -51,7 +51,10 @@ var resetKept = []resetTable{
 	{"instrument_blocks", "SELECT COUNT(*) FROM instrument_blocks", ""},
 	{"instrument_matches", "SELECT COUNT(*) FROM instrument_matches", ""}, // owner-confirmed Trading 212 matches
 	{"instruments", "SELECT COUNT(*) FROM instruments", ""},
-	{"knowledge_settings", "SELECT COUNT(*) FROM knowledge_settings", ""}, // each account's learning mode (R85)
+	{"knowledge_feeds", "SELECT COUNT(*) FROM knowledge_feeds", ""},                     // the admins' IR feeds (85.11)
+	{"knowledge_notes", "SELECT COUNT(*) FROM knowledge_notes", ""},                     // public data, not derived from trades (85.11)
+	{"knowledge_settings", "SELECT COUNT(*) FROM knowledge_settings", ""},               // each account's learning mode (R85)
+	{"knowledge_source_settings", "SELECT COUNT(*) FROM knowledge_source_settings", ""}, // switches and contact (85.11)
 	{"outbox", "SELECT COUNT(*) FROM outbox", ""},
 	{"outbox_attachments", "SELECT COUNT(*) FROM outbox_attachments", ""},
 	{"password_resets", "SELECT COUNT(*) FROM password_resets", ""},

@@ -141,6 +141,22 @@ linters:
             - { pkg: "database/sql", desc: "the renderer does no I/O" }
             - { pkg: "net/http", desc: "the renderer does no I/O (no image or font fetch)" }
             - { pkg: "net$", desc: "the renderer does no I/O" }
+        # The public sources (85.10, D80) only read public data: no broker, no LLM, no
+        # credential, no database, no use case.
+        sources:
+          files: ["**/internal/adapters/sources/**"]
+          list-mode: lax
+          deny:
+            - { pkg: "github.com/albievan/cactustrade/internal/app", desc: "adapters depend on ports, not use cases" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/etoro", desc: "the public sources never reach a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/trading212", desc: "the public sources never reach a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/saxo", desc: "the public sources never reach a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/tiger", desc: "the public sources never reach a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/llm", desc: "the public sources never talk to the LLM" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/secretstore", desc: "the public sources hold no credential" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/vault", desc: "the public sources hold no credential" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/sqlstore", desc: "the public sources store nothing" }
+            - { pkg: "database/sql", desc: "the public sources store nothing" }
         tiger:
           files: ["**/internal/adapters/tiger/**"]
           list-mode: lax

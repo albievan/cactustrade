@@ -142,3 +142,107 @@ func TestKnowledgeEndpoints(t *testing.T) {
 		t.Fatalf("otto on the admin's account: %d", code)
 	}
 }
+
+// TestKnowledgeNotesSourcesFeeds (85.11): the notes list (filters, paging, text as JSON
+// strings); the sources (admin, an unverified source refused, CSRF) and the feeds (validated
+// https, 201/204, audited); a viewer may list notes but not the sources or feeds.
+func TestKnowledgeNotesSourcesFeeds(t *testing.T) {
+	x := newAgentTC(t)
+	csrf := x.csrfHdr()
+	ctx := context.Background()
+	at := time.Date(2026, 11, 23, 13, 30, 0, 0, time.UTC)
+	if err := x.store.Instruments().Upsert(ctx, domain.Instrument{ID: 1001, Symbol: "AAPL", Type: "Stocks", Market: domain.MarketNYSE},
+		domain.Eligibility{Instrument: 1001, RealLong: true}, at); err != nil {
+		t.Fatal(err)
+	}
+	for i, it := range []struct {
+		src  domain.NoteSource
+		inst domain.InstrumentID
+		item domain.SourceItem
+	}{
+		{domain.SourceBLS, 0, domain.SourceItem{Kind: domain.NoteRelease, Title: "Consumer Price Index", URL: "https://www.bls.gov/schedule/news_release/bls.ics", Codes: []string{"cpi"}, PublishedAt: at}},
+		{domain.SourceFeeds, 1001, domain.SourceItem{Kind: domain.NoteFeedItem, Title: `<img src=x onerror="alert(1)"> results`, URL: "https://ir.example.com/q3", PublishedAt: at.Add(time.Hour)}},
+	} {
+		n, err := domain.NewNote([]string{"kn-b", "kn-c"}[i], it.src, it.inst, it.item, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.store.Knowledge().AddNote(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes := "/api/v1/accounts/" + x.acct + "/knowledge/notes"
+	var ns []map[string]any
+	if code := x.getJSON(notes, &ns); code != 200 || len(ns) != 2 || ns[0]["title"] != `<img src=x onerror="alert(1)"> results` ||
+		ns[0]["symbol"] != "AAPL" || ns[0]["host"] != "ir.example.com" || ns[0]["kind"] != "feed" || ns[1]["instrumentId"] != 0.0 {
+		t.Fatalf("notes %d %v", code, ns)
+	}
+	if _, ok := ns[0]["summary"]; ok {
+		t.Fatalf("a summary before 85.12: %v", ns[0])
+	}
+	if code := x.getJSON(notes+"?instrument=0", &ns); code != 200 || len(ns) != 1 || ns[0]["source"] != "bls" {
+		t.Fatalf("market-wide %d %v", code, ns)
+	}
+	if code := x.getJSON(notes+"?limit=1&before="+at.Add(time.Hour).Format(time.RFC3339)+"&beforeId=kn-c", &ns); code != 200 || len(ns) != 1 || ns[0]["id"] != "kn-b" {
+		t.Fatalf("page %d %v", code, ns)
+	}
+
+	for _, s := range []agentStep{
+		{"notes: bad limit", "GET", notes + "?limit=999", "", nil, 400, ""},
+		{"sources", "GET", "/api/v1/knowledge/sources", "", nil, 200, ""},
+		{"sources without CSRF", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed"],"contact":""}`, nil, 403, ""},
+		{"EDGAR not verified", "PUT", "/api/v1/knowledge/sources", `{"enabled":["edgar"],"contact":"ops@example.com"}`, csrf, 400, ""},
+		{"unknown source", "PUT", "/api/v1/knowledge/sources", `{"enabled":["web"],"contact":""}`, csrf, 400, ""},
+		{"fed and feeds", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed","feeds"],"contact":"ops@example.com"}`, csrf, 200, ""},
+		{"feed: http", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"http://ir.example.com/rss"}`, csrf, 400, ""},
+		{"feed: metadata", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"https://169.254.169.254/rss"}`, csrf, 400, ""},
+		{"feed", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"https://ir.example.com/rss"}`, csrf, 201, ""},
+		{"feed twice", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"https://ir.example.com/rss"}`, csrf, 409, ""},
+		{"remove unknown", "DELETE", "/api/v1/knowledge/feeds/nope", "", csrf, 404, ""},
+	} {
+		code, m, _ := x.do(s.method, s.path, s.body, s.hdr...)
+		if code != s.code {
+			t.Fatalf("%s: %d %v", s.name, code, m)
+		}
+		switch s.name {
+		case "sources":
+			if len(m["sources"].([]any)) != 4 || m["userAgent"] != "cactusTrade/9.9.9" {
+				t.Fatalf("sources %v", m)
+			}
+		case "fed and feeds":
+			if m["contact"] != "ops@example.com" || m["userAgent"] != "cactusTrade/9.9.9 (ops@example.com)" {
+				t.Fatalf("set %v", m)
+			}
+		case "feed":
+			if m["symbol"] != "AAPL" || m["host"] != "ir.example.com" || m["addedBy"] != "admin" || m["enabled"] != true {
+				t.Fatalf("feed %v", m)
+			}
+		}
+	}
+	var fs []map[string]any
+	if code := x.getJSON("/api/v1/knowledge/feeds", &fs); code != 200 || len(fs) != 1 {
+		t.Fatalf("feeds %d %v", code, fs)
+	}
+	if code, m, _ := x.do("DELETE", "/api/v1/knowledge/feeds/"+fs[0]["id"].(string), "", csrf...); code != 204 {
+		t.Fatalf("remove %d %v", code, m)
+	}
+
+	// A viewer with access sees the notes, not the sources or feeds.
+	x.createUser("vera", "vera's long password", "viewer")
+	if code, m, _ := x.do("PUT", "/api/v1/accounts/"+x.acct+"/shares", `{"username":"vera","access":"view"}`, csrf...); code/100 != 2 {
+		t.Fatalf("share %d %v", code, m)
+	}
+	if code, _, _ := x.do("POST", "/api/v1/auth/logout", "", x.csrfHdr()...); code/100 != 2 {
+		t.Fatalf("logout %d", code)
+	}
+	x.login("vera", "vera's long password")
+	if code := x.getJSON(notes, &ns); code != 200 || len(ns) != 2 {
+		t.Fatalf("viewer notes %d", code)
+	}
+	if code, _, _ := x.do("GET", "/api/v1/knowledge/sources", ""); code != 403 {
+		t.Fatalf("viewer sources %d", code)
+	}
+	if code, _, _ := x.do("GET", "/api/v1/knowledge/feeds", ""); code != 403 {
+		t.Fatalf("viewer feeds %d", code)
+	}
+}

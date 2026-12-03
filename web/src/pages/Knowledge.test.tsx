@@ -50,6 +50,9 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
     for (const [part, a] of Object.entries(answers)) if (url.includes(part)) return json(a.body, a.status);
     if (url.endsWith("/api/v1/system/status")) return json(status);
     if (url.endsWith("/api/v1/accounts")) return json([demo, live, saxo]);
+    if (url.includes("/knowledge/notes")) return json([]);
+    if (url.includes("/api/v1/knowledge/sources")) return json({ title: "Forbidden" }, 403);
+    if (url.includes("/api/v1/knowledge/feeds")) return json([]);
     if (url.includes("/knowledge/versions")) return json([version]);
     if (url.includes("/knowledge/outcomes")) return json([outcome]);
     if (url.includes("/knowledge/settings")) return json({ ...k, mode: body.mode });
@@ -65,6 +68,13 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
 afterEach(() => vi.restoreAllMocks());
 
 describe("Knowledge", () => {
+  it("shows the notes panel; the sources panel only for an admin the server accepts", async () => {
+    serve(know());
+    expect(await screen.findByText("No notes yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Notes from public sources/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Public sources (admin)")).toBeNull());
+  });
+
   it("shows the records with their actions, the versions, the outcomes and the read-only parameters", async () => {
     serve(know());
     const table = await screen.findByRole("table", { name: "Track records" });

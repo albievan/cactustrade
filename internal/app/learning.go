@@ -487,6 +487,10 @@ type learnTick struct {
 	// maxPosition is the playbooks' own position cap (the aggressiveness level's MaxPosition,
 	// the same the strategy sizes with): an enlargement never passes it (CapEnlargement).
 	maxPosition domain.BasisPoints
+	// notes are the public notes that can make today an event day (D82), windows each
+	// market's session window for them.
+	notes   []domain.KnowledgeNote
+	windows map[domain.Market]eventWindow
 }
 
 // readLearning reads the account's learning setting and, unless it is off, the latest
@@ -498,6 +502,12 @@ func (s *Service) readLearning(ctx context.Context, accountID string) learnTick 
 	}
 	lt := learnTick{mode: set.Mode}
 	if !set.Mode.Learns() {
+		return lt
+	}
+	// The event days (D82) come from the public notes; unreadable notes are unreadable
+	// knowledge (D78: no entry in apply mode).
+	if lt.notes, lt.windows, err = s.readEventNotes(ctx); err != nil {
+		lt.err = fmt.Errorf("reading the knowledge notes: %w", err)
 		return lt
 	}
 	v, has, err := s.latestKnowledge(ctx, accountID)
@@ -567,14 +577,13 @@ func (lt learnTick) rank(wl []domain.WatchItem, tr *AgentTrace) []domain.WatchIt
 	return wl
 }
 
-// action is what the records would do to candidate c of share in. Event days (D82) shrink
-// only; no event flags exist yet.
-func (lt learnTick) action(in domain.Instrument, c domain.Candidate) domain.LearnAction {
+// action is what the records would do to candidate c of share in, with the event day (D82:
+// a market-wide release or an 8-K of the share in the session shrinks, never enlarges);
+// event says what made it an event day ("" = none).
+func (lt learnTick) action(in domain.Instrument, c domain.Candidate) (a domain.LearnAction, event string) {
 	refs := domain.LearnRefs(c.Instrument, c.Playbook, domain.LoggedRegime(c.RegimeProbs), c.Direction, in.Market)
-	a := domain.LearnDecide(lt.records, refs)
-	// TODO(85.11): the event-day flags (a market-wide release today, an 8-K filed today for
-	// the share) come from the knowledge notes; until then every day is "no event".
-	return domain.WithEventDay(a, domain.EventDayFactor(false, false))
+	factor, event := lt.eventDay(in)
+	return domain.WithEventDay(domain.LearnDecide(lt.records, refs), factor), event
 }
 
 // describeAction says what an action does to size (after is the factored size).
@@ -609,12 +618,15 @@ func recordStep(lt learnTick, in domain.Instrument, c domain.Candidate, size, si
 		it.pass(StepRecord, dl.learn)
 		return size, true
 	}
-	a := lt.action(in, c)
+	a, event := lt.action(in, c)
 	factored, capAt := domain.ApplyFactor(size, a.FactorBp), domain.PlaybookCap(sizing, lt.maxPosition)
 	after := domain.CapEnlargement(size, factored, capAt)
 	what := describeAction(a, size, after)
 	if after < factored {
 		what += fmt.Sprintf("; capped at the playbook's largest position $%s", capAt)
+	}
+	if event != "" {
+		what += "; event day: " + event + " (shrink only)"
 	}
 	if !lt.mode.Applies() {
 		dl.learn = "observe: would " + what

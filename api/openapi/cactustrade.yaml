@@ -1102,6 +1102,129 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/notes:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeNotes
+      summary: Notes read from public sources, newest first (view access)
+      description: |
+        85.11 (D80–D83): items read after the close from the public sources an admin switched on
+        (SEC EDGAR filings, the Federal Reserve's monetary-policy releases, BLS's release
+        schedule, company IR feeds), built from structured fields only (form type, 8-K items,
+        release name, feed title). Public data, not of any account; untrusted text: show it as
+        plain text, never as HTML, and the link as text. A note only ever shrinks an entry on an
+        event day (D82), in apply mode. `instrument` absent = every note; 0 = the market-wide ones.
+      parameters:
+        - { name: instrument, in: query, description: "only the notes of this share (0 = market-wide)", schema: { type: integer, format: int64, minimum: 0 } }
+        - { name: before, in: query, description: "only notes published before this time (the next page: the last row's publishedAt)", schema: { type: string, format: date-time } }
+        - { name: beforeId, in: query, description: "with before: also the notes published at before with a lower id (the next page: the last row's id)", schema: { type: string, maxLength: 64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Notes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/KnowledgeNote" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/knowledge/sources:
+    get:
+      tags: [knowledge]
+      operationId: getKnowledgeSources
+      summary: The public sources, their switches and the User-Agent contact (admin)
+      description: |
+        D80: fixed hosts, GET only, read while no watched market is in session, each source at most
+        every 4 hours. A source whose terms were not verified live (`canEnable` false, `terms` says
+        why) cannot be switched on. The contact goes into the User-Agent (`userAgent` shows what is
+        sent); SEC EDGAR is not read without it. Not a secret, but entered only here.
+      responses:
+        "200":
+          description: The sources
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeSources" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [knowledge]
+      operationId: setKnowledgeSources
+      summary: Switch the public sources and set the User-Agent contact (admin, web session)
+      description: |
+        `enabled` lists the sources to switch on (the rest are off). Refused (400) for a source not
+        verified yet, for EDGAR without a contact, and for a contact that is not an e-mail or https
+        address of printable ASCII. Audited (the contact only as set, changed or cleared), with an
+        event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeSourcesRequest" }
+      responses:
+        "200":
+          description: The sources afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeSources" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/knowledge/feeds:
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeFeeds
+      summary: The company IR feeds (admin)
+      responses:
+        "200":
+          description: Feeds
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/KnowledgeFeed" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [knowledge]
+      operationId: addKnowledgeFeed
+      summary: Add a company IR feed for a share (admin, web session)
+      description: |
+        D80: an https RSS or Atom address on the public internet (no credentials, no port but 443,
+        not a private, loopback, link-local or metadata address, not a local name, not a host of a
+        fixed source); at most 5 per share; the share must be known (on a watchlist). It is read GET-only, as a feed (never as
+        HTML), only on its own host, when the feeds source is on. Audited, with an event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeFeedRequest" }
+      responses:
+        "201":
+          description: The feed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeFeed" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/knowledge/feeds/{feedId}:
+    parameters:
+      - { name: feedId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    delete:
+      tags: [knowledge]
+      operationId: deleteKnowledgeFeed
+      summary: Remove a company IR feed (admin, web session; its notes are kept until they expire)
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/oauth/saxo/callback:
     get:
       tags: [accounts]
@@ -5110,6 +5233,75 @@ components:
         rBp: { type: integer, format: int64, description: "net ÷ the loss at the stop, basis points of R (10 000 = 1 R)" }
         slippageBp: { type: integer, format: int64, description: "how far the open was from the planned entry, against the trade (positive = worse)" }
         learnedAt: { type: string, format: date-time }
+    NoteSource:
+      type: string
+      enum: [edgar, fed, bls, feeds]
+      description: "edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds"
+    KnowledgeNote:
+      type: object
+      description: An item read from a public source. Untrusted text — show it as plain text, never as HTML; the link as text.
+      required: [id, source, kind, title, url, host, codes, instrumentId, symbol, publishedAt, fetchedAt]
+      properties:
+        id: { type: string }
+        source: { $ref: "#/components/schemas/NoteSource" }
+        kind: { type: string, enum: [filing, release, feed] }
+        title: { type: string, maxLength: 300, description: "built from structured fields (form type and 8-K items, release name, feed title)" }
+        url: { type: string, description: "the item's link (shown as text; cactusTrade never opens it)" }
+        host: { type: string, description: "the link's host" }
+        codes: { type: array, items: { type: string }, description: "a filing's form type and 8-K items, or the release's name (fomc, monetary, cpi, jobs)" }
+        instrumentId: { type: integer, format: int64, description: "0 = market-wide" }
+        symbol: { type: string, description: "the share's symbol (empty = market-wide)" }
+        publishedAt: { type: string, format: date-time, description: "published (a scheduled release: when it is due)" }
+        fetchedAt: { type: string, format: date-time }
+        summary: { type: string, description: "an AI summary (85.12; absent until then). Untrusted plain text" }
+        summaryModel: { type: string }
+    KnowledgeSource:
+      type: object
+      required: [source, label, hosts, on, terms, canEnable, lastError]
+      properties:
+        source: { $ref: "#/components/schemas/NoteSource" }
+        label: { type: string }
+        hosts: { type: array, items: { type: string }, description: "the fixed hosts it is read from (empty for IR feeds)" }
+        "on": { type: boolean }
+        terms: { type: string, description: "when its robots.txt and terms were verified live, or why it cannot be switched on" }
+        canEnable: { type: boolean }
+        lastFetch: { type: string, format: date-time, description: "absent = never read" }
+        lastError: { type: string, description: "the last read's error (empty = it worked)" }
+    KnowledgeSources:
+      type: object
+      required: [sources, contact, userAgent, updatedBy]
+      properties:
+        sources: { type: array, items: { $ref: "#/components/schemas/KnowledgeSource" } }
+        contact: { type: string, description: "the User-Agent contact (empty = none; EDGAR is not read)" }
+        userAgent: { type: string, description: "the User-Agent sent to the sources" }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string, description: "a username (empty = never set)" }
+    KnowledgeSourcesRequest:
+      type: object
+      required: [enabled, contact]
+      properties:
+        enabled: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/NoteSource" }, description: "the sources to switch on; the rest are off" }
+        contact: { type: string, maxLength: 200, description: "an e-mail address or an https address (empty = none)" }
+    KnowledgeFeed:
+      type: object
+      required: [id, instrumentId, symbol, url, host, addedBy, addedAt, enabled, lastError]
+      properties:
+        id: { type: string }
+        instrumentId: { type: integer, format: int64 }
+        symbol: { type: string }
+        url: { type: string }
+        host: { type: string }
+        addedBy: { type: string, description: "a username" }
+        addedAt: { type: string, format: date-time }
+        enabled: { type: boolean }
+        lastFetch: { type: string, format: date-time, description: "absent = never read" }
+        lastError: { type: string }
+    KnowledgeFeedRequest:
+      type: object
+      required: [instrumentId, url]
+      properties:
+        instrumentId: { type: integer, format: int64, minimum: 1 }
+        url: { type: string, maxLength: 2048, description: "https RSS or Atom address" }
     ForceCloseRequest:
       type: object
       required: [password]

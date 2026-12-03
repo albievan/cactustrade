@@ -549,6 +549,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for KnowledgeNoteKind.
+const (
+	Feed    KnowledgeNoteKind = "feed"
+	Filing  KnowledgeNoteKind = "filing"
+	Release KnowledgeNoteKind = "release"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeNoteKind enum.
+func (e KnowledgeNoteKind) Valid() bool {
+	switch e {
+	case Feed:
+		return true
+	case Filing:
+		return true
+	case Release:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KnowledgeOutcomeDirection.
 const (
 	KnowledgeOutcomeDirectionLong  KnowledgeOutcomeDirection = "long"
@@ -768,6 +789,30 @@ func (e Missing) Valid() bool {
 	case MissingTradingBudget:
 		return true
 	case MissingWatchlist:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NoteSource.
+const (
+	Bls   NoteSource = "bls"
+	Edgar NoteSource = "edgar"
+	Fed   NoteSource = "fed"
+	Feeds NoteSource = "feeds"
+)
+
+// Valid indicates whether the value is a known member of the NoteSource enum.
+func (e NoteSource) Valid() bool {
+	switch e {
+	case Bls:
+		return true
+	case Edgar:
+		return true
+	case Fed:
+		return true
+	case Feeds:
 		return true
 	default:
 		return false
@@ -2957,6 +3002,32 @@ type KnowledgeConstants struct {
 	SkipBelowBp int `json:"skipBelowBp"`
 }
 
+// KnowledgeFeed defines model for KnowledgeFeed.
+type KnowledgeFeed struct {
+	AddedAt time.Time `json:"addedAt"`
+
+	// AddedBy a username
+	AddedBy      string `json:"addedBy"`
+	Enabled      bool   `json:"enabled"`
+	Host         string `json:"host"`
+	Id           string `json:"id"`
+	InstrumentId int64  `json:"instrumentId"`
+	LastError    string `json:"lastError"`
+
+	// LastFetch absent = never read
+	LastFetch *time.Time `json:"lastFetch,omitempty"`
+	Symbol    string     `json:"symbol"`
+	Url       string     `json:"url"`
+}
+
+// KnowledgeFeedRequest defines model for KnowledgeFeedRequest.
+type KnowledgeFeedRequest struct {
+	InstrumentId int64 `json:"instrumentId"`
+
+	// Url https RSS or Atom address
+	Url string `json:"url"`
+}
+
 // KnowledgeLearnResult defines model for KnowledgeLearnResult.
 type KnowledgeLearnResult struct {
 	// Positions the closed positions added
@@ -2968,6 +3039,43 @@ type KnowledgeLearnResult struct {
 	// Version One stored result of learning, or of a reset (an empty version; the history is kept)
 	Version KnowledgeVersion `json:"version"`
 }
+
+// KnowledgeNote An item read from a public source. Untrusted text — show it as plain text, never as HTML; the link as text.
+type KnowledgeNote struct {
+	// Codes a filing's form type and 8-K items, or the release's name (fomc, monetary, cpi, jobs)
+	Codes     []string  `json:"codes"`
+	FetchedAt time.Time `json:"fetchedAt"`
+
+	// Host the link's host
+	Host string `json:"host"`
+	Id   string `json:"id"`
+
+	// InstrumentId 0 = market-wide
+	InstrumentId int64             `json:"instrumentId"`
+	Kind         KnowledgeNoteKind `json:"kind"`
+
+	// PublishedAt published (a scheduled release: when it is due)
+	PublishedAt time.Time `json:"publishedAt"`
+
+	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+	Source NoteSource `json:"source"`
+
+	// Summary an AI summary (85.12; absent until then). Untrusted plain text
+	Summary      *string `json:"summary,omitempty"`
+	SummaryModel *string `json:"summaryModel,omitempty"`
+
+	// Symbol the share's symbol (empty = market-wide)
+	Symbol string `json:"symbol"`
+
+	// Title built from structured fields (form type and 8-K items, release name, feed title)
+	Title string `json:"title"`
+
+	// Url the item's link (shown as text; cactusTrade never opens it)
+	Url string `json:"url"`
+}
+
+// KnowledgeNoteKind defines model for KnowledgeNote.Kind.
+type KnowledgeNoteKind string
 
 // KnowledgeOutcome One closed trade of cactusTrade's joined with the decision that opened it (past results only)
 type KnowledgeOutcome struct {
@@ -3028,6 +3136,51 @@ type KnowledgeResetRequest struct {
 type KnowledgeSettingsRequest struct {
 	// Mode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
 	Mode LearnMode `json:"mode"`
+}
+
+// KnowledgeSource defines model for KnowledgeSource.
+type KnowledgeSource struct {
+	CanEnable bool `json:"canEnable"`
+
+	// Hosts the fixed hosts it is read from (empty for IR feeds)
+	Hosts []string `json:"hosts"`
+	Label string   `json:"label"`
+
+	// LastError the last read's error (empty = it worked)
+	LastError string `json:"lastError"`
+
+	// LastFetch absent = never read
+	LastFetch *time.Time `json:"lastFetch,omitempty"`
+	On        bool       `json:"on"`
+
+	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+	Source NoteSource `json:"source"`
+
+	// Terms when its robots.txt and terms were verified live, or why it cannot be switched on
+	Terms string `json:"terms"`
+}
+
+// KnowledgeSources defines model for KnowledgeSources.
+type KnowledgeSources struct {
+	// Contact the User-Agent contact (empty = none; EDGAR is not read)
+	Contact   string            `json:"contact"`
+	Sources   []KnowledgeSource `json:"sources"`
+	UpdatedAt *time.Time        `json:"updatedAt,omitempty"`
+
+	// UpdatedBy a username (empty = never set)
+	UpdatedBy string `json:"updatedBy"`
+
+	// UserAgent the User-Agent sent to the sources
+	UserAgent string `json:"userAgent"`
+}
+
+// KnowledgeSourcesRequest defines model for KnowledgeSourcesRequest.
+type KnowledgeSourcesRequest struct {
+	// Contact an e-mail address or an https address (empty = none)
+	Contact string `json:"contact"`
+
+	// Enabled the sources to switch on; the rest are off
+	Enabled []NoteSource `json:"enabled"`
 }
 
 // KnowledgeStatus defines model for KnowledgeStatus.
@@ -3719,6 +3872,9 @@ type MissingItem struct {
 	// What Setup an action needs and does not have yet (R22). trading_budget: Risk limits; account_keys: the account's keys (Platform accounts); account: no eToro account (Platform accounts); watchlist: the watchlist is empty; reconcile: run a reconciliation; kill_reset: an admin resets the kill switch; llm_profile: the LLM reviewer has no usable default profile or key; email_server: no mail server (E-mail); public_url: the deployment setting CACTUSTRADE_PUBLIC_URL is not set.
 	What Missing `json:"what"`
 }
+
+// NoteSource edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+type NoteSource string
 
 // NotifyPrefs defines model for NotifyPrefs.
 type NotifyPrefs struct {
@@ -5103,6 +5259,19 @@ type HistoryDays = int
 // AgentStatus defines model for AgentStatus.
 type AgentStatus = AgentStatusResult
 
+// ListKnowledgeNotesParams defines parameters for ListKnowledgeNotes.
+type ListKnowledgeNotesParams struct {
+	// Instrument only the notes of this share (0 = market-wide)
+	Instrument *int64 `form:"instrument,omitempty" json:"instrument,omitempty"`
+
+	// Before only notes published before this time (the next page: the last row's publishedAt)
+	Before *time.Time `form:"before,omitempty" json:"before,omitempty"`
+
+	// BeforeId with before: also the notes published at before with a lower id (the next page: the last row's id)
+	BeforeId *string `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	Limit    *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListKnowledgeOutcomesParams defines parameters for ListKnowledgeOutcomes.
 type ListKnowledgeOutcomesParams struct {
 	// Before only outcomes closed before this time (the next page: the last row's closedAt)
@@ -5478,6 +5647,12 @@ type SendTestEmailJSONRequestBody = TestEmailRequest
 // AskInstrumentsJSONRequestBody defines body for AskInstruments for application/json ContentType.
 type AskInstrumentsJSONRequestBody = AskRequest
 
+// AddKnowledgeFeedJSONRequestBody defines body for AddKnowledgeFeed for application/json ContentType.
+type AddKnowledgeFeedJSONRequestBody = KnowledgeFeedRequest
+
+// SetKnowledgeSourcesJSONRequestBody defines body for SetKnowledgeSources for application/json ContentType.
+type SetKnowledgeSourcesJSONRequestBody = KnowledgeSourcesRequest
+
 // SetLlmSettingsJSONRequestBody defines body for SetLlmSettings for application/json ContentType.
 type SetLlmSettingsJSONRequestBody = LlmSettings
 
@@ -5597,6 +5772,9 @@ type ServerInterface interface {
 	// LearnKnowledgeNow Learn from the account's closed trades now (the account's owner or an admin, web session)
 	// (POST /api/v1/accounts/{accountId}/knowledge/learn)
 	LearnKnowledgeNow(w http.ResponseWriter, r *http.Request, accountId string)
+	// ListKnowledgeNotes Notes read from public sources, newest first (view access)
+	// (GET /api/v1/accounts/{accountId}/knowledge/notes)
+	ListKnowledgeNotes(w http.ResponseWriter, r *http.Request, accountId string, params ListKnowledgeNotesParams)
 	// ListKnowledgeOutcomes The outcomes learnt from the account's closed trades, newest close first (view access)
 	// (GET /api/v1/accounts/{accountId}/knowledge/outcomes)
 	ListKnowledgeOutcomes(w http.ResponseWriter, r *http.Request, accountId string, params ListKnowledgeOutcomesParams)
@@ -5795,6 +5973,21 @@ type ServerInterface interface {
 	// SearchInstruments Search eToro instruments by name or symbol (admin)
 	// (GET /api/v1/instruments/search)
 	SearchInstruments(w http.ResponseWriter, r *http.Request, params SearchInstrumentsParams)
+	// ListKnowledgeFeeds The company IR feeds (admin)
+	// (GET /api/v1/knowledge/feeds)
+	ListKnowledgeFeeds(w http.ResponseWriter, r *http.Request)
+	// AddKnowledgeFeed Add a company IR feed for a share (admin, web session)
+	// (POST /api/v1/knowledge/feeds)
+	AddKnowledgeFeed(w http.ResponseWriter, r *http.Request)
+	// DeleteKnowledgeFeed Remove a company IR feed (admin, web session; its notes are kept until they expire)
+	// (DELETE /api/v1/knowledge/feeds/{feedId})
+	DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request, feedId string)
+	// GetKnowledgeSources The public sources, their switches and the User-Agent contact (admin)
+	// (GET /api/v1/knowledge/sources)
+	GetKnowledgeSources(w http.ResponseWriter, r *http.Request)
+	// SetKnowledgeSources Switch the public sources and set the User-Agent contact (admin, web session)
+	// (PUT /api/v1/knowledge/sources)
+	SetKnowledgeSources(w http.ResponseWriter, r *http.Request)
 	// GetLiveStream The live view of one account as a server-sent event stream (viewer; session cookie or API key)
 	// (GET /api/v1/live)
 	GetLiveStream(w http.ResponseWriter, r *http.Request, params GetLiveStreamParams)
@@ -6262,6 +6455,87 @@ func (siw *ServerInterfaceWrapper) LearnKnowledgeNow(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.LearnKnowledgeNow(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKnowledgeNotes operation middleware
+func (siw *ServerInterfaceWrapper) ListKnowledgeNotes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListKnowledgeNotesParams
+
+	// ------------- Optional query parameter "instrument" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "instrument", r.URL.Query(), &params.Instrument, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "instrument"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instrument", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "beforeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforeId", r.URL.Query(), &params.BeforeId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforeId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKnowledgeNotes(w, r, accountId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8130,6 +8404,88 @@ func (siw *ServerInterfaceWrapper) SearchInstruments(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SearchInstruments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKnowledgeFeeds operation middleware
+func (siw *ServerInterfaceWrapper) ListKnowledgeFeeds(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKnowledgeFeeds(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddKnowledgeFeed operation middleware
+func (siw *ServerInterfaceWrapper) AddKnowledgeFeed(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddKnowledgeFeed(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteKnowledgeFeed operation middleware
+func (siw *ServerInterfaceWrapper) DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "feedId" -------------
+	var feedId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "feedId", r.PathValue("feedId"), &feedId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "feedId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteKnowledgeFeed(w, r, feedId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKnowledgeSources operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledgeSources(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetKnowledgeSources operation middleware
+func (siw *ServerInterfaceWrapper) SetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetKnowledgeSources(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10168,6 +10524,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/reset", wrapper.ResetKnowledge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/versions", wrapper.ListKnowledgeVersions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/outcomes", wrapper.ListKnowledgeOutcomes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/notes", wrapper.ListKnowledgeNotes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.GetKnowledgeSources)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.SetKnowledgeSources)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/feeds", wrapper.ListKnowledgeFeeds)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/knowledge/feeds", wrapper.AddKnowledgeFeed)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/knowledge/feeds/{feedId}", wrapper.DeleteKnowledgeFeed)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/oauth/saxo/callback", wrapper.SaxoCallback)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/platforms", wrapper.ListPlatforms)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/overview", wrapper.GetOverview)

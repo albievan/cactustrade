@@ -300,8 +300,9 @@ type Trades interface {
 
 // KnowledgeRepo stores what each account learnt after the close (PLAN R85, D76–D83): the
 // outcomes of its closed trades, the knowledge versions with their track records, and its
-// learning setting. Everything goes with its account; a data reset wipes the outcomes,
-// versions and records and keeps the setting.
+// learning setting, and the notes read from public sources with their feeds and settings.
+// Everything of an account goes with it; a data reset wipes the outcomes, versions and
+// records and keeps the setting, the notes, the feeds and the source settings.
 type KnowledgeRepo interface {
 	// UpsertOutcome stores a validated outcome (domain.TradeOutcome.Validate), replacing the
 	// account's outcome of the same position id. ErrNotFound when the account does not exist.
@@ -331,6 +332,67 @@ type KnowledgeRepo interface {
 	// PutSettings stores validated settings (domain.KnowledgeSettings.Validate). ErrNotFound
 	// when the account does not exist.
 	PutSettings(ctx context.Context, s domain.KnowledgeSettings) error
+
+	// Notes from public sources (85.10/85.11, D80–D83): account-agnostic public data, kept
+	// by a data reset, purged 400 days after publication.
+
+	// AddNote stores a validated note (domain.KnowledgeNote.Validate) unless a note with the
+	// same content hash is stored: the de-duplication is done here in Go (read, then insert;
+	// a concurrent insert of the same hash loses on the unique key and counts as not added).
+	// added says whether it was stored.
+	AddNote(ctx context.Context, n domain.KnowledgeNote) (added bool, err error)
+	// Notes returns the notes matching f, newest publication first (ties: higher id first),
+	// at most f.Limit.
+	Notes(ctx context.Context, f NoteFilter) ([]domain.KnowledgeNote, error)
+	// PurgeNotes deletes the notes published before before and returns how many.
+	PurgeNotes(ctx context.Context, before time.Time) (int64, error)
+	// AddFeed stores a validated IR feed (domain.KnowledgeFeed.Validate); ErrConflict when the
+	// share has a feed with the same address or the id exists.
+	AddFeed(ctx context.Context, f domain.KnowledgeFeed) error
+	// Feeds returns every IR feed, by share and address.
+	Feeds(ctx context.Context) ([]domain.KnowledgeFeed, error)
+	// DeleteFeed removes a feed (its notes are kept); ErrNotFound when there is none.
+	DeleteFeed(ctx context.Context, id string) error
+	// FeedFetched records a feed's last fetch and its error ("" = it worked); ErrNotFound when
+	// there is no such feed.
+	FeedFetched(ctx context.Context, id string, at time.Time, errText string) error
+	// SourceSettings returns the public sources' settings with each source's last fetch;
+	// nothing stored = every source off, no contact (no error).
+	SourceSettings(ctx context.Context) (domain.SourceSettings, error)
+	// PutSourceSettings stores the switches (only known sources) and the contact
+	// (domain.ValidateContact), with UpdatedAt and UpdatedBy, in one transaction.
+	PutSourceSettings(ctx context.Context, s domain.SourceSettings) error
+	// SourceFetched records a source's last fetch and its error ("" = it worked).
+	SourceFetched(ctx context.Context, src domain.NoteSource, at time.Time, errText string) error
+}
+
+// NoteFilter selects knowledge notes. Instrument nil = every note; a pointer to 0 = the
+// market-wide notes only. From and To bound the publication time (inclusive; zero = no
+// bound). Before and BeforeID are the keyset of the next page: published before Before, or at
+// Before with an id below BeforeID ("" = none at Before).
+type NoteFilter struct {
+	Instrument *domain.InstrumentID
+	From, To   time.Time
+	Before     time.Time
+	BeforeID   string
+	Limit      int
+}
+
+// PublicSources reads the fixed public sources and the admins' IR feeds (85.10, D80). It
+// only reads (GET), only from its allowlisted hosts (a feed: only its own host), and returns
+// structured items; it has no broker, no credential and no use case behind it. contact is
+// the User-Agent contact (domain.SourcesUserAgent); EDGAR is refused without one.
+type PublicSources interface {
+	// TickerCIKs reads EDGAR's ticker → CIK map (upper-case tickers).
+	TickerCIKs(ctx context.Context, contact string) (map[string]int64, error)
+	// Filings reads a company's filings published at or after since (EDGAR submissions).
+	Filings(ctx context.Context, contact string, cik int64, since time.Time) ([]domain.SourceItem, error)
+	// FedReleases reads the Federal Reserve's monetary-policy press releases.
+	FedReleases(ctx context.Context, contact string) ([]domain.SourceItem, error)
+	// BLSSchedule reads BLS's release schedule (CPI and the Employment Situation).
+	BLSSchedule(ctx context.Context, contact string) ([]domain.SourceItem, error)
+	// Feed reads an IR feed (RSS or Atom; domain.ValidateFeedURL).
+	Feed(ctx context.Context, contact, feedURL string) ([]domain.SourceItem, error)
 }
 
 // RiskStates stores each account's risk state (risk day, start-of-day equity, high-water

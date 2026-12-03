@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Corp (synthetic Atom fixture)</title>
+  <entry>
+    <title type="text">Dividend declared</title>
+    <link rel="enclosure" href="https://cdn.example.com/a.pdf"/>
+    <link rel="alternate" href="https://ir.example.com/news/dividend"/>
+    <published>2026-12-02T12:00:00Z</published>
+  </entry>
+  <entry>
+    <title>Updated only</title>
+    <link href="https://ir.example.com/news/updated"/>
+    <updated>2026-11-30T09:30:00+01:00</updated>
+  </entry>
+</feed>

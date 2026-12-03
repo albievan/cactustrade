@@ -76,6 +76,9 @@ type Deps struct {
 	// Researcher is web research for the watchlist (PLAN R29): an LLM whose only tool is its
 	// provider's built-in web search. It only returns data; nil = not available.
 	Researcher ports.Researcher
+	// Sources reads the public sources and the IR feeds after the close (85.10/85.11, D80):
+	// GET only, public data only, no broker. nil = not available (nothing is read).
+	Sources ports.PublicSources
 	// Logs is the server's newest log lines in memory, for the Logs page (R82; nil = not kept).
 	Logs ports.LogSource
 	// Reload re-reads settings that live outside the database (credentials from the
@@ -161,6 +164,9 @@ type Service struct {
 	// consentFor is the owner's written consent for a real account (domain.RealConsentFor;
 	// tests replace it for their generated account ids).
 	consentFor func(accountID string) (string, bool)
+	// termsVerified says whether a public source's terms were verified (D80;
+	// domain.SourceTermsVerified; tests replace it to cover a source not verified yet).
+	termsVerified func(domain.NoteSource) (string, bool)
 	// research serialises web research's stored state and marks running runs (PLAN R29).
 	research *researchLocks
 	asks     *askJobs
@@ -180,6 +186,8 @@ type Service struct {
 	pull llmPull
 	// upgrade is this process's upgrade to a newer release (R84): one at a time.
 	upgrade upgradeState
+	// kfetch is this process's reading of the public sources (85.11): one at a time.
+	kfetch knowledgeFetchState
 }
 
 // New builds the service.
@@ -200,7 +208,7 @@ func New(d Deps, cfg Config) (*Service, error) {
 	if d.Sleep == nil {
 		d.Sleep = sleepCtx
 	}
-	return &Service{d: d, cfg: cfg, startedAt: d.Clock.Now(), dummyHash: dummy, rt: newRuntimeState(), oauth: newOAuthStates(), health: newHealthLog(), gates: newGateLatch(), consentFor: domain.RealConsentFor, research: newResearchLocks(), asks: newAskJobs(), copies: newCopyJobs(), fx: newFXIDs(), backups: &backupState{}}, nil
+	return &Service{d: d, cfg: cfg, startedAt: d.Clock.Now(), dummyHash: dummy, rt: newRuntimeState(), oauth: newOAuthStates(), health: newHealthLog(), gates: newGateLatch(), consentFor: domain.RealConsentFor, termsVerified: domain.SourceTermsVerified, research: newResearchLocks(), asks: newAskJobs(), copies: newCopyJobs(), fx: newFXIDs(), backups: &backupState{}}, nil
 }
 
 // sleepCtx waits for d with a real timer, or until ctx ends.

@@ -162,6 +162,7 @@ type Store struct {
 	log      logState
 	trades   map[string]map[int64]domain.Trade // account → position id
 	know     knowledgeState
+	notes    notesState
 	stmts    map[string]domain.StatementSchedule
 	PingErr  error
 	// OrdersErr makes every Orders write (Create, Update) fail, e.g. to prove that nothing is
@@ -176,6 +177,9 @@ type Store struct {
 	// KnowledgeErr makes every Knowledge call fail (e.g. unreadable knowledge in apply
 	// mode, D78).
 	KnowledgeErr error
+	// NotesErr makes every Knowledge notes, feeds and source-settings call fail (e.g. an
+	// unreadable notes store in apply mode, D78).
+	NotesErr error
 	// GatesErr makes every RealGates call fail.
 	GatesErr error
 	// T212Err makes every T212Instruments call fail (e.g. a failed catalogue write).

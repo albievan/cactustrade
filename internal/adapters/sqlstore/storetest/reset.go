@@ -213,6 +213,7 @@ func fillEveryTable(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 	must("t212 catalogue", s.T212Instruments().ReplaceAll(ctx, catalogue(3, "R"), t0))
 	must("match", s.InstrumentMatches().Put(ctx, domain.InstrumentMatch{AccountID: demo.ID, Instrument: 1001, Ticker: "AAPL_US_EQ", UpdatedAt: t0}))
 	must("learning mode", s.Knowledge().PutSettings(ctx, domain.KnowledgeSettings{AccountID: demo.ID, Mode: domain.LearnOff, UpdatedAt: t0, UpdatedBy: ownerID}))
+	fillNotes(t, s, t0)
 	fillTradingData(t, s, demo.ID, ownerID, t0)
 }
 

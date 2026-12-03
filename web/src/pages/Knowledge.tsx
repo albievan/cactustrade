@@ -6,6 +6,7 @@ import { useMode } from "../lib/mode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
+import { Notes, SourcesAdmin } from "./KnowledgeSources";
 
 // Knowledge (PLAN 85.14, D76–D83): what an account learnt after the close from cactusTrade's
 // own closed trades — its track records, versions and outcomes — and how it uses them. Every
@@ -88,6 +89,7 @@ export function Knowledge() {
           {accountId && <AccountKnowledge key={accountId} accountId={accountId} />}
         </>
       )}
+      <SourcesAdmin />
     </>
   );
 }
@@ -189,6 +191,7 @@ function AccountKnowledge({ accountId }: { accountId: string }) {
       <Records st={st} />
       <Versions key={"v" + listsKey} accountId={accountId} />
       <Outcomes key={"o" + listsKey} accountId={accountId} />
+      <Notes accountId={accountId} />
       <Constants st={st} />
       {resetting && (
         <ResetDialog st={st} onCancel={() => setResetting(false)}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example Corp investor news (synthetic fixture)</title>
+    <link>https://ir.example.com/</link>
+    <item>
+      <title>Example Corp reports third quarter results</title>
+      <link>https://ir.example.com/news/q3</link>
+      <pubDate>Thu, 3 Dec 2026 21:05:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Example Corp to present at a conference</title>
+      <guid>https://ir.example.com/news/conf</guid>
+      <dc:date>2026-12-01T13:00:00Z</dc:date>
+    </item>
+    <item>
+      <title>Undated item &amp; more</title>
+      <link>https://ir.example.com/news/undated</link>
+    </item>
+  </channel>
+</rss>

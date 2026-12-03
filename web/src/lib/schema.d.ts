@@ -965,6 +965,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{accountId}/knowledge/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Notes read from public sources, newest first (view access)
+         * @description 85.11 (D80–D83): items read after the close from the public sources an admin switched on
+         *     (SEC EDGAR filings, the Federal Reserve's monetary-policy releases, BLS's release
+         *     schedule, company IR feeds), built from structured fields only (form type, 8-K items,
+         *     release name, feed title). Public data, not of any account; untrusted text: show it as
+         *     plain text, never as HTML, and the link as text. A note only ever shrinks an entry on an
+         *     event day (D82), in apply mode. `instrument` absent = every note; 0 = the market-wide ones.
+         */
+        get: operations["listKnowledgeNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The public sources, their switches and the User-Agent contact (admin)
+         * @description D80: fixed hosts, GET only, read while no watched market is in session, each source at most
+         *     every 4 hours. A source whose terms were not verified live (`canEnable` false, `terms` says
+         *     why) cannot be switched on. The contact goes into the User-Agent (`userAgent` shows what is
+         *     sent); SEC EDGAR is not read without it. Not a secret, but entered only here.
+         */
+        get: operations["getKnowledgeSources"];
+        /**
+         * Switch the public sources and set the User-Agent contact (admin, web session)
+         * @description `enabled` lists the sources to switch on (the rest are off). Refused (400) for a source not
+         *     verified yet, for EDGAR without a contact, and for a contact that is not an e-mail or https
+         *     address of printable ASCII. Audited (the contact only as set, changed or cleared), with an
+         *     event.
+         */
+        put: operations["setKnowledgeSources"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company IR feeds (admin) */
+        get: operations["listKnowledgeFeeds"];
+        put?: never;
+        /**
+         * Add a company IR feed for a share (admin, web session)
+         * @description D80: an https RSS or Atom address on the public internet (no credentials, no port but 443,
+         *     not a private, loopback, link-local or metadata address, not a local name, not a host of a
+         *     fixed source); at most 5 per share; the share must be known (on a watchlist). It is read GET-only, as a feed (never as
+         *     HTML), only on its own host, when the feeds source is on. Audited, with an event.
+         */
+        post: operations["addKnowledgeFeed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/feeds/{feedId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a company IR feed (admin, web session; its notes are kept until they expire) */
+        delete: operations["deleteKnowledgeFeed"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/saxo/callback": {
         parameters: {
             query?: never;
@@ -4703,6 +4803,102 @@ export interface components {
             /** Format: date-time */
             learnedAt: string;
         };
+        /**
+         * @description edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+         * @enum {string}
+         */
+        NoteSource: "edgar" | "fed" | "bls" | "feeds";
+        /** @description An item read from a public source. Untrusted text — show it as plain text, never as HTML; the link as text. */
+        KnowledgeNote: {
+            id: string;
+            source: components["schemas"]["NoteSource"];
+            /** @enum {string} */
+            kind: "filing" | "release" | "feed";
+            /** @description built from structured fields (form type and 8-K items, release name, feed title) */
+            title: string;
+            /** @description the item's link (shown as text; cactusTrade never opens it) */
+            url: string;
+            /** @description the link's host */
+            host: string;
+            /** @description a filing's form type and 8-K items, or the release's name (fomc, monetary, cpi, jobs) */
+            codes: string[];
+            /**
+             * Format: int64
+             * @description 0 = market-wide
+             */
+            instrumentId: number;
+            /** @description the share's symbol (empty = market-wide) */
+            symbol: string;
+            /**
+             * Format: date-time
+             * @description published (a scheduled release: when it is due)
+             */
+            publishedAt: string;
+            /** Format: date-time */
+            fetchedAt: string;
+            /** @description an AI summary (85.12; absent until then). Untrusted plain text */
+            summary?: string;
+            summaryModel?: string;
+        };
+        KnowledgeSource: {
+            source: components["schemas"]["NoteSource"];
+            label: string;
+            /** @description the fixed hosts it is read from (empty for IR feeds) */
+            hosts: string[];
+            on: boolean;
+            /** @description when its robots.txt and terms were verified live, or why it cannot be switched on */
+            terms: string;
+            canEnable: boolean;
+            /**
+             * Format: date-time
+             * @description absent = never read
+             */
+            lastFetch?: string;
+            /** @description the last read's error (empty = it worked) */
+            lastError: string;
+        };
+        KnowledgeSources: {
+            sources: components["schemas"]["KnowledgeSource"][];
+            /** @description the User-Agent contact (empty = none; EDGAR is not read) */
+            contact: string;
+            /** @description the User-Agent sent to the sources */
+            userAgent: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** @description a username (empty = never set) */
+            updatedBy: string;
+        };
+        KnowledgeSourcesRequest: {
+            /** @description the sources to switch on; the rest are off */
+            enabled: components["schemas"]["NoteSource"][];
+            /** @description an e-mail address or an https address (empty = none) */
+            contact: string;
+        };
+        KnowledgeFeed: {
+            id: string;
+            /** Format: int64 */
+            instrumentId: number;
+            symbol: string;
+            url: string;
+            host: string;
+            /** @description a username */
+            addedBy: string;
+            /** Format: date-time */
+            addedAt: string;
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description absent = never read
+             */
+            lastFetch?: string;
+            lastError: string;
+        };
+        KnowledgeFeedRequest: {
+            /** Format: int64 */
+            instrumentId: number;
+            /** @description https RSS or Atom address */
+            url: string;
+        };
         ForceCloseRequest: {
             /** @description the caller's current password (never logged or stored) */
             password: string;
@@ -7148,6 +7344,162 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listKnowledgeNotes: {
+        parameters: {
+            query?: {
+                /** @description only the notes of this share (0 = market-wide) */
+                instrument?: number;
+                /** @description only notes published before this time (the next page: the last row's publishedAt) */
+                before?: string;
+                /** @description with before: also the notes published at before with a lower id (the next page: the last row's id) */
+                beforeId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeNote"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getKnowledgeSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSources"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    setKnowledgeSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description The sources afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSources"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    listKnowledgeFeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feeds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeFeed"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    addKnowledgeFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeFeedRequest"];
+            };
+        };
+        responses: {
+            /** @description The feed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeFeed"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deleteKnowledgeFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];

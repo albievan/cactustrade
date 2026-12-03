@@ -29,6 +29,9 @@ type trader interface {
 	// LearnAll learns from every due eToro account's closed trades after the close (R85;
 	// read-only on eToro: the trade history, never an order).
 	LearnAll(ctx context.Context) ([]app.LearnRun, error)
+	// FetchKnowledgeAll reads the public sources switched on while no watched market is in
+	// session (85.11; GET-only public data, never a broker call).
+	FetchKnowledgeAll(ctx context.Context) (app.KnowledgeFetch, error)
 }
 
 // tradingSchedule holds the start-up timing of the trading side's periodic work.
@@ -42,15 +45,20 @@ type tradingSchedule struct {
 	// LearnFirst is when learning after the close (R85) is first asked whether it is due,
 	// LearnEvery how often after that.
 	LearnFirst, LearnEvery time.Duration
+	// KnowledgeFirst is when the public sources (85.11) are first asked whether they are
+	// due, KnowledgeEvery how often after that (each source is read at most every
+	// app.KnowledgeFetchEvery, and only while no watched market is in session).
+	KnowledgeFirst, KnowledgeEvery time.Duration
 }
 
 // prodSchedule is the production timing: the history first 2 minutes after the start (the
 // start-up reconciliation has the eToro quota first), then every 15 minutes; learning first
-// after 5 minutes, then every 10 minutes (it runs once per account after each close).
+// after 5 minutes, then every 10 minutes (it runs once per account after each close); the
+// public sources first after 7 minutes, then every 30 minutes.
 func prodSchedule() tradingSchedule {
 	return tradingSchedule{
 		HistoryFirst: 2 * time.Minute, HistoryEvery: 15 * time.Minute, CatalogueFirst: 30 * time.Second, CatalogueEvery: 12 * time.Hour,
-		LearnFirst: 5 * time.Minute, LearnEvery: 10 * time.Minute,
+		LearnFirst: 5 * time.Minute, LearnEvery: 10 * time.Minute, KnowledgeFirst: 7 * time.Minute, KnowledgeEvery: 30 * time.Minute,
 	}
 }
 
@@ -105,6 +113,7 @@ func startTrading(parent context.Context, t trader, log *slog.Logger, sched trad
 	wg.Go(func() { historyLoop(ctx, t, log, sched.HistoryFirst, sched.HistoryEvery) })
 	wg.Go(func() { catalogueLoop(ctx, t, log, sched.CatalogueFirst, sched.CatalogueEvery) })
 	wg.Go(func() { learnLoop(ctx, t, log, sched.LearnFirst, sched.LearnEvery) })
+	wg.Go(func() { knowledgeLoop(ctx, t, log, sched.KnowledgeFirst, sched.KnowledgeEvery) })
 	wg.Go(func() {
 		rctx, rcancel := context.WithTimeout(ctx, startupReconcileTimeout)
 		rs, err := t.ReconcileAll(rctx)
@@ -224,6 +233,34 @@ func learnLoop(ctx context.Context, t trader, log *slog.Logger, first, every tim
 		case <-tm.C:
 			if _, err := t.LearnAll(ctx); err != nil && ctx.Err() == nil {
 				log.WarnContext(ctx, "learning after the close failed", "err", err)
+			}
+			tm.Reset(every)
+		}
+	}
+}
+
+// knowledgeLoop asks first after first, then every interval, whether a public source is due
+// (85.11, D80): FetchKnowledgeAll reads the sources an admin switched on, only while no
+// watched market is in session, each at most every app.KnowledgeFetchEvery. It reads public
+// data with GET only and never calls a broker, so it does not wait for the reconciliation. A
+// zero first or every (a schedule without it) runs nothing.
+func knowledgeLoop(ctx context.Context, t trader, log *slog.Logger, first, every time.Duration) {
+	if first <= 0 || every <= 0 {
+		return
+	}
+	tm := time.NewTimer(first)
+	defer tm.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tm.C:
+			r, err := t.FetchKnowledgeAll(ctx)
+			switch {
+			case err != nil && ctx.Err() == nil:
+				log.WarnContext(ctx, "reading the public sources failed", "err", err)
+			case err == nil && r.Why == "":
+				log.InfoContext(ctx, "public sources read", "notes", r.AddedTotal(), "errors", len(r.Errors), "purged", r.Purged)
 			}
 			tm.Reset(every)
 		}

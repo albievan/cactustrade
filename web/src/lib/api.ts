@@ -153,6 +153,11 @@ export type KnowledgeVersion = components["schemas"]["KnowledgeVersion"];
 export type KnowledgeOutcome = components["schemas"]["KnowledgeOutcome"];
 export type KnowledgeLearnResult = components["schemas"]["KnowledgeLearnResult"];
 export type KnowledgeConstants = components["schemas"]["KnowledgeConstants"];
+export type KnowledgeNote = components["schemas"]["KnowledgeNote"];
+export type KnowledgeSources = components["schemas"]["KnowledgeSources"];
+export type KnowledgeSource = components["schemas"]["KnowledgeSource"];
+export type KnowledgeFeed = components["schemas"]["KnowledgeFeed"];
+export type NoteSource = components["schemas"]["NoteSource"];
 export type TrackRecord = components["schemas"]["TrackRecord"];
 export type LearnMode = components["schemas"]["LearnMode"];
 
@@ -443,6 +448,16 @@ export const api = {
     request<KnowledgeVersion[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/versions?${historyQuery(q)}`),
   knowledgeOutcomes: (accountId: string, q: { before?: string; beforePositionId?: number; limit?: number } = {}) =>
     request<KnowledgeOutcome[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/outcomes?${historyQuery(q)}`),
+  // 85.11: notes read from public sources (untrusted text: shown as text only), and the
+  // sources and IR feeds (admin).
+  knowledgeNotes: (accountId: string, q: { instrument?: number; before?: string; beforeId?: string; limit?: number } = {}) =>
+    request<KnowledgeNote[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/notes?${historyQuery(q)}`),
+  knowledgeSources: () => request<KnowledgeSources>("GET", "/api/v1/knowledge/sources"),
+  setKnowledgeSources: (enabled: NoteSource[], contact: string) =>
+    request<KnowledgeSources>("PUT", "/api/v1/knowledge/sources", { enabled, contact }),
+  knowledgeFeeds: () => request<KnowledgeFeed[]>("GET", "/api/v1/knowledge/feeds"),
+  addKnowledgeFeed: (instrumentId: number, url: string) => request<KnowledgeFeed>("POST", "/api/v1/knowledge/feeds", { instrumentId, url }),
+  deleteKnowledgeFeed: (id: string) => request<void>("DELETE", `/api/v1/knowledge/feeds/${encodeURIComponent(id)}`),
   watchlistCounts: () => request<WatchlistCount[]>("GET", "/api/v1/watchlist/counts"),
   // R27: the watchlist page's header, themes per share, auto-assign and the JSON file.
   watchlistOverview: () => request<WatchlistOverview>("GET", "/api/v1/watchlist/overview"),

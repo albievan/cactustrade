@@ -1035,5 +1035,6 @@ func Run(t *testing.T, s ports.Store) {
 	runStatements(t, s, t0)
 	runT212(t, s, admin.ID, t0)
 	runKnowledge(t, s, admin.ID, t0)
+	runKnowledgeNotes(t, s, t0)
 	runReset(t, s, admin.ID, t0)
 }

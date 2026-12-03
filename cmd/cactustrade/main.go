@@ -57,6 +57,7 @@ import (
 	"github.com/albievan/cactustrade/internal/adapters/release"
 	"github.com/albievan/cactustrade/internal/adapters/saxo"
 	"github.com/albievan/cactustrade/internal/adapters/secretstore"
+	"github.com/albievan/cactustrade/internal/adapters/sources"
 	"github.com/albievan/cactustrade/internal/adapters/sqlstore"
 	"github.com/albievan/cactustrade/internal/adapters/system"
 	"github.com/albievan/cactustrade/internal/adapters/tiger"
@@ -283,6 +284,12 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 	}
 	host, _ := os.Hostname()
 	reviewer := llm.New(&http.Client{Timeout: 10 * time.Minute})
+	// The public sources (85.10, D80): GET-only public data from the allowlisted hosts and the
+	// admins' IR feeds; no credential, no broker.
+	publicSources, err := sources.New(version)
+	if err != nil {
+		return err
+	}
 	// The live bus (PLAN 6.10): stored events, order changes, agent states and portfolio
 	// reads for the dashboard streams. A view only: nothing decides on it, and a full stream
 	// misses events instead of holding up an order.
@@ -309,6 +316,7 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 		// Web research (PLAN R29): the same LLM client, with its provider's web search as
 		// its only tool; it returns data only and has no broker.
 		Researcher:   reviewer,
+		Sources:      publicSources,
 		Logs:         logs,
 		Mailer:       mail.New(time.Now, host),
 		Statements:   pdf.New(),

@@ -1,0 +1,7 @@
+# synthetic fixture
+User-agent: *
+Disallow: /private/
+
+User-agent: cactusTrade
+Disallow: /feeds/
+Allow: /feeds/public.xml
