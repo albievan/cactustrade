@@ -231,6 +231,18 @@ func (r decisions) List(ctx context.Context, accountID string, before time.Time,
 	return out, nil
 }
 
+func (r decisions) ByRequestID(ctx context.Context, accountID, requestID string) (domain.Decision, error) {
+	if requestID == "" {
+		return domain.Decision{}, fmt.Errorf("decisions.ByRequestID: no request id: %w", domain.ErrNotFound)
+	}
+	d, err := scanDecision(r.db.QueryRowContext(ctx, "SELECT "+decisionCols+" FROM decisions WHERE account_id = ? AND order_request_id = ? "+
+		"ORDER BY at DESC, id DESC LIMIT 1", accountID, requestID))
+	if err != nil {
+		return domain.Decision{}, fmt.Errorf("decisions.ByRequestID: %w", notFound(err))
+	}
+	return d, nil
+}
+
 func (r decisions) DeleteBefore(ctx context.Context, t time.Time) (int64, error) {
 	res, err := r.db.ExecContext(ctx, "DELETE FROM decisions WHERE at < ?", us(t))
 	if err != nil {

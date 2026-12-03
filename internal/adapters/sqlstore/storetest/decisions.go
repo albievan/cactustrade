@@ -258,10 +258,32 @@ func runDecisions(t *testing.T, s ports.Store, accountID, otherID string, t0 tim
 		t.Fatalf("other account = %+v", got)
 	}
 
+	// ByRequestID (R85): a closed trade finds the decision that opened it, the newest when a
+	// request id was ever logged twice, never another account's, never for an empty id.
+	if got, err := r.ByRequestID(ctx, accountID, "req-1"); err != nil || got.ID != pending.ID || !reflect.DeepEqual(got.Signal, pending.Signal) {
+		t.Fatalf("ByRequestID = %+v %v", got, err)
+	}
+	again := mk("dec-5", accountID, t0.Add(4*time.Minute), domain.DecisionOrdered)
+	again.OrderRequestID = "req-1"
+	if err := r.Add(ctx, again); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.ByRequestID(ctx, accountID, "req-1"); err != nil || got.ID != again.ID {
+		t.Fatalf("ByRequestID newest = %+v %v", got, err)
+	}
+	for _, c := range []struct{ account, req string }{{otherID, "req-1"}, {accountID, "req-dec-9"}, {accountID, ""}, {accountID, "nope"}} {
+		if _, err := r.ByRequestID(ctx, c.account, c.req); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("ByRequestID(%s, %q) = %v", c.account, c.req, err)
+		}
+	}
+	if got, err := r.ByRequestID(ctx, otherID, "req-dec-9"); err != nil || got.ID != "dec-9" {
+		t.Fatalf("ByRequestID other = %+v %v", got, err)
+	}
+
 	if n, err := r.DeleteBefore(ctx, t0.Add(time.Minute)); err != nil || n != 1 {
 		t.Fatalf("DeleteBefore = %d %v", n, err)
 	}
-	if got, _ := r.List(ctx, accountID, time.Time{}, "", 100); ids(got) != "dec-4,dec-3,dec-2" {
+	if got, _ := r.List(ctx, accountID, time.Time{}, "", 100); ids(got) != "dec-5,dec-4,dec-3,dec-2" {
 		t.Fatalf("after DeleteBefore = %s", ids(got))
 	}
 }

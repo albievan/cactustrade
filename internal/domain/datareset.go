@@ -32,8 +32,13 @@ func HistorySinceKey(accountID string) string { return SettingHistorySincePrefix
 
 // DataResetWipedTables names the tables a reset empties (the watchlist only when asked): a
 // new slice on every call. The SQL adapter's list must equal it (TestResetWipedMatchesDomain).
+// What was learnt from the wiped trades goes with them (R85: outcomes, knowledge versions,
+// track records); each account's learning mode (knowledge_settings) is kept.
 func DataResetWipedTables() []string {
-	return []string{"agent_positions", "decisions", "equity_snapshots", "events", "llm_calls", "orders", "reviews", "trades"}
+	return []string{
+		"agent_positions", "decisions", "equity_snapshots", "events", "knowledge_versions", "llm_calls", "orders", "reviews",
+		"track_records", "trade_outcomes", "trades",
+	}
 }
 
 // DisarmDataReset is the reason recorded on a real-money gate locked by a data reset.

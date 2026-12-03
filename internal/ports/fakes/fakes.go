@@ -161,6 +161,7 @@ type Store struct {
 	exec     execState
 	log      logState
 	trades   map[string]map[int64]domain.Trade // account → position id
+	know     knowledgeState
 	stmts    map[string]domain.StatementSchedule
 	PingErr  error
 	// OrdersErr makes every Orders write (Create, Update) fail, e.g. to prove that nothing is
@@ -172,6 +173,9 @@ type Store struct {
 	LLMCallsErr  error
 	// TradesErr makes every Trades call fail.
 	TradesErr error
+	// KnowledgeErr makes every Knowledge call fail (e.g. unreadable knowledge in apply
+	// mode, D78).
+	KnowledgeErr error
 	// GatesErr makes every RealGates call fail.
 	GatesErr error
 	// T212Err makes every T212Instruments call fail (e.g. a failed catalogue write).
@@ -770,6 +774,7 @@ func (r accountRepo) Delete(_ context.Context, id string) error {
 	r.s.equity = slices.DeleteFunc(r.s.equity, func(e domain.EquitySnapshot) bool { return e.AccountID == id })
 	r.s.exec.deleteAccount(id)
 	r.s.log.deleteAccount(id)
+	r.s.know.deleteAccount(id)
 	delete(r.s.trades, id)
 	return nil
 }

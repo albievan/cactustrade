@@ -14,7 +14,10 @@ import (
 )
 
 // resetWipedTables are the tables a data reset empties (PLAN R49.2).
-var resetWipedTables = []string{"orders", "agent_positions", "trades", "decisions", "llm_calls", "equity_snapshots", "events", "reviews"}
+var resetWipedTables = []string{
+	"orders", "agent_positions", "trades", "decisions", "llm_calls", "equity_snapshots", "events", "reviews",
+	"trade_outcomes", "knowledge_versions", "track_records",
+}
 
 // runReset fills every table, then resets: a failure halfway changes nothing; a reset
 // empties the wiped tables, keeps every other row (settings minus the derived keys), locks an
@@ -209,6 +212,7 @@ func fillEveryTable(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 	}))
 	must("t212 catalogue", s.T212Instruments().ReplaceAll(ctx, catalogue(3, "R"), t0))
 	must("match", s.InstrumentMatches().Put(ctx, domain.InstrumentMatch{AccountID: demo.ID, Instrument: 1001, Ticker: "AAPL_US_EQ", UpdatedAt: t0}))
+	must("learning mode", s.Knowledge().PutSettings(ctx, domain.KnowledgeSettings{AccountID: demo.ID, Mode: domain.LearnOff, UpdatedAt: t0, UpdatedBy: ownerID}))
 	fillTradingData(t, s, demo.ID, ownerID, t0)
 }
 
@@ -239,4 +243,5 @@ func fillTradingData(t *testing.T, s ports.Store, acct, ownerID string, t0 time.
 		AccountID: acct, Mode: domain.ModeDemo, SyncedAt: t0,
 		ClosedTrade: domain.ClosedTrade{PositionID: 77, Instrument: 1001, OpenedAt: t0.Add(-time.Hour), ClosedAt: t0, Long: true, Leverage: 1},
 	}))
+	fillKnowledge(t, s, acct, t0)
 }

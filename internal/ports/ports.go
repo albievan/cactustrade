@@ -247,6 +247,10 @@ type Decisions interface {
 	List(ctx context.Context, accountID string, before time.Time, outcome domain.DecisionOutcome, limit int) ([]domain.Decision, error)
 	// DeleteBefore removes decisions made before t, of every account, and returns how many.
 	DeleteBefore(ctx context.Context, t time.Time) (int64, error)
+	// ByRequestID returns the account's decision whose order carried requestID (the
+	// x-request-id a closed trade's OpenRequestID names, R85); the newest when several do.
+	// ErrNotFound when there is none (and always for an empty requestID).
+	ByRequestID(ctx context.Context, accountID, requestID string) (domain.Decision, error)
 }
 
 // AgentPositions stores the positions cactusTrade opened (OD1: only these are closed by it).
@@ -289,6 +293,38 @@ type Trades interface {
 	List(ctx context.Context, accountID string, f TradeFilter) ([]domain.Trade, error)
 	// LastClosedAt is the latest close time stored for the account (zero = none).
 	LastClosedAt(ctx context.Context, accountID string) (time.Time, error)
+}
+
+// KnowledgeRepo stores what each account learnt after the close (PLAN R85, D76–D83): the
+// outcomes of its closed trades, the knowledge versions with their track records, and its
+// learning setting. Everything goes with its account; a data reset wipes the outcomes,
+// versions and records and keeps the setting.
+type KnowledgeRepo interface {
+	// UpsertOutcome stores a validated outcome (domain.TradeOutcome.Validate), replacing the
+	// account's outcome of the same position id. ErrNotFound when the account does not exist.
+	UpsertOutcome(ctx context.Context, o domain.TradeOutcome) error
+	// Outcomes returns the account's outcomes closed before before (zero = no bound), newest
+	// close first (ties: higher position id first), at most limit.
+	Outcomes(ctx context.Context, accountID string, before time.Time, limit int) ([]domain.TradeOutcome, error)
+	// CreateVersion stores the validated version v and its records in one transaction and
+	// returns v numbered after the account's latest version (Seq, from 1). ErrInvalid for an
+	// invalid version or record or a record named twice; ErrNotFound when the account does
+	// not exist; ErrConflict when the id exists or another writer took the number.
+	CreateVersion(ctx context.Context, v domain.KnowledgeVersion, records []domain.TrackRecord) (domain.KnowledgeVersion, error)
+	// LatestVersion returns the account's version with the highest Seq; ErrNotFound when it
+	// has none.
+	LatestVersion(ctx context.Context, accountID string) (domain.KnowledgeVersion, error)
+	// Versions returns the account's versions, newest (highest Seq) first, at most limit.
+	Versions(ctx context.Context, accountID string, limit int) ([]domain.KnowledgeVersion, error)
+	// Records returns the track records of the account's version versionID, sorted by scope
+	// and key; ErrNotFound when the account has no such version.
+	Records(ctx context.Context, accountID, versionID string) ([]domain.TrackRecord, error)
+	// Settings returns the account's learning setting; an account with none stored gets
+	// domain.DefaultLearnMode with a zero UpdatedAt (no error).
+	Settings(ctx context.Context, accountID string) (domain.KnowledgeSettings, error)
+	// PutSettings stores validated settings (domain.KnowledgeSettings.Validate). ErrNotFound
+	// when the account does not exist.
+	PutSettings(ctx context.Context, s domain.KnowledgeSettings) error
 }
 
 // RiskStates stores each account's risk state (risk day, start-of-day equity, high-water
@@ -437,6 +473,8 @@ type Store interface {
 	StatementSchedules() StatementSchedules
 	T212Instruments() T212Instruments
 	InstrumentMatches() InstrumentMatches
+	// Knowledge stores what each account learnt after the close (PLAN R85).
+	Knowledge() KnowledgeRepo
 	// DataReset wipes all trading data (PLAN R49).
 	DataReset() DataReset
 	Ping(ctx context.Context) error

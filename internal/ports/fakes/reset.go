@@ -45,13 +45,15 @@ func (r dataResetRepo) Counts(context.Context) (map[string]int64, error) {
 	for _, m := range s.trades {
 		trades += len(m)
 	}
+	outcomes, versions, records := s.know.counts()
 	return map[string]int64{
 		"orders": int64(len(s.exec.orders)), "agent_positions": int64(positions), "trades": int64(trades),
 		"decisions": int64(len(s.log.decisions)), "llm_calls": int64(len(s.log.calls)),
 		"equity_snapshots": int64(len(s.equity)), "events": int64(len(s.events)), "reviews": int64(len(s.reviews)),
 		"settings": int64(len(s.settings)), "real_gates": int64(len(s.exec.gates)), "risk_state": int64(len(s.exec.risk)),
 		"watchlist": int64(watch), "users": int64(len(s.users)), "accounts": int64(len(s.accounts)),
-		"audit_log": int64(len(s.audit)),
+		"audit_log":      int64(len(s.audit)),
+		"trade_outcomes": int64(outcomes), "knowledge_versions": int64(versions), "track_records": int64(records),
 	}, nil
 }
 
@@ -90,6 +92,9 @@ func (r dataResetRepo) Reset(_ context.Context, spec ports.ResetSpec) (_ map[str
 	out["orders"], out["agent_positions"], out["trades"] = int64(len(s.exec.orders)), int64(positions), int64(trades)
 	out["decisions"], out["llm_calls"] = int64(len(s.log.decisions)), int64(len(s.log.calls))
 	out["equity_snapshots"], out["events"], out["reviews"] = int64(len(s.equity)), int64(len(s.events)), int64(len(s.reviews))
+	outcomes, versions, records := s.know.counts()
+	out["trade_outcomes"], out["knowledge_versions"], out["track_records"] = int64(outcomes), int64(versions), int64(records)
+	s.know.wipe()
 	s.exec.orders = map[string]domain.Order{}
 	s.exec.positions = map[string]map[int64]domain.AgentPosition{}
 	s.trades = nil

@@ -178,6 +178,24 @@ func (r decisionRepo) DeleteBefore(_ context.Context, t time.Time) (int64, error
 	return int64(n - len(r.s.log.decisions)), nil
 }
 
+func (r decisionRepo) ByRequestID(_ context.Context, accountID, requestID string) (domain.Decision, error) {
+	defer r.s.lockLog()()
+	var best domain.Decision
+	for _, d := range r.s.log.decisions {
+		if requestID == "" || d.AccountID != accountID || d.OrderRequestID != requestID {
+			continue
+		}
+		if best.ID == "" || cmp.Or(d.At.Compare(best.At), cmp.Compare(d.ID, best.ID)) > 0 {
+			best = d
+		}
+	}
+	if best.ID == "" {
+		return domain.Decision{}, domain.ErrNotFound
+	}
+	best.Signal.RegimeProbs = maps.Clone(best.Signal.RegimeProbs)
+	return best, nil
+}
+
 // deleteAccount cascades an account's deletion to its decisions (LLM calls stay, as in the
 // database: they have no foreign key).
 func (l *logState) deleteAccount(id string) {

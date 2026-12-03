@@ -107,7 +107,7 @@ func resetPhraseClash(phrase string) bool {
 func TestDataResetWipedTables(t *testing.T) {
 	a := DataResetWipedTables()
 	a[0] = "users"
-	if b := DataResetWipedTables(); b[0] != "agent_positions" || len(b) != 8 {
+	if b := DataResetWipedTables(); b[0] != "agent_positions" || len(b) != 11 {
 		t.Fatalf("shared slice: %v", b)
 	}
 }

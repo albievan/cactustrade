@@ -21,15 +21,19 @@ type resetTable struct {
 	name, count, wipe string
 }
 
-// resetWiped are the tables a reset empties: the trading data of every account (OD39).
+// resetWiped are the tables a reset empties: the trading data of every account (OD39) and
+// what was learnt from it (R85).
 var resetWiped = []resetTable{
 	{"agent_positions", "SELECT COUNT(*) FROM agent_positions", "DELETE FROM agent_positions"},
 	{"decisions", "SELECT COUNT(*) FROM decisions", "DELETE FROM decisions"},
 	{"equity_snapshots", "SELECT COUNT(*) FROM equity_snapshots", "DELETE FROM equity_snapshots"},
 	{"events", "SELECT COUNT(*) FROM events", "DELETE FROM events"},
+	{"knowledge_versions", "SELECT COUNT(*) FROM knowledge_versions", "DELETE FROM knowledge_versions"},
 	{"llm_calls", "SELECT COUNT(*) FROM llm_calls", "DELETE FROM llm_calls"},
 	{"orders", "SELECT COUNT(*) FROM orders", "DELETE FROM orders"},
 	{"reviews", "SELECT COUNT(*) FROM reviews", "DELETE FROM reviews"},
+	{"track_records", "SELECT COUNT(*) FROM track_records", "DELETE FROM track_records"},
+	{"trade_outcomes", "SELECT COUNT(*) FROM trade_outcomes", "DELETE FROM trade_outcomes"},
 	{"trades", "SELECT COUNT(*) FROM trades", "DELETE FROM trades"},
 }
 
@@ -47,6 +51,7 @@ var resetKept = []resetTable{
 	{"instrument_blocks", "SELECT COUNT(*) FROM instrument_blocks", ""},
 	{"instrument_matches", "SELECT COUNT(*) FROM instrument_matches", ""}, // owner-confirmed Trading 212 matches
 	{"instruments", "SELECT COUNT(*) FROM instruments", ""},
+	{"knowledge_settings", "SELECT COUNT(*) FROM knowledge_settings", ""}, // each account's learning mode (R85)
 	{"outbox", "SELECT COUNT(*) FROM outbox", ""},
 	{"outbox_attachments", "SELECT COUNT(*) FROM outbox_attachments", ""},
 	{"password_resets", "SELECT COUNT(*) FROM password_resets", ""},
