@@ -22,6 +22,7 @@ type orderHook struct {
 	reconErr   error
 	resumeErr  error
 	historyErr error
+	learnErr   error
 	started    chan string // a loop has started
 }
 
@@ -75,6 +76,11 @@ func (h *orderHook) SyncTradesAll(context.Context) ([]app.TradeSync, error) {
 func (h *orderHook) RefreshT212InstrumentsAuto(context.Context) (app.T212Catalogue, error) {
 	h.note("catalogue")
 	return app.T212Catalogue{}, nil
+}
+
+func (h *orderHook) LearnAll(context.Context) ([]app.LearnRun, error) {
+	h.note("learn")
+	return []app.LearnRun{{AccountID: "a", Why: "learning is off"}}, h.learnErr
 }
 
 func (h *orderHook) ReleaseLeases(context.Context) error {
@@ -412,4 +418,68 @@ func TestHistoryLoopIsReadOnly(t *testing.T) {
 	if e.b.Opens != 0 || e.b.Closes != 0 || e.b.Cancels != 0 || len(e.b.Violations) != 0 {
 		t.Fatalf("the history loop traded: opens %d closes %d cancels %d violations %v", e.b.Opens, e.b.Closes, e.b.Cancels, e.b.Violations)
 	}
+}
+
+// TestLearnLoop (R85): learning is asked first after first, then every interval, until the
+// context ends; a failure is tried again; a schedule without it runs nothing.
+func TestLearnLoop(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("db down")} {
+		h := newOrderHook()
+		h.learnErr = fail
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() {
+			learnLoop(ctx, h, slog.New(slog.DiscardHandler), time.Millisecond, time.Millisecond)
+			close(done)
+		}()
+		deadline := time.Now().Add(5 * time.Second)
+		for countOf(h.seen(), "learn") < 3 {
+			if time.Now().After(deadline) {
+				t.Fatalf("learnt %d times (error %v)", countOf(h.seen(), "learn"), fail)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+		<-done
+	}
+	off := newOrderHook()
+	learnLoop(context.Background(), off, slog.New(slog.DiscardHandler), 0, time.Hour) // returns at once
+	if n := countOf(off.seen(), "learn"); n != 0 {
+		t.Fatalf("a zero schedule learnt %d times", n)
+	}
+}
+
+// TestLearnLoopIsReadOnly (R85): with the real use cases, learning after the close stores a
+// knowledge version from eToro's closed trades and sends nothing to eToro.
+func TestLearnLoopIsReadOnly(t *testing.T) {
+	ctx := context.Background()
+	e := newTradingEnvWith(t, func(d *app.Deps) { d.Calendar = closedCalendar{} })
+	closed := e.clk.Now().Add(-24 * time.Hour)
+	e.b.History = []domain.ClosedTrade{{
+		PositionID: 77, Instrument: 1001, OpenedAt: closed.Add(-time.Hour), ClosedAt: closed,
+		OpenRate: 100_000_000, CloseRate: 101_000_000, NetProfit: 1_00, Long: true, Leverage: 1, Investment: 100_00,
+	}}
+	stop := sync.OnceFunc(startTrading(ctx, e.svc, slog.New(slog.DiscardHandler), tradingSchedule{LearnFirst: time.Millisecond, LearnEvery: time.Hour}))
+	t.Cleanup(stop)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if v, err := e.st.Knowledge().LatestVersion(ctx, e.v.ID); err == nil && v.Seq == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the learn loop stored no version")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	stop()
+	if e.b.Opens != 0 || e.b.Closes != 0 || e.b.Cancels != 0 || len(e.b.Violations) != 0 {
+		t.Fatalf("the learn loop traded: opens %d closes %d cancels %d violations %v", e.b.Opens, e.b.Closes, e.b.Cancels, e.b.Violations)
+	}
+}
+
+// closedCalendar: every market closed two hours ago, for the whole day.
+type closedCalendar struct{}
+
+func (closedCalendar) Session(_ domain.Market, at time.Time) (time.Time, time.Time, bool, error) {
+	return at.Add(-10 * time.Hour), at.Add(-2 * time.Hour), true, nil
 }

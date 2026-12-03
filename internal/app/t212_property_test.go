@@ -116,6 +116,8 @@ type t212Scenario struct {
 	// cactusTrade, D44); ownerCost its cost.
 	owner     map[string]domain.Micros
 	ownerCost map[string]domain.Cents
+	// learn, when set, plays the scenario with a learning mode and track records (R85).
+	learn *propLearn
 }
 
 func (s *t212Scenario) fail(format string, args ...any) {
@@ -125,11 +127,17 @@ func (s *t212Scenario) fail(format string, args ...any) {
 
 func runT212Scenario(t *testing.T, seed uint64, ticks int) t212PropStats {
 	t.Helper()
+	return runT212ScenarioWith(t, seed, ticks, nil)
+}
+
+// runT212ScenarioWith is runT212Scenario with learning (nil = the default mode, no records).
+func runT212ScenarioWith(t *testing.T, seed uint64, ticks int, learn *propLearn) t212PropStats {
+	t.Helper()
 	ag := newT212Agent(t)
 	s := &t212Scenario{
 		t: t, seed: seed, r: rand.New(rand.NewPCG(seed, seed*104_729+3)), ag: ag,
 		tick2: map[domain.InstrumentID]string{1: barc}, price: map[domain.InstrumentID]domain.Micros{}, cands: map[domain.InstrumentID]*domain.Candidate{},
-		owner: map[string]domain.Micros{}, ownerCost: map[string]domain.Cents{},
+		owner: map[string]domain.Micros{}, ownerCost: map[string]domain.Cents{}, learn: learn,
 	}
 	ag.addShares(t, 3)
 	s.ids = []domain.InstrumentID{1, 100, 101, 102}
@@ -184,6 +192,9 @@ func runT212Scenario(t *testing.T, seed uint64, ticks int) t212PropStats {
 		ag.svc.d.T212 = lag
 	}
 	s.setLimits()
+	if learn != nil {
+		learn.store(t, ag.svc, ag.store, ag.a.ID, ag.clock.Now())
+	}
 	if _, err := ag.svc.StartAgent(ag.ctx, ag.owner, ag.a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -502,6 +513,9 @@ func (s *t212Scenario) propose() {
 			StopLossRate: p - p*domain.Micros(100+s.r.IntN(300))/10_000, TakeProfitRate: p + p*domain.Micros(200+s.r.IntN(500))/10_000,
 			SuggestedSize: domain.Cents(5_00 + s.r.Int64N(3_000_00)),
 		}
+		if s.learn != nil {
+			s.cands[id].RegimeProbs = s.learn.regime(s.r)
+		}
 	}
 }
 
@@ -599,6 +613,32 @@ func (s *t212Scenario) checkPlace(ctx context.Context, in domain.T212Intent) err
 	if in.Quantity%1_000_000 != 0 {
 		return errors.New("a fraction while locked")
 	}
+	return s.checkLearnt(in)
+}
+
+// checkLearnt: a buy is never larger than its candidate, or than 150 % of it when its record
+// enlarges in apply mode, and never made for a candidate its record skips (R85, D77).
+func (s *t212Scenario) checkLearnt(in domain.T212Intent) error {
+	o, err := s.ag.store.Orders().Get(s.ag.ctx, in.RequestID)
+	if err != nil {
+		return err
+	}
+	c := s.cands[o.Instrument]
+	if c == nil {
+		return fmt.Errorf("a buy of %s without a candidate", in.Ticker)
+	}
+	in2, _, err := s.ag.store.Instruments().Get(s.ag.ctx, o.Instrument)
+	if err != nil {
+		return err
+	}
+	limit, why := s.learn.limit(*c, in2.Market)
+	switch {
+	case why != "":
+		return errors.New(why)
+	case o.Amount > limit:
+		return fmt.Errorf("a buy reserving %s above %s (candidate %s, learning %v)", o.Amount, limit, c.SuggestedSize, s.learn != nil)
+	}
+	s.learn.count(o.Amount, c.SuggestedSize)
 	return nil
 }
 

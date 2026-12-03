@@ -96,6 +96,9 @@ type runtimeState struct {
 	// listed (re-review 2026-11-28): such an order is never taken for gone, such a position
 	// never for closed. Created on first use.
 	t212Unlisted map[string]time.Time
+	// learning marks accounts whose learning after the close runs (R85: one at a time per
+	// account), created on first use.
+	learning map[string]bool
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other

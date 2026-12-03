@@ -275,7 +275,8 @@ func TestAgentTickEntersLong(t *testing.T) {
 		}
 		steps = append(steps, c.Step)
 	}
-	want := []TraceStep{StepSession, StepCandles, StepSignal, StepCosts, StepReview, StepPrices, StepReservations, StepRisk, StepOrder}
+	// observe is the default learning mode (D76): the record step passes and changes nothing
+	want := []TraceStep{StepSession, StepCandles, StepSignal, StepRecord, StepCosts, StepReview, StepPrices, StepReservations, StepRisk, StepOrder}
 	if !slices.Equal(steps, want) {
 		t.Fatalf("steps = %v, want %v", steps, want)
 	}

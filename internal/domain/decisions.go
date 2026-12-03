@@ -16,13 +16,17 @@ const (
 	DecisionRejectedReviewer DecisionOutcome = "rejected_reviewer"
 	DecisionRejectedCost     DecisionOutcome = "rejected_cost"
 	DecisionRejectedRisk     DecisionOutcome = "rejected_risk"
-	DecisionOrdered          DecisionOutcome = "ordered"
-	DecisionOrderFailed      DecisionOutcome = "order_failed"
+	// DecisionRejectedRecord: in apply mode the account's track record skipped the
+	// candidate (R85, D77).
+	DecisionRejectedRecord DecisionOutcome = "rejected_record"
+	DecisionOrdered        DecisionOutcome = "ordered"
+	DecisionOrderFailed    DecisionOutcome = "order_failed"
 )
 
 // DecisionOutcomes lists every outcome, for filters and validation.
 var DecisionOutcomes = []DecisionOutcome{
 	DecisionPending, DecisionRejectedReviewer, DecisionRejectedCost, DecisionRejectedRisk, DecisionOrdered, DecisionOrderFailed,
+	DecisionRejectedRecord,
 }
 
 // Valid reports whether o is a known outcome.

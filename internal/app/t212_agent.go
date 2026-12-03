@@ -125,6 +125,13 @@ func (s *Service) t212TickLocked(ctx context.Context, a domain.Account, tr *Agen
 		tr.Skipped = err.Error()
 		return ""
 	}
+	// What the account learnt after the close (R85), read once per tick.
+	lt := s.readLearning(ctx, a.ID)
+	if why := lt.blocksEntries(); why != "" {
+		tr.Skipped = why
+		return ""
+	}
+	wl = lt.rank(wl, tr)
 	cfg := s.strategyConfig(ctx, a, l)
 	s.markRan(ctx, a, domain.RiskDay(s.d.Clock.Now()))
 	acct, err := s.d.T212.Account(ports.WithAccount(ctx, a))
@@ -154,7 +161,7 @@ func (s *Service) t212TickLocked(ctx context.Context, a domain.Account, tr *Agen
 			return ""
 		}
 		it := InstrumentTrace{Instrument: w.Instrument.ID, Symbol: w.Instrument.Symbol, Market: w.Instrument.Market}
-		killWhy := s.t212Consider(ctx, pctx, a, l, cfg, w.Instrument, acct, pf, sizing, &it)
+		killWhy := s.t212Consider(ctx, pctx, a, l, cfg, lt, w.Instrument, acct, pf, sizing, &it)
 		tr.Instruments = append(tr.Instruments, it)
 		if it.DecisionErr != "" {
 			tr.Errors = append(tr.Errors, it.DecisionErr)
@@ -201,7 +208,7 @@ func (s *Service) t212Portfolio(ctx context.Context, a domain.Account, acct doma
 }
 
 // t212Consider takes one watchlist share through the entry steps on Trading 212.
-func (s *Service) t212Consider(ctx, pctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, in domain.Instrument,
+func (s *Service) t212Consider(ctx, pctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, lt learnTick, in domain.Instrument,
 	acct domain.T212Account, pf domain.Portfolio, sizing domain.Cents, it *InstrumentTrace,
 ) string {
 	now := s.d.Clock.Now()
@@ -244,7 +251,7 @@ func (s *Service) t212Consider(ctx, pctx context.Context, a domain.Account, l do
 	dl := &decisionLog{d: domain.Decision{
 		ID: s.d.Random.ID(), AccountID: a.ID, At: now.UTC(), Signal: domain.SignalFromCandidate(c, in.Symbol),
 	}}
-	killWhy := s.t212Decide(ctx, pctx, a, l, in, el, m, acct, c, sizing, bars, pf, dl, it)
+	killWhy := s.t212Decide(ctx, pctx, a, l, lt, in, el, m, acct, c, sizing, bars, pf, dl, it)
 	s.finishDecision(ctx, dl, it)
 	return killWhy
 }
@@ -290,7 +297,7 @@ func (s *Service) t212CostGate(in domain.Instrument, c domain.Candidate, q domai
 
 // t212Decide runs the entry steps after the signal: costs, the LLM review, fresh Trading 212
 // figures and a fresh eToro ask, reservations, the risk engine, the quantity, and the buy.
-func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l domain.RiskLimits, in domain.Instrument, el domain.Eligibility,
+func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l domain.RiskLimits, lt learnTick, in domain.Instrument, el domain.Eligibility,
 	m domain.InstrumentMatch, acct domain.T212Account, c domain.Candidate, sizing domain.Cents, bars []domain.Candle, pf domain.Portfolio,
 	dl *decisionLog, it *InstrumentTrace,
 ) string {
@@ -305,6 +312,13 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	}
 	frac := l.T212Fractional && domain.T212FractionsVerified
 	size := min(c.SuggestedSize, sizing)
+	// (3b) The track record (R85): skip, or a size factor of 50–150 % in apply mode; the
+	// costs, the reviewer, the fresh figures and the risk engine below see the scaled size.
+	size, ok := recordStep(lt, in, c, size, dl, it)
+	if !ok {
+		dl.end(domain.DecisionRejectedRecord, "") // the decision log shows dl.learn
+		return ""
+	}
 	// (4) Costs below the gross gain at the take-profit (T212-k), at eToro's quote.
 	q0, ok := s.t212Quote(pctx, c, l, it, StepCosts)
 	if !ok {

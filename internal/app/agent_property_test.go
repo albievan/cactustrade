@@ -143,6 +143,8 @@ type propScenario struct {
 	// style, when set, plays the scenario with a risk preset, an aggressiveness and an
 	// autonomy level (R28) instead of random limits.
 	style *propStyle
+	// learn, when set, plays the scenario with a learning mode and track records (R85).
+	learn *propLearn
 }
 
 // propStyle is a scenario's risk preset, aggressiveness and autonomy (R28).
@@ -173,11 +175,18 @@ func runPropScenario(t *testing.T, seed uint64, ticks int) propStats {
 // runPropScenarioStyled is runPropScenario with a style (nil = random limits, the defaults).
 func runPropScenarioStyled(t *testing.T, seed uint64, ticks int, style *propStyle) propStats {
 	t.Helper()
+	return runPropScenarioWith(t, seed, ticks, style, nil)
+}
+
+// runPropScenarioWith is runPropScenario with a style and learning (nil = none: random
+// limits; the default learning mode with no records).
+func runPropScenarioWith(t *testing.T, seed uint64, ticks int, style *propStyle, learn *propLearn) propStats {
+	t.Helper()
 	ae := newAgentEnv(t, instNYSE, instLSE, instASX)
 	s := &propScenario{
 		t: t, seed: seed, r: rand.New(rand.NewPCG(seed, seed*7919+17)), ae: ae,
 		price: map[domain.InstrumentID]domain.Micros{}, cands: map[domain.InstrumentID]*domain.Candidate{}, sent: map[string][]error{},
-		style: style,
+		style: style, learn: learn,
 	}
 	for _, in := range propInstruments[3:] {
 		m, _ := domain.MarketForSymbol(in.sym)
@@ -268,6 +277,9 @@ func runPropScenarioStyled(t *testing.T, seed uint64, ticks int, style *propStyl
 		if _, err := ae.svc.SetAgentStyle(ae.ctx, ae.admin, style.aggr, style.autonomy); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if learn != nil {
+		learn.store(t, ae.svc, ae.store, ae.a.ID, ae.clock.Now())
 	}
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, ae.a.ID); err != nil {
 		t.Fatal(err)
@@ -588,6 +600,9 @@ func (s *propScenario) propose() {
 			c.TakeProfitRate = mid + sign*mid*domain.Micros(100+s.r.IntN(900))/10_000
 		}
 		c.SuggestedSize = 1 + domain.Cents(s.r.Int64N(int64(max(budget, 1))))
+		if s.learn != nil {
+			c.RegimeProbs = s.learn.regime(s.r)
+		}
 		if s.style != nil {
 			// A bolder level proposes larger entries (up to twice the budget at full): the
 			// risk engine must still keep every entry inside the limits.
@@ -661,10 +676,24 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 	case in.Direction == domain.Short && !shortShape(o):
 		s.fail("short %s: stop %s / entry %s / target %s", in.RequestID, o.StopLoss, o.Entry, o.TakeProfit)
 	}
-	// The reviewer and the engine only shrink.
-	if c := s.cands[in.Instrument]; c == nil || in.Amount > c.SuggestedSize || in.Direction != c.Direction || in.StopLossRate != c.StopLossRate {
-		s.fail("open %s: %+v is not a shrunk copy of the candidate %+v", in.RequestID, in, c)
+	// The reviewer and the engine only shrink; learning in apply mode scales by at most
+	// 150 % and never sends a candidate its record skips (R85, D77).
+	c := s.cands[in.Instrument]
+	if c == nil || in.Direction != c.Direction || in.StopLossRate != c.StopLossRate {
+		s.fail("open %s: %+v is not a copy of the candidate %+v", in.RequestID, in, c)
 	}
+	ci, _, cerr := ae.store.Instruments().Get(ae.ctx, in.Instrument)
+	if cerr != nil {
+		s.fail("instrument %d: %v", in.Instrument, cerr)
+	}
+	limit, why := s.learn.limit(*c, ci.Market)
+	switch {
+	case why != "":
+		s.fail("open %s: %s", in.RequestID, why)
+	case in.Amount > limit:
+		s.fail("open %s: $%s above $%s (candidate %+v)", in.RequestID, in.Amount, limit, c)
+	}
+	s.learn.count(in.Amount, c.SuggestedSize)
 	// The agent's state and the risk state.
 	l := ae.svc.riskLimits(ae.ctx, ae.a.ID)
 	if st := ae.svc.agentState(ae.ctx, ae.a.ID); st != domain.AgentRunning {
@@ -722,6 +751,9 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 		}
 	}
 	budget := min(l.TradingBudget, equity)
+	if l.MaxPosition > 0 && int64(in.Amount)*10_000 > int64(equity)*int64(l.MaxPosition) {
+		s.fail("open %s of $%s above the max position %d bp of the equity $%s", in.RequestID, in.Amount, l.MaxPosition, equity)
+	}
 	if in.Amount > pf.AvailableCash-others.Amount {
 		s.fail("open %s of $%s with fresh cash $%s and $%s reserved", in.RequestID, in.Amount, pf.AvailableCash, others.Amount)
 	}

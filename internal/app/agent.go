@@ -42,6 +42,7 @@ const (
 	StepSession      TraceStep = "session"      // the instrument's market takes entries and is in session
 	StepCandles      TraceStep = "candles"      // closed 5-minute bars, the forming one dropped
 	StepSignal       TraceStep = "signal"       // the strategy proposes a candidate
+	StepRecord       TraceStep = "record"       // the track record (R85): observe or apply, skip or a size factor
 	StepCosts        TraceStep = "costs"        // eToro's costs below the gross gain at the target (OD8)
 	StepReview       TraceStep = "review"       // the LLM reviewer's verdict (OD7)
 	StepPrices       TraceStep = "prices"       // fresh portfolio and quote
@@ -100,6 +101,9 @@ type AgentTrace struct {
 	// tripped.
 	Killed bool
 	Errors []string
+	// Learning says how the track records ordered the watchlist (apply) or would have
+	// (observe); "" = they changed nothing (R85).
+	Learning string
 }
 
 // AgentLoop runs the agent of every eToro account whose agent is running (a real-money one
@@ -244,6 +248,13 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 			return ""
 		}
 	}
+	// What the account learnt after the close (R85), read once per tick.
+	lt := s.readLearning(ctx, a.ID)
+	if why := lt.blocksEntries(); why != "" {
+		tr.Skipped = why
+		return ""
+	}
+	wl = lt.rank(wl, tr)
 	cfg := s.strategyConfig(ctx, a, l)
 	s.markRan(ctx, a, domain.RiskDay(s.d.Clock.Now()))
 	pf, err := s.d.Broker.Portfolio(ports.WithAccount(ctx, a))
@@ -273,7 +284,7 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 			return ""
 		}
 		it := InstrumentTrace{Instrument: w.Instrument.ID, Symbol: w.Instrument.Symbol, Market: w.Instrument.Market}
-		killWhy := s.consider(ctx, a, l, cfg, w.Instrument, elig[w.Instrument.ID], pf, sizing, &it)
+		killWhy := s.consider(ctx, a, l, cfg, lt, w.Instrument, elig[w.Instrument.ID], pf, sizing, &it)
 		tr.Instruments = append(tr.Instruments, it)
 		if it.DecisionErr != "" {
 			tr.Errors = append(tr.Errors, it.DecisionErr)
@@ -328,7 +339,7 @@ func (s *Service) agentGate(ctx context.Context, a domain.Account) string {
 // every step passes. Once the strategy has proposed a valid candidate, exactly one decision
 // is logged for it (PLAN 5.5). It returns why the kill switch must be tripped ("" = it need
 // not).
-func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, in domain.Instrument, el domain.Eligibility, pf domain.Portfolio, sizing domain.Cents, it *InstrumentTrace) string {
+func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, lt learnTick, in domain.Instrument, el domain.Eligibility, pf domain.Portfolio, sizing domain.Cents, it *InstrumentTrace) string {
 	bctx := ports.WithAccount(ctx, a)
 	now := s.d.Clock.Now()
 	// (1) The instrument's own market is in session, and not too close to its end.
@@ -361,7 +372,7 @@ func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskL
 	dl := &decisionLog{d: domain.Decision{
 		ID: s.d.Random.ID(), AccountID: a.ID, At: now.UTC(), Signal: domain.SignalFromCandidate(c, in.Symbol),
 	}}
-	killWhy := s.decide(ctx, a, l, in, el, c, sizing, bars, pf, dl, it)
+	killWhy := s.decide(ctx, a, l, lt, in, el, c, sizing, bars, pf, dl, it)
 	s.finishDecision(ctx, dl, it)
 	return killWhy
 }
@@ -371,6 +382,9 @@ func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskL
 type decisionLog struct {
 	d      domain.Decision
 	stored bool
+	// learn is what the track record did or would have done (R85; "" = learning is off). It
+	// leads the stored risk reason, so the decision log shows it.
+	learn string
 }
 
 // end sets the outcome; why is added to the risk reason when the risk engine said nothing
@@ -402,6 +416,13 @@ func (s *Service) finishDecision(ctx context.Context, dl *decisionLog, it *Instr
 	if dl.d.Outcome == "" || dl.d.Outcome == domain.DecisionPending {
 		dl.end(domain.DecisionOrderFailed, "the decision ended without an outcome")
 	}
+	if dl.learn != "" {
+		if dl.d.Risk.Reason == "" {
+			dl.d.Risk.Reason = "record: " + dl.learn
+		} else {
+			dl.d.Risk.Reason = "record: " + dl.learn + "; " + dl.d.Risk.Reason
+		}
+	}
 	wctx := context.WithoutCancel(ctx)
 	it.DecisionID = dl.d.ID
 	err := errors.New("not stored")
@@ -422,16 +443,24 @@ func (s *Service) finishDecision(ctx context.Context, dl *decisionLog, it *Instr
 
 // decide runs steps (4)–(9) for a candidate and records each answer in dl. It returns why
 // the kill switch must be tripped ("" = it need not).
-func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLimits, in domain.Instrument, el domain.Eligibility, c domain.Candidate, sizing domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) string {
+func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLimits, lt learnTick, in domain.Instrument, el domain.Eligibility, c domain.Candidate, sizing domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) string {
 	bctx := ports.WithAccount(ctx, a)
 	size := min(c.SuggestedSize, sizing)
+	// (3b) The track record (R85): in apply mode it may skip the candidate or scale its size
+	// by 50–150 %; everything after (costs, the reviewer, fresh prices, reservations and the
+	// risk engine) sees the scaled size and is unchanged (D77).
+	size, ok := recordStep(lt, in, c, size, dl, it)
+	if !ok {
+		dl.end(domain.DecisionRejectedRecord, "") // the decision log shows dl.learn
+		return ""
+	}
 	// (4) Costs below the gross gain at the take-profit (OD8).
 	if !s.costGate(bctx, c, size, c.Entry, it) {
 		dl.end(domain.DecisionRejectedCost, lastDetail(it))
 		return ""
 	}
 	// (5) The LLM reviewer, when reviewing is on (OD7): it can only shrink or reject.
-	size, ok := s.agentReview(ctx, a, c, size, bars, pf, dl, it)
+	size, ok = s.agentReview(ctx, a, c, size, bars, pf, dl, it)
 	if !ok {
 		dl.end(domain.DecisionRejectedReviewer, "")
 		return ""

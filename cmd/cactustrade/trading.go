@@ -26,6 +26,9 @@ type trader interface {
 	// RefreshT212InstrumentsAuto refreshes Trading 212's instrument list (read-only; the
 	// catalogue loop, R45.10).
 	RefreshT212InstrumentsAuto(ctx context.Context) (app.T212Catalogue, error)
+	// LearnAll learns from every due eToro account's closed trades after the close (R85;
+	// read-only on eToro: the trade history, never an order).
+	LearnAll(ctx context.Context) ([]app.LearnRun, error)
 }
 
 // tradingSchedule holds the start-up timing of the trading side's periodic work.
@@ -36,12 +39,19 @@ type tradingSchedule struct {
 	// CatalogueFirst is when Trading 212's instrument list is first refreshed after the
 	// start, CatalogueEvery how often after that (R45.10).
 	CatalogueFirst, CatalogueEvery time.Duration
+	// LearnFirst is when learning after the close (R85) is first asked whether it is due,
+	// LearnEvery how often after that.
+	LearnFirst, LearnEvery time.Duration
 }
 
 // prodSchedule is the production timing: the history first 2 minutes after the start (the
-// start-up reconciliation has the eToro quota first), then every 15 minutes.
+// start-up reconciliation has the eToro quota first), then every 15 minutes; learning first
+// after 5 minutes, then every 10 minutes (it runs once per account after each close).
 func prodSchedule() tradingSchedule {
-	return tradingSchedule{HistoryFirst: 2 * time.Minute, HistoryEvery: 15 * time.Minute, CatalogueFirst: 30 * time.Second, CatalogueEvery: 12 * time.Hour}
+	return tradingSchedule{
+		HistoryFirst: 2 * time.Minute, HistoryEvery: 15 * time.Minute, CatalogueFirst: 30 * time.Second, CatalogueEvery: 12 * time.Hour,
+		LearnFirst: 5 * time.Minute, LearnEvery: 10 * time.Minute,
+	}
 }
 
 var _ trader = (*app.Service)(nil)
@@ -94,6 +104,7 @@ func startTrading(parent context.Context, t trader, log *slog.Logger, sched trad
 	var wg sync.WaitGroup
 	wg.Go(func() { historyLoop(ctx, t, log, sched.HistoryFirst, sched.HistoryEvery) })
 	wg.Go(func() { catalogueLoop(ctx, t, log, sched.CatalogueFirst, sched.CatalogueEvery) })
+	wg.Go(func() { learnLoop(ctx, t, log, sched.LearnFirst, sched.LearnEvery) })
 	wg.Go(func() {
 		rctx, rcancel := context.WithTimeout(ctx, startupReconcileTimeout)
 		rs, err := t.ReconcileAll(rctx)
@@ -189,6 +200,30 @@ func catalogueLoop(ctx context.Context, t trader, log *slog.Logger, first, every
 				log.DebugContext(ctx, "Trading 212 instrument list not refreshed", "err", err)
 			case ctx.Err() == nil:
 				log.WarnContext(ctx, "refreshing the Trading 212 instrument list failed", "err", err)
+			}
+			tm.Reset(every)
+		}
+	}
+}
+
+// learnLoop asks first after first, then every interval, whether an eToro account is due to
+// learn from its closed trades after the close (R85, D76–D83), until ctx ends. Learning reads
+// the trade history and the database only: it never sends, closes or cancels an order, so it
+// does not wait for the reconciliation. A failed account keeps its previous knowledge version
+// and is tried again next time. A zero first or every (a schedule without it) runs nothing.
+func learnLoop(ctx context.Context, t trader, log *slog.Logger, first, every time.Duration) {
+	if first <= 0 || every <= 0 {
+		return
+	}
+	tm := time.NewTimer(first)
+	defer tm.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tm.C:
+			if _, err := t.LearnAll(ctx); err != nil && ctx.Err() == nil {
+				log.WarnContext(ctx, "learning after the close failed", "err", err)
 			}
 			tm.Reset(every)
 		}
