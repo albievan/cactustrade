@@ -132,6 +132,7 @@ export function fromDecision(d: Decision): ActivityEntry {
     case "order_failed": parts.push("order not sent"); tone = "warning"; break;
     case "rejected_cost": parts.push("costs too high"); break;
     case "rejected_risk": parts.push("risk refused"); break;
+    case "rejected_record": parts.push("skipped by its track record (apply mode)"); break;
     case "rejected_reviewer": if (!d.verdict) parts.push("no usable review"); break;
     case "pending": parts.push("order being sent"); tone = "info"; break;
   }

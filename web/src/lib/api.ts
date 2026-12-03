@@ -148,6 +148,13 @@ export type UpgradeJob = components["schemas"]["UpgradeJob"];
 export type DataResetResult = components["schemas"]["DataResetResult"];
 export type BackupRun = components["schemas"]["BackupRun"];
 export type BackupRecipient = components["schemas"]["BackupRecipient"];
+export type KnowledgeStatus = components["schemas"]["KnowledgeStatus"];
+export type KnowledgeVersion = components["schemas"]["KnowledgeVersion"];
+export type KnowledgeOutcome = components["schemas"]["KnowledgeOutcome"];
+export type KnowledgeLearnResult = components["schemas"]["KnowledgeLearnResult"];
+export type KnowledgeConstants = components["schemas"]["KnowledgeConstants"];
+export type TrackRecord = components["schemas"]["TrackRecord"];
+export type LearnMode = components["schemas"]["LearnMode"];
 
 // AnalysisQuery chooses an analysis (R31): a preset or a custom range of risk days, and the
 // accounts (none = every account you can see).
@@ -423,6 +430,19 @@ export const api = {
     request<RealGateStatus>("PUT", `/api/v1/accounts/${encodeURIComponent(accountId)}/real-gate/demo-days`, { minDays }),
   disarmRealGate: (accountId: string, reason?: string) =>
     request<RealGate>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/real-gate/disarm`, reason ? { reason } : {}),
+  // R85: what an account learnt after the close (its track records), its mode, learn now,
+  // the reset, the versions and the outcomes.
+  knowledge: (accountId: string) => request<KnowledgeStatus>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge`),
+  setKnowledgeMode: (accountId: string, mode: LearnMode) =>
+    request<KnowledgeStatus>("PUT", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/settings`, { mode }),
+  learnNow: (accountId: string) =>
+    request<KnowledgeLearnResult>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/learn`),
+  resetKnowledge: (accountId: string, confirm: string) =>
+    request<KnowledgeStatus>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/reset`, { confirm }),
+  knowledgeVersions: (accountId: string, q: { beforeSeq?: number; limit?: number } = {}) =>
+    request<KnowledgeVersion[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/versions?${historyQuery(q)}`),
+  knowledgeOutcomes: (accountId: string, q: { before?: string; beforePositionId?: number; limit?: number } = {}) =>
+    request<KnowledgeOutcome[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/outcomes?${historyQuery(q)}`),
   watchlistCounts: () => request<WatchlistCount[]>("GET", "/api/v1/watchlist/counts"),
   // R27: the watchlist page's header, themes per share, auto-assign and the JSON file.
   watchlistOverview: () => request<WatchlistOverview>("GET", "/api/v1/watchlist/overview"),

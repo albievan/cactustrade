@@ -292,7 +292,7 @@ func TestLearnAuditable(t *testing.T) {
 	if v.Seq != 1 || v.Outcomes != 3 || v.Note != "positions 11, 12, 15" || !v.CreatedAt.Equal(ae.clock.Now().Truncate(time.Microsecond)) || v.By != "" {
 		t.Fatalf("version %+v", v)
 	}
-	os, err := ae.store.Knowledge().Outcomes(ae.ctx, ae.a.ID, time.Time{}, 10)
+	os, err := ae.store.Knowledge().Outcomes(ae.ctx, ae.a.ID, time.Time{}, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +516,18 @@ func learnAgent(t *testing.T, mode domain.LearnMode, recs ...domain.TrackRecord)
 	if len(recs) > 0 {
 		ae.knows(t, recs...)
 	}
+	// High aggressiveness: the playbooks' own position cap is 30 % of the $10 000 sizing, so a
+	// $2 000 candidate may be enlarged to $3 000 (domain.CapEnlargement).
+	highAggressiveness(t, ae.svc, ae.a.ID)
 	return ae
+}
+
+// highAggressiveness sets the account's aggressiveness to high (MaxPosition 30 %).
+func highAggressiveness(t *testing.T, svc *Service, accountID string) {
+	t.Helper()
+	if err := svc.d.Store.Settings().Set(context.Background(), aggressivenessKey(accountID), string(domain.AggressivenessHigh), svc.d.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func stepOf(it InstrumentTrace, s TraceStep) (TraceCheck, bool) {
@@ -568,7 +579,8 @@ func TestLearningObserveChangesNothing(t *testing.T) {
 						t.Fatalf("off: a record step %+v / %q", c, d.Risk.Reason)
 					}
 				case domain.LearnObserve:
-					if !ok || !c.Pass || !strings.Contains(c.Detail, tt.would) || !strings.HasPrefix(d.Risk.Reason, "record: observe: "+tt.would) {
+					if !ok || !c.Pass || !strings.Contains(c.Detail, tt.would) || !strings.HasPrefix(d.Risk.Reason, "allowed ") ||
+						!strings.Contains(d.Risk.Reason, "; record: observe: "+tt.would) {
 						t.Fatalf("observe: step %+v, decision reason %q", c, d.Risk.Reason)
 					}
 				}
@@ -768,10 +780,10 @@ func TestLearningT212(t *testing.T) {
 		max  domain.Cents // the order's reservation is at most this (0 = no buy)
 		min  domain.Cents
 	}{
-		{"off", domain.LearnOff, rec(recEnlarge), 2_000_00, 1_900_00},
-		{"observe: unchanged", domain.LearnObserve, rec(recEnlarge), 2_000_00, 1_900_00},
-		{"apply: enlarged", domain.LearnApply, rec(recEnlarge), 3_000_00, 2_900_00},
-		{"apply: shrunk", domain.LearnApply, rec(recShrink), 1_500_00, 1_400_00},
+		{"off", domain.LearnOff, rec(recEnlarge), 1_000_00, 950_00},
+		{"observe: unchanged", domain.LearnObserve, rec(recEnlarge), 1_000_00, 950_00},
+		{"apply: enlarged", domain.LearnApply, rec(recEnlarge), 1_500_00, 1_450_00},
+		{"apply: shrunk", domain.LearnApply, rec(recShrink), 750_00, 700_00},
 		{"apply: skipped", domain.LearnApply, rec(recSkip), 0, 0},
 	}
 	for _, tt := range tests {
@@ -783,6 +795,16 @@ func TestLearningT212(t *testing.T) {
 			ag.limits(t, func(l *domain.RiskLimits) { l.MaxPosition = 10_000 })
 			if _, err := ag.svc.StartAgent(ag.ctx, ag.owner, ag.a.ID); err != nil {
 				t.Fatal(err)
+			}
+			// High aggressiveness: the playbooks' cap is 30 % of the £5 000 budget, £1 500; the
+			// candidate asks £1 000, so 150 % fits.
+			highAggressiveness(t, ag.svc, ag.a.ID)
+			ag.cand = func(id domain.InstrumentID) *domain.Candidate {
+				c := barcCand(id)
+				if c != nil {
+					c.SuggestedSize = 1_000_00
+				}
+				return c
 			}
 			if err := ag.store.Knowledge().PutSettings(ag.ctx, domain.KnowledgeSettings{AccountID: ag.a.ID, Mode: tt.mode, UpdatedAt: ag.clock.Now()}); err != nil {
 				t.Fatal(err)

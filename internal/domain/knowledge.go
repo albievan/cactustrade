@@ -536,6 +536,26 @@ func ApplyFactor(size Cents, factorBp BasisPoints) Cents {
 	return Cents(mulDivTrunc(int64(size), int64(f), int64(FullSize)))
 }
 
+// PlaybookCap is the largest size the strategy's playbooks may suggest: maxPosition (the
+// aggressiveness level's MaxPosition, basis points) of the sizing equity, rounded down.
+func PlaybookCap(sizing Cents, maxPosition BasisPoints) Cents {
+	if sizing <= 0 || maxPosition <= 0 {
+		return 0
+	}
+	return Cents(mulDivTrunc(int64(sizing), int64(maxPosition), int64(FullSize)))
+}
+
+// CapEnlargement bounds a factored size (ApplyFactor of size) by the playbook's own position
+// cap (review of 85.1–85.8): AssessEntry checks the account's limits, not the playbook's, so
+// an enlargement may not take a size above capAt. A shrink (factored ≤ size) is returned
+// as is; an enlargement never goes below size, even when size is above capAt already.
+func CapEnlargement(size, factored, capAt Cents) Cents {
+	if factored <= size {
+		return factored
+	}
+	return max(size, min(factored, capAt))
+}
+
 // KnowledgeVersion is one stored result of learning (or of a reset, D83: an empty version,
 // the history kept for the audit). Seq numbers an account's versions from 1.
 type KnowledgeVersion struct {

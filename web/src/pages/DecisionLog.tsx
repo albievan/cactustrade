@@ -13,6 +13,7 @@ export const outcomes: { value: string; label: string; badge: string }[] = [
   { value: "rejected_reviewer", label: "rejected by the reviewer", badge: "text-bg-secondary" },
   { value: "rejected_cost", label: "rejected: costs", badge: "text-bg-secondary" },
   { value: "rejected_risk", label: "rejected: risk", badge: "text-bg-secondary" },
+  { value: "rejected_record", label: "skipped: track record", badge: "text-bg-secondary" },
   { value: "pending", label: "pending", badge: "text-bg-info" },
 ];
 

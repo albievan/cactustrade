@@ -70,9 +70,12 @@ func scanOutcome(sc interface{ Scan(...any) error }) (domain.TradeOutcome, error
 	return o, nil
 }
 
-func (r knowledge) Outcomes(ctx context.Context, accountID string, before time.Time, limit int) ([]domain.TradeOutcome, error) {
+func (r knowledge) Outcomes(ctx context.Context, accountID string, before time.Time, beforePosition int64, limit int) ([]domain.TradeOutcome, error) {
 	q, args := "SELECT "+outcomeCols+" FROM trade_outcomes WHERE account_id = ?", []any{accountID}
-	if !before.IsZero() {
+	switch {
+	case !before.IsZero() && beforePosition > 0:
+		q, args = q+" AND (closed_at < ? OR (closed_at = ? AND position_id < ?))", append(args, us(before), us(before), beforePosition)
+	case !before.IsZero():
 		q, args = q+" AND closed_at < ?", append(args, us(before))
 	}
 	rows, err := r.db.QueryContext(ctx, q+" ORDER BY closed_at DESC, position_id DESC LIMIT ?", append(args, max(limit, 0))...)
@@ -175,9 +178,12 @@ func (r knowledge) LatestVersion(ctx context.Context, accountID string) (domain.
 	return v, nil
 }
 
-func (r knowledge) Versions(ctx context.Context, accountID string, limit int) ([]domain.KnowledgeVersion, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT "+versionCols+" FROM knowledge_versions WHERE account_id = ? ORDER BY seq DESC LIMIT ?",
-		accountID, max(limit, 0))
+func (r knowledge) Versions(ctx context.Context, accountID string, beforeSeq int64, limit int) ([]domain.KnowledgeVersion, error) {
+	q, args := "SELECT "+versionCols+" FROM knowledge_versions WHERE account_id = ?", []any{accountID}
+	if beforeSeq > 0 {
+		q, args = q+" AND seq < ?", append(args, beforeSeq)
+	}
+	rows, err := r.db.QueryContext(ctx, q+" ORDER BY seq DESC LIMIT ?", append(args, max(limit, 0))...)
 	if err != nil {
 		return nil, fmt.Errorf("knowledge.Versions: %w", err)
 	}

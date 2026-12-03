@@ -95,10 +95,14 @@ func runTrades(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 			f    ports.TradeFilter
 			want []int64
 		}{
-			"all, newest first":      {ports.TradeFilter{Limit: 100}, []int64{9_000_000_001, 5, 4, 3, 2, 1}},
-			"limit":                  {ports.TradeFilter{Limit: 2}, []int64{9_000_000_001, 5}},
-			"limit 0":                {ports.TradeFilter{}, []int64{}},
-			"before is exclusive":    {ports.TradeFilter{Before: t0.Add(-2 * time.Hour), Limit: 100}, []int64{3, 2, 1}},
+			"all, newest first":   {ports.TradeFilter{Limit: 100}, []int64{9_000_000_001, 5, 4, 3, 2, 1}},
+			"limit":               {ports.TradeFilter{Limit: 2}, []int64{9_000_000_001, 5}},
+			"limit 0":             {ports.TradeFilter{}, []int64{}},
+			"before is exclusive": {ports.TradeFilter{Before: t0.Add(-2 * time.Hour), Limit: 100}, []int64{3, 2, 1}},
+			// The keyset (close time, position id): the tie at −2 h below position 5 is kept.
+			"keyset after (−2 h, 5)": {ports.TradeFilter{Before: t0.Add(-2 * time.Hour), BeforePosition: 5, Limit: 100}, []int64{4, 3, 2, 1}},
+			"keyset after (−2 h, 4)": {ports.TradeFilter{Before: t0.Add(-2 * time.Hour), BeforePosition: 4, Limit: 100}, []int64{3, 2, 1}},
+			"keyset, ours, limit 1":  {ports.TradeFilter{Before: t0.Add(-2 * time.Hour), BeforePosition: 6, Ours: &yes, Limit: 1}, []int64{5}},
 			"from inclusive, to not": {ports.TradeFilter{From: t0.Add(-4 * time.Hour), To: t0.Add(-2 * time.Hour), Limit: 100}, []int64{3, 2}},
 			"ours":                   {ports.TradeFilter{Ours: &yes, Limit: 100}, []int64{5, 3, 1}},
 			"not ours":               {ports.TradeFilter{Ours: &no, Limit: 100}, []int64{9_000_000_001, 4, 2}},

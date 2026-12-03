@@ -93,14 +93,14 @@ func (r knowledgeRepo) UpsertOutcome(_ context.Context, o domain.TradeOutcome) e
 	return nil
 }
 
-func (r knowledgeRepo) Outcomes(_ context.Context, accountID string, before time.Time, limit int) ([]domain.TradeOutcome, error) {
+func (r knowledgeRepo) Outcomes(_ context.Context, accountID string, before time.Time, beforePosition int64, limit int) ([]domain.TradeOutcome, error) {
 	defer r.lock()()
 	if r.s.KnowledgeErr != nil {
 		return nil, r.s.KnowledgeErr
 	}
 	var out []domain.TradeOutcome
 	for _, o := range r.s.know.outcomes[accountID] {
-		if before.IsZero() || o.ClosedAt.Before(before) {
+		if before.IsZero() || keysetBefore(o.ClosedAt, o.PositionID, before, beforePosition) {
 			out = append(out, o)
 		}
 	}
@@ -167,14 +167,14 @@ func (r knowledgeRepo) LatestVersion(_ context.Context, accountID string) (domai
 	return best, nil
 }
 
-func (r knowledgeRepo) Versions(_ context.Context, accountID string, limit int) ([]domain.KnowledgeVersion, error) {
+func (r knowledgeRepo) Versions(_ context.Context, accountID string, beforeSeq int64, limit int) ([]domain.KnowledgeVersion, error) {
 	defer r.lock()()
 	if r.s.KnowledgeErr != nil {
 		return nil, r.s.KnowledgeErr
 	}
 	var out []domain.KnowledgeVersion
 	for _, v := range r.s.know.versions {
-		if v.AccountID == accountID {
+		if v.AccountID == accountID && (beforeSeq <= 0 || v.Seq < beforeSeq) {
 			out = append(out, v)
 		}
 	}

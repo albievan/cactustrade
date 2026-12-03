@@ -272,13 +272,16 @@ type AgentPositions interface {
 }
 
 // TradeFilter selects an account's stored trades by their close time: From ≤ closed < To
-// (zero = no bound) and, for paging, closed < Before (zero = no bound). Ours nil = every
-// trade, true = only cactusTrade's, false = only the others (OD15). Limit caps the rows.
+// (zero = no bound) and, for paging, closed < Before (zero = no bound) — or, with
+// BeforePosition > 0, the keyset (closed, position id) < (Before, BeforePosition), so rows
+// sharing one close time are never skipped at a page boundary. Ours nil = every trade, true
+// = only cactusTrade's, false = only the others (OD15). Limit caps the rows.
 type TradeFilter struct {
-	From, To time.Time
-	Ours     *bool
-	Before   time.Time
-	Limit    int
+	From, To       time.Time
+	Ours           *bool
+	Before         time.Time
+	BeforePosition int64
+	Limit          int
 }
 
 // Trades stores the closed trades read from eToro's trade history (PLAN 6.4). They are kept
@@ -303,9 +306,11 @@ type KnowledgeRepo interface {
 	// UpsertOutcome stores a validated outcome (domain.TradeOutcome.Validate), replacing the
 	// account's outcome of the same position id. ErrNotFound when the account does not exist.
 	UpsertOutcome(ctx context.Context, o domain.TradeOutcome) error
-	// Outcomes returns the account's outcomes closed before before (zero = no bound), newest
-	// close first (ties: higher position id first), at most limit.
-	Outcomes(ctx context.Context, accountID string, before time.Time, limit int) ([]domain.TradeOutcome, error)
+	// Outcomes returns the account's outcomes newest close first (ties: higher position id
+	// first), at most limit, after the keyset (before, beforePosition): closed before before
+	// (zero = no bound), or at before with a position id below beforePosition (0 = none at
+	// before). The next page passes the last row's close time and position id.
+	Outcomes(ctx context.Context, accountID string, before time.Time, beforePosition int64, limit int) ([]domain.TradeOutcome, error)
 	// CreateVersion stores the validated version v and its records in one transaction and
 	// returns v numbered after the account's latest version (Seq, from 1). ErrInvalid for an
 	// invalid version or record or a record named twice; ErrNotFound when the account does
@@ -314,8 +319,9 @@ type KnowledgeRepo interface {
 	// LatestVersion returns the account's version with the highest Seq; ErrNotFound when it
 	// has none.
 	LatestVersion(ctx context.Context, accountID string) (domain.KnowledgeVersion, error)
-	// Versions returns the account's versions, newest (highest Seq) first, at most limit.
-	Versions(ctx context.Context, accountID string, limit int) ([]domain.KnowledgeVersion, error)
+	// Versions returns the account's versions numbered below beforeSeq (0 = no bound),
+	// newest (highest Seq) first, at most limit (the next page: the last version's Seq).
+	Versions(ctx context.Context, accountID string, beforeSeq int64, limit int) ([]domain.KnowledgeVersion, error)
 	// Records returns the track records of the account's version versionID, sorted by scope
 	// and key; ErrNotFound when the account has no such version.
 	Records(ctx context.Context, accountID, versionID string) ([]domain.TrackRecord, error)

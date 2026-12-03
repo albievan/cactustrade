@@ -25,6 +25,7 @@ import { DecisionLog } from "./pages/DecisionLog";
 import { History } from "./pages/History";
 import { Analysis } from "./pages/Analysis";
 import { RealTrading } from "./pages/RealTrading";
+import { Knowledge } from "./pages/Knowledge";
 import { Backups } from "./pages/Backups";
 import { PrefsProvider } from "./lib/prefs";
 
@@ -57,6 +58,7 @@ export function App() {
         <Route path="decisions" element={<DecisionLog />} />
         <Route path="history" element={<History />} />
         <Route path="analysis" element={<Analysis />} />
+        <Route path="knowledge" element={<Knowledge />} />
         <Route path="accounts" element={<Accounts />} />
         <Route path="real-trading" element={<RealTrading />} />
         <Route path="themes" element={<Themes />} />

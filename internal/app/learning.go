@@ -129,12 +129,10 @@ func (s *Service) Learn(ctx context.Context, accountID string) (LearnRun, error)
 		run.Why = "learning is off"
 		return run, nil
 	}
-	if s.rt.resetting.Load() {
-		run.Why = msgResetting
-		return run, nil
-	}
-	if !s.rt.claimLearn(a.ID) {
-		run.Why = "learning for this account is already running"
+	// The claim refuses while a data reset runs, and a reset refuses while a claim is held
+	// (both under rt.mu): a reset can never wipe the records under a run that then writes.
+	if why := s.rt.claimLearn(a.ID); why != "" {
+		run.Why = why
 		return run, nil
 	}
 	defer s.rt.releaseLearn(a.ID)
@@ -154,11 +152,13 @@ func (s *Service) Learn(ctx context.Context, accountID string) (LearnRun, error)
 	if run.Sync, err = s.SyncTrades(ctx, a.ID); err != nil {
 		return run, fmt.Errorf("app.Learn: syncing the closed trades first: %w", err)
 	}
-	return s.learnFrom(ctx, a, now, latest, has, run)
+	return s.learnFrom(ctx, a, now, latest, has, run, Principal{})
 }
 
 // learnFrom builds the new outcomes, folds them and stores the version (Learn's second half).
-func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time, latest domain.KnowledgeVersion, has bool, run LearnRun) (LearnRun, error) {
+// by is who started it: the zero Principal for the scheduled learning, the user for "learn
+// now" (LearnNow); it is the version's By, the audit row's actor and the event's actor.
+func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time, latest domain.KnowledgeVersion, has bool, run LearnRun, by Principal) (LearnRun, error) {
 	var prev []domain.TrackRecord
 	from := time.Time{}
 	if has {
@@ -202,6 +202,11 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 		o.LearnedAt = now
 		news = append(news, o)
 	}
+	// beginReset refuses while this run holds its claim; checked again before any write all
+	// the same (fail closed: nothing is written during a reset).
+	if s.rt.resetting.Load() {
+		return run, fmt.Errorf("app.Learn: %s: nothing stored: %w", msgResetting, domain.ErrConflict)
+	}
 	// The outcomes first: a failure from here on stores no version, and the next run folds
 	// what was stored (their LearnedAt is after the latest version).
 	for _, o := range news {
@@ -212,6 +217,10 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 	}
 	v := domain.KnowledgeVersion{
 		ID: s.d.Random.ID(), AccountID: a.ID, CreatedAt: now, Outcomes: int64(len(news)), Note: learnNote(run.Positions, learnNoteMax),
+		By: by.UserID,
+	}
+	if s.rt.resetting.Load() {
+		return run, fmt.Errorf("app.Learn: %s: no version stored: %w", msgResetting, domain.ErrConflict)
 	}
 	if v, err = s.d.Store.Knowledge().CreateVersion(ctx, v, domain.Fold(prev, news)); err != nil {
 		return run, fmt.Errorf("app.Learn: storing the knowledge version: %w", err)
@@ -219,8 +228,8 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 	run.Version = v
 	details := fmt.Sprintf("version %d (%s): %d outcome(s), %s; skipped %s; mode %s", v.Seq, v.ID, len(news),
 		learnNote(run.Positions, learnAuditMax), skippedText(run.Skipped), run.Mode)
-	s.audit(ctx, Principal{}, "knowledge.learn", a.ID, details)
-	s.emitFor(ctx, a.ID, "", "knowledge.learned", domain.SeverityInfo, "Learnt after the close on "+a.Name,
+	s.audit(ctx, by, "knowledge.learn", a.ID, details)
+	s.emitFor(ctx, a.ID, by.Username, "knowledge.learned", domain.SeverityInfo, "Learnt after the close on "+a.Name,
 		fmt.Sprintf("Knowledge version %d: %d closed trade(s) of ours added to the track records (%s mode).", v.Seq, len(news), run.Mode))
 	return run, nil
 }
@@ -319,32 +328,32 @@ func (s *Service) lastClose(m domain.Market, now time.Time) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// learnPageOf is the page size reading trades and outcomes.
+func (s *Service) learnPageOf() int {
+	if s.learnPageSize > 0 {
+		return s.learnPageSize
+	}
+	return learnPage
+}
+
 // ourTradesSince reads the account's closed trades of ours closed at or after from (zero =
-// all), oldest first, each once.
+// all), oldest first. It pages with the keyset (close time, position id), so trades sharing
+// one close time are never skipped at a page boundary, however many there are.
 func (s *Service) ourTradesSince(ctx context.Context, accountID string, from time.Time) ([]domain.Trade, error) {
-	ours := true
-	seen := map[int64]bool{}
+	ours, size := true, s.learnPageOf()
 	var out []domain.Trade
-	before := time.Time{}
+	f := ports.TradeFilter{From: from, Ours: &ours, Limit: size}
 	for {
-		page, err := s.d.Store.Trades().List(ctx, accountID, ports.TradeFilter{From: from, Before: before, Ours: &ours, Limit: learnPage})
+		page, err := s.d.Store.Trades().List(ctx, accountID, f)
 		if err != nil {
 			return nil, fmt.Errorf("reading our closed trades: %w", err)
 		}
-		added := 0
-		for _, t := range page {
-			if !seen[t.PositionID] {
-				seen[t.PositionID] = true
-				out = append(out, t)
-				added++
-			}
-		}
-		if len(page) < learnPage || added == 0 {
+		out = append(out, page...)
+		if len(page) < size {
 			break
 		}
-		// The next page starts at the oldest close read (inclusive: ties are read again and
-		// dropped above, so none is lost at a page boundary).
-		before = page[len(page)-1].ClosedAt.Add(time.Microsecond)
+		last := page[len(page)-1]
+		f.Before, f.BeforePosition = last.ClosedAt, last.PositionID
 	}
 	slices.SortFunc(out, func(a, b domain.Trade) int {
 		return cmp.Or(a.ClosedAt.Compare(b.ClosedAt), cmp.Compare(a.PositionID, b.PositionID))
@@ -353,30 +362,29 @@ func (s *Service) ourTradesSince(ctx context.Context, accountID string, from tim
 }
 
 // learntOutcomes maps the position ids of the account's stored outcomes closed at or after
-// from (zero = all) to when each was learnt.
+// from (zero = all) to when each was learnt. It pages with the keyset (close time, position
+// id), as ourTradesSince.
 func (s *Service) learntOutcomes(ctx context.Context, accountID string, from time.Time) (map[int64]time.Time, error) {
 	out := map[int64]time.Time{}
-	before := time.Time{}
+	size := s.learnPageOf()
+	var before time.Time
+	var beforePos int64
 	for {
-		page, err := s.d.Store.Knowledge().Outcomes(ctx, accountID, before, learnPage)
+		page, err := s.d.Store.Knowledge().Outcomes(ctx, accountID, before, beforePos, size)
 		if err != nil {
 			return nil, fmt.Errorf("reading the stored outcomes: %w", err)
 		}
-		added, done := 0, len(page) < learnPage
 		for _, o := range page {
 			if !from.IsZero() && o.ClosedAt.Before(from) {
-				done = true
-				break
+				return out, nil
 			}
-			if _, ok := out[o.PositionID]; !ok {
-				out[o.PositionID] = o.LearnedAt
-				added++
-			}
+			out[o.PositionID] = o.LearnedAt
 		}
-		if done || added == 0 {
+		if len(page) < size {
 			return out, nil
 		}
-		before = page[len(page)-1].ClosedAt.Add(time.Microsecond)
+		last := page[len(page)-1]
+		before, beforePos = last.ClosedAt, last.PositionID
 	}
 }
 
@@ -423,17 +431,41 @@ func skippedText(m map[domain.OutcomeSkip]int) string {
 	return strings.Join(parts, ", ")
 }
 
-func (r *runtimeState) claimLearn(accountID string) bool {
+// msgLearning is why an account's learning (or its reset) waits for the run in progress.
+const msgLearning = "learning for this account is already running"
+
+// claimLearn claims the account's learning slot; it says why not ("" = claimed): a data reset
+// runs (checked under rt.mu, as beginReset checks the claims), or the account's learning
+// runs already.
+func (r *runtimeState) claimLearn(accountID string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.resetting.Load() {
+		return msgResetting
+	}
 	if r.learning == nil {
 		r.learning = map[string]bool{}
 	}
 	if r.learning[accountID] {
-		return false
+		return msgLearning
 	}
 	r.learning[accountID] = true
-	return true
+	return ""
+}
+
+// beginReset marks a data reset as running, unless one runs already or an account's learning
+// runs (its run would write outcomes and a version folded from records the reset wipes).
+// Checked under rt.mu, as claimLearn checks resetting.
+func (r *runtimeState) beginReset() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if n := len(r.learning); n > 0 {
+		return fmt.Errorf("learning after the close runs for %d account(s): reset when it has finished (a few minutes): %w", n, domain.ErrConflict)
+	}
+	if !r.resetting.CompareAndSwap(false, true) {
+		return fmt.Errorf("%s: %w", msgResetting, domain.ErrConflict)
+	}
+	return nil
 }
 
 func (r *runtimeState) releaseLearn(accountID string) {
@@ -452,6 +484,9 @@ type learnTick struct {
 	version domain.KnowledgeVersion
 	records []domain.TrackRecord
 	err     error // the setting or the records could not be read
+	// maxPosition is the playbooks' own position cap (the aggressiveness level's MaxPosition,
+	// the same the strategy sizes with): an enlargement never passes it (CapEnlargement).
+	maxPosition domain.BasisPoints
 }
 
 // readLearning reads the account's learning setting and, unless it is off, the latest
@@ -561,9 +596,10 @@ func describeAction(a domain.LearnAction, size, after domain.Cents) string {
 // recordStep runs the step "record" for a candidate sized size (= min(suggested, sizing)),
 // right before the cost gate, the reviewer and AssessEntry. Off: no step. Observe: the step
 // passes with what learning would have done and the size is unchanged. Apply: a skip refuses
-// the candidate (ok = false); otherwise the size is scaled by the record's factor (50–150 %).
+// the candidate (ok = false); otherwise the size is scaled by the record's factor (50–150 %),
+// an enlargement capped at the playbooks' own position cap of sizing (domain.PlaybookCap).
 // dl gets the line for the decision log.
-func recordStep(lt learnTick, in domain.Instrument, c domain.Candidate, size domain.Cents, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
+func recordStep(lt learnTick, in domain.Instrument, c domain.Candidate, size, sizing domain.Cents, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
 	switch {
 	case lt.mode == domain.LearnOff:
 		return size, true
@@ -574,8 +610,12 @@ func recordStep(lt learnTick, in domain.Instrument, c domain.Candidate, size dom
 		return size, true
 	}
 	a := lt.action(in, c)
-	after := domain.ApplyFactor(size, a.FactorBp)
+	factored, capAt := domain.ApplyFactor(size, a.FactorBp), domain.PlaybookCap(sizing, lt.maxPosition)
+	after := domain.CapEnlargement(size, factored, capAt)
 	what := describeAction(a, size, after)
+	if after < factored {
+		what += fmt.Sprintf("; capped at the playbook's largest position $%s", capAt)
+	}
 	if !lt.mode.Applies() {
 		dl.learn = "observe: would " + what
 		it.pass(StepRecord, dl.learn)

@@ -127,6 +127,7 @@ func (s *Service) t212TickLocked(ctx context.Context, a domain.Account, tr *Agen
 	}
 	// What the account learnt after the close (R85), read once per tick.
 	lt := s.readLearning(ctx, a.ID)
+	lt.maxPosition = s.effectiveAggressiveness(ctx, a).Params().MaxPosition // as strategyConfig
 	if why := lt.blocksEntries(); why != "" {
 		tr.Skipped = why
 		return ""
@@ -314,7 +315,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	size := min(c.SuggestedSize, sizing)
 	// (3b) The track record (R85): skip, or a size factor of 50–150 % in apply mode; the
 	// costs, the reviewer, the fresh figures and the risk engine below see the scaled size.
-	size, ok := recordStep(lt, in, c, size, dl, it)
+	size, ok := recordStep(lt, in, c, size, sizing, dl, it)
 	if !ok {
 		dl.end(domain.DecisionRejectedRecord, "") // the decision log shows dl.learn
 		return ""

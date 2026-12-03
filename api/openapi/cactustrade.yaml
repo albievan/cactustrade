@@ -51,6 +51,7 @@ tags:
   - name: statements
   - name: analysis
   - name: backups
+  - name: knowledge
 security:
   - sessionCookie: []
   - bearerApiKey: []
@@ -943,6 +944,164 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [knowledge]
+      operationId: getKnowledge
+      summary: What the account learnt after the close — its mode, latest version and track records (view access)
+      description: |
+        Learning after the close (PLAN R85, D76–D83). After every market the account trades has
+        closed, cactusTrade folds its own closed trades into per-scope track records and stores
+        them as a numbered knowledge version. `records` are the latest version's records, each
+        with what it would do on its own (`action`: none, skip, shrink or enlarge, `factorBp`
+        50–150 %); the agent combines the records of a candidate conservatively. In `observe`
+        (the default) nothing changes an order; in `apply` a record may rank, skip or scale an
+        entry before the reviewer and the risk engine, which are unchanged. A record describes
+        past results only; it is not a forecast. `constants` are fixed in the program (D79).
+        `canLearnNow` and `learnNowReason` say whether "learn now" would be accepted;
+        `canSetMode`, `canApply` and `canReset` say what the caller may change. eToro accounts and
+        Trading 212 practice accounts.
+      responses:
+        "200":
+          description: The account's learning
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/settings:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    put:
+      tags: [knowledge]
+      operationId: setKnowledgeSettings
+      summary: Set how the account uses what it learnt — off, observe or apply (the account's owner or an admin, web session)
+      description: |
+        D76: `observe` learns and shows what learning would have done without changing an order;
+        `apply` lets the track records rank, skip and scale entries (50–150 %) inside every limit;
+        `off` neither learns nor uses records. Switching a real-money account to `apply` needs an
+        admin; switching it back is open to its owner too. The same mode again changes nothing.
+        A change is audited and announced as an event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeSettingsRequest" }
+      responses:
+        "200":
+          description: The account's learning afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/learn:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [knowledge]
+      operationId: learnKnowledgeNow
+      summary: Learn from the account's closed trades now (the account's owner or an admin, web session)
+      description: |
+        Runs the learning the scheduler runs after the close, at once — also when the account
+        has already learnt after the latest close (its closed trades not folded yet are added).
+        Refused with 409 and the reason while any market the account trades is open (or closed
+        less than 30 minutes ago), while a position or an order of cactusTrade's is open on it,
+        while learning is off or already running, and for a Trading 212 account (its learning
+        comes later). It only reads eToro's trade history; it never sends, closes or cancels an
+        order. Audited, with an event. Rate-limited like the exports (10/min).
+      responses:
+        "200":
+          description: The new knowledge version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeLearnResult" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/reset:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [knowledge]
+      operationId: resetKnowledge
+      summary: Forget the track records (the account's owner or an admin, web session; an admin on a real-money account; typed phrase)
+      description: |
+        D83: writes a new, empty knowledge version marked `reset`; the earlier versions and the
+        trade outcomes are kept for the audit. Learning starts again from the next closed trade.
+        `confirm` must be `RESET KNOWLEDGE <account name>` (400 when it is not). Refused with 409
+        while learning runs for the account. Audited, with an event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KnowledgeResetRequest" }
+      responses:
+        "200":
+          description: The account's learning afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KnowledgeStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/versions:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeVersions
+      summary: The account's knowledge versions, newest first (view access)
+      parameters:
+        - { name: beforeSeq, in: query, description: "only versions numbered below this (the next page: the last row's seq)", schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/KnowledgeVersion" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/outcomes:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeOutcomes
+      summary: The outcomes learnt from the account's closed trades, newest close first (view access)
+      description: |
+        One row per closed trade of cactusTrade's that learning used: the plan (entry, stop,
+        playbook, regime, verdict) joined with what happened (open and close rates, hold, net),
+        and the R-multiple (net ÷ the loss at the stop, in basis points of R). Past results only.
+      parameters:
+        - { name: before, in: query, description: "only outcomes closed before this time (the next page: the last row's closedAt)", schema: { type: string, format: date-time } }
+        - { name: beforePositionId, in: query, description: "with before: also the outcomes closed at before with a lower position id (the next page: the last row's positionId), so rows sharing one close time are not skipped", schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Outcomes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/KnowledgeOutcome" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/oauth/saxo/callback:
     get:
       tags: [accounts]
@@ -2142,7 +2301,7 @@ paths:
         - $ref: "#/components/parameters/AccountIdQuery"
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: before, in: query, description: "only decisions made before this time (the next page: the last row's time)", schema: { type: string, format: date-time } }
-        - { name: outcome, in: query, description: "pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed (absent = any)", schema: { type: string, maxLength: 24 } }
+        - { name: outcome, in: query, description: "pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record, ordered or order_failed (absent = any)", schema: { type: string, maxLength: 24 } }
       responses:
         "200":
           description: Decisions
@@ -4835,6 +4994,122 @@ components:
       type: object
       properties:
         reason: { type: string, maxLength: 200 }
+    LearnMode:
+      type: string
+      enum: ["off", observe, apply]
+      description: "off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)"
+    KnowledgeSettingsRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode: { $ref: "#/components/schemas/LearnMode" }
+    KnowledgeResetRequest:
+      type: object
+      required: [confirm]
+      properties:
+        confirm: { type: string, maxLength: 200, description: "RESET KNOWLEDGE <account name>" }
+    KnowledgeVersion:
+      type: object
+      description: One stored result of learning, or of a reset (an empty version; the history is kept)
+      required: [id, seq, createdAt, outcomes, reset, by, note]
+      properties:
+        id: { type: string }
+        seq: { type: integer, format: int64, description: "the account's version number, from 1" }
+        createdAt: { type: string, format: date-time }
+        outcomes: { type: integer, format: int64, description: "closed trades added to the records by this version" }
+        reset: { type: boolean }
+        by: { type: string, description: "who started it (a username; empty = the scheduled learning after the close)" }
+        note: { type: string, description: "the positions it used, or the reset" }
+    RecordAction:
+      type: string
+      enum: [none, skip, shrink, enlarge]
+      description: "what one record would do to an entry on its own: none (fewer trades than the minimum, or a score in the neutral band), skip, shrink or enlarge (by factorBp)"
+    TrackRecord:
+      type: object
+      description: The closed trades of one scope and key, summed. A record describes past results; it is not a forecast.
+      required: [scope, key, label, trades, wins, meanRBp, scoreBp, action, factorBp]
+      properties:
+        scope: { type: string, enum: [instrument, playbook_regime, direction_market] }
+        key: { type: string, description: "instrument id, playbook/regime or direction/market" }
+        label: { type: string, description: "for people: the share's symbol for an instrument record, else the key" }
+        trades: { type: integer, format: int64 }
+        wins: { type: integer, format: int64, description: "trades closed with a net gain" }
+        meanRBp: { type: integer, format: int64, description: "the average R-multiple, basis points of R (10 000 = 1 R)" }
+        scoreBp: { type: integer, format: int64, description: "the shrunk score: the R sum over trades + 20, basis points of R" }
+        action: { $ref: "#/components/schemas/RecordAction" }
+        factorBp: { type: integer, description: "the size factor this record alone gives, 5 000–15 000 (10 000 = unchanged)" }
+    KnowledgeConstants:
+      type: object
+      description: The learning parameters (D79), fixed in the program and shown read-only
+      required: [priorK, minSample, minSampleEnlarge, skipBelowBp, enlargeFromBp, enlargeFullBp, minFactorBp, maxFactorBp, eventReleaseFactorBp, eventFilingFactorBp, learnAfterCloseMinutes, scopes]
+      properties:
+        priorK: { type: integer, description: "prior strength: the score is the R sum over trades + priorK" }
+        minSample: { type: integer, description: "fewest closed trades before a record may skip or shrink" }
+        minSampleEnlarge: { type: integer, description: "fewest closed trades before a record may enlarge" }
+        skipBelowBp: { type: integer, description: "a score below this skips (basis points of R)" }
+        enlargeFromBp: { type: integer, description: "the least score that may enlarge" }
+        enlargeFullBp: { type: integer, description: "the score at which an enlargement reaches maxFactorBp" }
+        minFactorBp: { type: integer }
+        maxFactorBp: { type: integer }
+        eventReleaseFactorBp: { type: integer, description: "the factor on a day with a market-wide release (shrink only)" }
+        eventFilingFactorBp: { type: integer, description: "the factor on a day the company filed an 8-K (shrink only)" }
+        learnAfterCloseMinutes: { type: integer, description: "how long after a market's close learning may start" }
+        scopes: { type: array, items: { type: string } }
+    KnowledgeStatus:
+      type: object
+      required: [accountId, accountName, accountMode, mode, records, constants, canLearnNow, canSetMode, canApply, canReset, resetPhrase]
+      properties:
+        accountId: { type: string }
+        accountName: { type: string }
+        accountMode: { type: string, description: "demo or real" }
+        mode: { $ref: "#/components/schemas/LearnMode" }
+        modeUpdatedAt: { type: string, format: date-time, description: "absent = never set (the default, observe)" }
+        version: { $ref: "#/components/schemas/KnowledgeVersion" }
+        lastLearnedAt: { type: string, format: date-time, description: "the latest version that learnt (not a reset); absent = never" }
+        records: { type: array, items: { $ref: "#/components/schemas/TrackRecord" } }
+        constants: { $ref: "#/components/schemas/KnowledgeConstants" }
+        canLearnNow: { type: boolean, description: "learn now would be accepted now (the caller may, and it is due or due again)" }
+        learnNowReason: { type: string, description: "why learn now would be refused (absent when it would not)" }
+        canSetMode: { type: boolean, description: "the caller may switch the mode (owner or admin, web session)" }
+        canApply: { type: boolean, description: "the caller may switch to apply (on a real-money account an admin only)" }
+        canReset: { type: boolean }
+        resetPhrase: { type: string, description: "what to type to reset" }
+    KnowledgeLearnResult:
+      type: object
+      required: [version, positions, skipped]
+      properties:
+        version: { $ref: "#/components/schemas/KnowledgeVersion" }
+        positions: { type: array, items: { type: integer, format: int64 }, description: "the closed positions added" }
+        skipped:
+          type: object
+          description: closed trades of cactusTrade's not learnt from, by reason
+          additionalProperties: { type: integer }
+    KnowledgeOutcome:
+      type: object
+      description: One closed trade of cactusTrade's joined with the decision that opened it (past results only)
+      required: [positionId, instrumentId, symbol, market, direction, playbook, regime, verdict, entry, stopLoss, openRate, closeRate, openedAt, closedAt, holdSeconds, netCents, investedCents, riskCents, rBp, slippageBp, learnedAt]
+      properties:
+        positionId: { type: integer, format: int64 }
+        instrumentId: { type: integer, format: int64 }
+        symbol: { type: string }
+        market: { type: string }
+        direction: { type: string, enum: [long, short] }
+        playbook: { type: string }
+        regime: { type: string, description: "the most probable regime the decision logged (empty = none)" }
+        verdict: { type: string, description: "the reviewer's verdict (empty = not reviewed)" }
+        entry: { $ref: "#/components/schemas/Decimal" }
+        stopLoss: { $ref: "#/components/schemas/Decimal" }
+        openRate: { $ref: "#/components/schemas/Decimal" }
+        closeRate: { $ref: "#/components/schemas/Decimal" }
+        openedAt: { type: string, format: date-time }
+        closedAt: { type: string, format: date-time }
+        holdSeconds: { type: integer, format: int64 }
+        netCents: { $ref: "#/components/schemas/Cents" }
+        investedCents: { $ref: "#/components/schemas/Cents" }
+        riskCents: { $ref: "#/components/schemas/Cents" }
+        rBp: { type: integer, format: int64, description: "net ÷ the loss at the stop, basis points of R (10 000 = 1 R)" }
+        slippageBp: { type: integer, format: int64, description: "how far the open was from the planned entry, against the trade (positive = worse)" }
+        learnedAt: { type: string, format: date-time }
     ForceCloseRequest:
       type: object
       required: [password]
@@ -5044,7 +5319,7 @@ components:
         riskAllowed: { type: boolean }
         riskSizeCents: { $ref: "#/components/schemas/Cents" }
         riskReason: { type: string, description: "the risk engine's answer, or why the candidate ended before or after it" }
-        outcome: { type: string, description: "pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed" }
+        outcome: { type: string, description: "pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record (in apply mode the account's track record skipped it, R85), ordered or order_failed" }
         orderRequestId: { type: string, description: "the order's x-request-id (empty = no order)" }
         orderState: { type: string, description: "the order's state now (empty = no order)" }
     LlmCall:

@@ -407,19 +407,19 @@ func (e DataResetCheckName) Valid() bool {
 
 // Defines values for EmailSetupInputTls.
 const (
-	None     EmailSetupInputTls = "none"
-	Starttls EmailSetupInputTls = "starttls"
-	Tls      EmailSetupInputTls = "tls"
+	EmailSetupInputTlsNone     EmailSetupInputTls = "none"
+	EmailSetupInputTlsStarttls EmailSetupInputTls = "starttls"
+	EmailSetupInputTlsTls      EmailSetupInputTls = "tls"
 )
 
 // Valid indicates whether the value is a known member of the EmailSetupInputTls enum.
 func (e EmailSetupInputTls) Valid() bool {
 	switch e {
-	case None:
+	case EmailSetupInputTlsNone:
 		return true
-	case Starttls:
+	case EmailSetupInputTlsStarttls:
 		return true
-	case Tls:
+	case EmailSetupInputTlsTls:
 		return true
 	default:
 		return false
@@ -543,6 +543,45 @@ func (e HealthStatus) Valid() bool {
 	case Ok:
 		return true
 	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KnowledgeOutcomeDirection.
+const (
+	KnowledgeOutcomeDirectionLong  KnowledgeOutcomeDirection = "long"
+	KnowledgeOutcomeDirectionShort KnowledgeOutcomeDirection = "short"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeOutcomeDirection enum.
+func (e KnowledgeOutcomeDirection) Valid() bool {
+	switch e {
+	case KnowledgeOutcomeDirectionLong:
+		return true
+	case KnowledgeOutcomeDirectionShort:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LearnMode.
+const (
+	LearnModeApply   LearnMode = "apply"
+	LearnModeObserve LearnMode = "observe"
+	LearnModeOff     LearnMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the LearnMode enum.
+func (e LearnMode) Valid() bool {
+	switch e {
+	case LearnModeApply:
+		return true
+	case LearnModeObserve:
+		return true
+	case LearnModeOff:
 		return true
 	default:
 		return false
@@ -771,6 +810,30 @@ func (e RealGateState) Valid() bool {
 	case Armed:
 		return true
 	case Locked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordAction.
+const (
+	RecordActionEnlarge RecordAction = "enlarge"
+	RecordActionNone    RecordAction = "none"
+	RecordActionShrink  RecordAction = "shrink"
+	RecordActionSkip    RecordAction = "skip"
+)
+
+// Valid indicates whether the value is a known member of the RecordAction enum.
+func (e RecordAction) Valid() bool {
+	switch e {
+	case RecordActionEnlarge:
+		return true
+	case RecordActionNone:
+		return true
+	case RecordActionShrink:
+		return true
+	case RecordActionSkip:
 		return true
 	default:
 		return false
@@ -1044,6 +1107,27 @@ func (e SystemStatusDatabase) Valid() bool {
 	case Mariadb:
 		return true
 	case Sqlite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrackRecordScope.
+const (
+	TrackRecordScopeDirectionMarket TrackRecordScope = "direction_market"
+	TrackRecordScopeInstrument      TrackRecordScope = "instrument"
+	TrackRecordScopePlaybookRegime  TrackRecordScope = "playbook_regime"
+)
+
+// Valid indicates whether the value is a known member of the TrackRecordScope enum.
+func (e TrackRecordScope) Valid() bool {
+	switch e {
+	case TrackRecordScopeDirectionMarket:
+		return true
+	case TrackRecordScopeInstrument:
+		return true
+	case TrackRecordScopePlaybookRegime:
 		return true
 	default:
 		return false
@@ -2285,7 +2369,7 @@ type Decision struct {
 	// OrderState the order's state now (empty = no order)
 	OrderState string `json:"orderState"`
 
-	// Outcome pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed
+	// Outcome pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record (in apply mode the account's track record skipped it, R85), ordered or order_failed
 	Outcome  string `json:"outcome"`
 	Playbook string `json:"playbook"`
 
@@ -2839,6 +2923,174 @@ type KillRequest struct {
 	// Reason why (kept in the audit log and the event)
 	Reason *string `json:"reason,omitempty"`
 }
+
+// KnowledgeConstants The learning parameters (D79), fixed in the program and shown read-only
+type KnowledgeConstants struct {
+	// EnlargeFromBp the least score that may enlarge
+	EnlargeFromBp int `json:"enlargeFromBp"`
+
+	// EnlargeFullBp the score at which an enlargement reaches maxFactorBp
+	EnlargeFullBp int `json:"enlargeFullBp"`
+
+	// EventFilingFactorBp the factor on a day the company filed an 8-K (shrink only)
+	EventFilingFactorBp int `json:"eventFilingFactorBp"`
+
+	// EventReleaseFactorBp the factor on a day with a market-wide release (shrink only)
+	EventReleaseFactorBp int `json:"eventReleaseFactorBp"`
+
+	// LearnAfterCloseMinutes how long after a market's close learning may start
+	LearnAfterCloseMinutes int `json:"learnAfterCloseMinutes"`
+	MaxFactorBp            int `json:"maxFactorBp"`
+	MinFactorBp            int `json:"minFactorBp"`
+
+	// MinSample fewest closed trades before a record may skip or shrink
+	MinSample int `json:"minSample"`
+
+	// MinSampleEnlarge fewest closed trades before a record may enlarge
+	MinSampleEnlarge int `json:"minSampleEnlarge"`
+
+	// PriorK prior strength: the score is the R sum over trades + priorK
+	PriorK int      `json:"priorK"`
+	Scopes []string `json:"scopes"`
+
+	// SkipBelowBp a score below this skips (basis points of R)
+	SkipBelowBp int `json:"skipBelowBp"`
+}
+
+// KnowledgeLearnResult defines model for KnowledgeLearnResult.
+type KnowledgeLearnResult struct {
+	// Positions the closed positions added
+	Positions []int64 `json:"positions"`
+
+	// Skipped closed trades of cactusTrade's not learnt from, by reason
+	Skipped map[string]int `json:"skipped"`
+
+	// Version One stored result of learning, or of a reset (an empty version; the history is kept)
+	Version KnowledgeVersion `json:"version"`
+}
+
+// KnowledgeOutcome One closed trade of cactusTrade's joined with the decision that opened it (past results only)
+type KnowledgeOutcome struct {
+	// CloseRate An exact decimal (prices and units, up to 6 places)
+	CloseRate Decimal                   `json:"closeRate"`
+	ClosedAt  time.Time                 `json:"closedAt"`
+	Direction KnowledgeOutcomeDirection `json:"direction"`
+
+	// Entry An exact decimal (prices and units, up to 6 places)
+	Entry        Decimal `json:"entry"`
+	HoldSeconds  int64   `json:"holdSeconds"`
+	InstrumentId int64   `json:"instrumentId"`
+
+	// InvestedCents US dollars in cents (the eToro account currency is USD)
+	InvestedCents Cents     `json:"investedCents"`
+	LearnedAt     time.Time `json:"learnedAt"`
+	Market        string    `json:"market"`
+
+	// NetCents US dollars in cents (the eToro account currency is USD)
+	NetCents Cents `json:"netCents"`
+
+	// OpenRate An exact decimal (prices and units, up to 6 places)
+	OpenRate   Decimal   `json:"openRate"`
+	OpenedAt   time.Time `json:"openedAt"`
+	Playbook   string    `json:"playbook"`
+	PositionId int64     `json:"positionId"`
+
+	// RBp net ÷ the loss at the stop, basis points of R (10 000 = 1 R)
+	RBp int64 `json:"rBp"`
+
+	// Regime the most probable regime the decision logged (empty = none)
+	Regime string `json:"regime"`
+
+	// RiskCents US dollars in cents (the eToro account currency is USD)
+	RiskCents Cents `json:"riskCents"`
+
+	// SlippageBp how far the open was from the planned entry, against the trade (positive = worse)
+	SlippageBp int64 `json:"slippageBp"`
+
+	// StopLoss An exact decimal (prices and units, up to 6 places)
+	StopLoss Decimal `json:"stopLoss"`
+	Symbol   string  `json:"symbol"`
+
+	// Verdict the reviewer's verdict (empty = not reviewed)
+	Verdict string `json:"verdict"`
+}
+
+// KnowledgeOutcomeDirection defines model for KnowledgeOutcome.Direction.
+type KnowledgeOutcomeDirection string
+
+// KnowledgeResetRequest defines model for KnowledgeResetRequest.
+type KnowledgeResetRequest struct {
+	// Confirm RESET KNOWLEDGE <account name>
+	Confirm string `json:"confirm"`
+}
+
+// KnowledgeSettingsRequest defines model for KnowledgeSettingsRequest.
+type KnowledgeSettingsRequest struct {
+	// Mode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
+	Mode LearnMode `json:"mode"`
+}
+
+// KnowledgeStatus defines model for KnowledgeStatus.
+type KnowledgeStatus struct {
+	AccountId string `json:"accountId"`
+
+	// AccountMode demo or real
+	AccountMode string `json:"accountMode"`
+	AccountName string `json:"accountName"`
+
+	// CanApply the caller may switch to apply (on a real-money account an admin only)
+	CanApply bool `json:"canApply"`
+
+	// CanLearnNow learn now would be accepted now (the caller may, and it is due or due again)
+	CanLearnNow bool `json:"canLearnNow"`
+	CanReset    bool `json:"canReset"`
+
+	// CanSetMode the caller may switch the mode (owner or admin, web session)
+	CanSetMode bool `json:"canSetMode"`
+
+	// Constants The learning parameters (D79), fixed in the program and shown read-only
+	Constants KnowledgeConstants `json:"constants"`
+
+	// LastLearnedAt the latest version that learnt (not a reset); absent = never
+	LastLearnedAt *time.Time `json:"lastLearnedAt,omitempty"`
+
+	// LearnNowReason why learn now would be refused (absent when it would not)
+	LearnNowReason *string `json:"learnNowReason,omitempty"`
+
+	// Mode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
+	Mode LearnMode `json:"mode"`
+
+	// ModeUpdatedAt absent = never set (the default, observe)
+	ModeUpdatedAt *time.Time    `json:"modeUpdatedAt,omitempty"`
+	Records       []TrackRecord `json:"records"`
+
+	// ResetPhrase what to type to reset
+	ResetPhrase string `json:"resetPhrase"`
+
+	// Version One stored result of learning, or of a reset (an empty version; the history is kept)
+	Version *KnowledgeVersion `json:"version,omitempty"`
+}
+
+// KnowledgeVersion One stored result of learning, or of a reset (an empty version; the history is kept)
+type KnowledgeVersion struct {
+	// By who started it (a username; empty = the scheduled learning after the close)
+	By        string    `json:"by"`
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+
+	// Note the positions it used, or the reset
+	Note string `json:"note"`
+
+	// Outcomes closed trades added to the records by this version
+	Outcomes int64 `json:"outcomes"`
+	Reset    bool  `json:"reset"`
+
+	// Seq the account's version number, from 1
+	Seq int64 `json:"seq"`
+}
+
+// LearnMode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
+type LearnMode string
 
 // LiveDecision A decision of the agent with its outcome (the `decision` message)
 type LiveDecision struct {
@@ -3879,6 +4131,9 @@ type Reconciliation struct {
 	Reason string `json:"reason"`
 }
 
+// RecordAction what one record would do to an entry on its own: none (fewer trades than the minimum, or a score in the neutral band), skip, shrink or enlarge (by factorBp)
+type RecordAction string
+
 // RegimeText A market mood (regime) for people
 type RegimeText struct {
 	AgentMayDo  string `json:"agentMayDo"`
@@ -4517,6 +4772,35 @@ type ThemeShare struct {
 	Symbol       string `json:"symbol"`
 }
 
+// TrackRecord The closed trades of one scope and key, summed. A record describes past results; it is not a forecast.
+type TrackRecord struct {
+	// Action what one record would do to an entry on its own: none (fewer trades than the minimum, or a score in the neutral band), skip, shrink or enlarge (by factorBp)
+	Action RecordAction `json:"action"`
+
+	// FactorBp the size factor this record alone gives, 5 000–15 000 (10 000 = unchanged)
+	FactorBp int `json:"factorBp"`
+
+	// Key instrument id, playbook/regime or direction/market
+	Key string `json:"key"`
+
+	// Label for people: the share's symbol for an instrument record, else the key
+	Label string `json:"label"`
+
+	// MeanRBp the average R-multiple, basis points of R (10 000 = 1 R)
+	MeanRBp int64            `json:"meanRBp"`
+	Scope   TrackRecordScope `json:"scope"`
+
+	// ScoreBp the shrunk score: the R sum over trades + 20, basis points of R
+	ScoreBp int64 `json:"scoreBp"`
+	Trades  int64 `json:"trades"`
+
+	// Wins trades closed with a net gain
+	Wins int64 `json:"wins"`
+}
+
+// TrackRecordScope defines model for TrackRecord.Scope.
+type TrackRecordScope string
+
 // TradeMinimumsView defines model for TradeMinimumsView.
 type TradeMinimumsView struct {
 	// CanDecide the caller may approve the pending proposal now
@@ -4819,6 +5103,23 @@ type HistoryDays = int
 // AgentStatus defines model for AgentStatus.
 type AgentStatus = AgentStatusResult
 
+// ListKnowledgeOutcomesParams defines parameters for ListKnowledgeOutcomes.
+type ListKnowledgeOutcomesParams struct {
+	// Before only outcomes closed before this time (the next page: the last row's closedAt)
+	Before *time.Time `form:"before,omitempty" json:"before,omitempty"`
+
+	// BeforePositionId with before: also the outcomes closed at before with a lower position id (the next page: the last row's positionId), so rows sharing one close time are not skipped
+	BeforePositionId *int64 `form:"beforePositionId,omitempty" json:"beforePositionId,omitempty"`
+	Limit            *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListKnowledgeVersionsParams defines parameters for ListKnowledgeVersions.
+type ListKnowledgeVersionsParams struct {
+	// BeforeSeq only versions numbered below this (the next page: the last row's seq)
+	BeforeSeq *int64 `form:"beforeSeq,omitempty" json:"beforeSeq,omitempty"`
+	Limit     *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetRealGateParams defines parameters for GetRealGate.
 type GetRealGateParams struct {
 	// DemoAccountId the demo account the checklist is for (default: the one last armed with, else the owner's first)
@@ -4928,7 +5229,7 @@ type ListDecisionsParams struct {
 	// Before only decisions made before this time (the next page: the last row's time)
 	Before *time.Time `form:"before,omitempty" json:"before,omitempty"`
 
-	// Outcome pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed (absent = any)
+	// Outcome pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record, ordered or order_failed (absent = any)
 	Outcome *string `form:"outcome,omitempty" json:"outcome,omitempty"`
 }
 
@@ -5117,6 +5418,12 @@ type RenameAccountJSONRequestBody = RenameAccountRequest
 // SetAccountKeysJSONRequestBody defines body for SetAccountKeys for application/json ContentType.
 type SetAccountKeysJSONRequestBody = SetAccountKeysRequest
 
+// ResetKnowledgeJSONRequestBody defines body for ResetKnowledge for application/json ContentType.
+type ResetKnowledgeJSONRequestBody = KnowledgeResetRequest
+
+// SetKnowledgeSettingsJSONRequestBody defines body for SetKnowledgeSettings for application/json ContentType.
+type SetKnowledgeSettingsJSONRequestBody = KnowledgeSettingsRequest
+
 // SetPriceSourceJSONRequestBody defines body for SetPriceSource for application/json ContentType.
 type SetPriceSourceJSONRequestBody = PriceSourceRequest
 
@@ -5284,6 +5591,24 @@ type ServerInterface interface {
 	// SetAccountKeys Store the account's credentials, write-only (owner, web UI); an empty value keeps the stored one
 	// (PUT /api/v1/accounts/{accountId}/keys)
 	SetAccountKeys(w http.ResponseWriter, r *http.Request, accountId string)
+	// GetKnowledge What the account learnt after the close — its mode, latest version and track records (view access)
+	// (GET /api/v1/accounts/{accountId}/knowledge)
+	GetKnowledge(w http.ResponseWriter, r *http.Request, accountId string)
+	// LearnKnowledgeNow Learn from the account's closed trades now (the account's owner or an admin, web session)
+	// (POST /api/v1/accounts/{accountId}/knowledge/learn)
+	LearnKnowledgeNow(w http.ResponseWriter, r *http.Request, accountId string)
+	// ListKnowledgeOutcomes The outcomes learnt from the account's closed trades, newest close first (view access)
+	// (GET /api/v1/accounts/{accountId}/knowledge/outcomes)
+	ListKnowledgeOutcomes(w http.ResponseWriter, r *http.Request, accountId string, params ListKnowledgeOutcomesParams)
+	// ResetKnowledge Forget the track records (the account's owner or an admin, web session; an admin on a real-money account; typed phrase)
+	// (POST /api/v1/accounts/{accountId}/knowledge/reset)
+	ResetKnowledge(w http.ResponseWriter, r *http.Request, accountId string)
+	// SetKnowledgeSettings Set how the account uses what it learnt — off, observe or apply (the account's owner or an admin, web session)
+	// (PUT /api/v1/accounts/{accountId}/knowledge/settings)
+	SetKnowledgeSettings(w http.ResponseWriter, r *http.Request, accountId string)
+	// ListKnowledgeVersions The account's knowledge versions, newest first (view access)
+	// (GET /api/v1/accounts/{accountId}/knowledge/versions)
+	ListKnowledgeVersions(w http.ResponseWriter, r *http.Request, accountId string, params ListKnowledgeVersionsParams)
 	// SetPriceSource Choose the eToro demo account whose prices feed a Trading 212 practice account (owner, web UI, agent stopped)
 	// (PUT /api/v1/accounts/{accountId}/price-source)
 	SetPriceSource(w http.ResponseWriter, r *http.Request, accountId string)
@@ -5885,6 +6210,233 @@ func (siw *ServerInterfaceWrapper) SetAccountKeys(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetAccountKeys(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKnowledge operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledge(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LearnKnowledgeNow operation middleware
+func (siw *ServerInterfaceWrapper) LearnKnowledgeNow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LearnKnowledgeNow(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKnowledgeOutcomes operation middleware
+func (siw *ServerInterfaceWrapper) ListKnowledgeOutcomes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListKnowledgeOutcomesParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "beforePositionId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforePositionId", r.URL.Query(), &params.BeforePositionId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforePositionId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforePositionId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKnowledgeOutcomes(w, r, accountId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetKnowledge operation middleware
+func (siw *ServerInterfaceWrapper) ResetKnowledge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetKnowledge(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetKnowledgeSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetKnowledgeSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetKnowledgeSettings(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKnowledgeVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListKnowledgeVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListKnowledgeVersionsParams
+
+	// ------------- Optional query parameter "beforeSeq" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "beforeSeq", r.URL.Query(), &params.BeforeSeq, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "beforeSeq"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "beforeSeq", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKnowledgeVersions(w, r, accountId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9610,6 +10162,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/real-gate/arm", wrapper.ArmRealGate)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/accounts/{accountId}/real-gate/demo-days", wrapper.SetRealGateDemoDays)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/real-gate/disarm", wrapper.DisarmRealGate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge", wrapper.GetKnowledge)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/settings", wrapper.SetKnowledgeSettings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/learn", wrapper.LearnKnowledgeNow)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/reset", wrapper.ResetKnowledge)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/versions", wrapper.ListKnowledgeVersions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/outcomes", wrapper.ListKnowledgeOutcomes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/oauth/saxo/callback", wrapper.SaxoCallback)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/platforms", wrapper.ListPlatforms)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/overview", wrapper.GetOverview)

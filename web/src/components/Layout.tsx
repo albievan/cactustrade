@@ -21,6 +21,8 @@ const sections: { title: string; items: Item[] }[] = [
     { to: "/decisions", icon: "bi-journal-check", label: "Decision log" },
     { to: "/history", icon: "bi-clock-history", label: "History" },
     { to: "/analysis", icon: "bi-graph-up-arrow", label: "Analysis" },
+    // R85: what each account learnt after the close (its track records), per account.
+    { to: "/knowledge", icon: "bi-mortarboard", label: "Knowledge" },
     { to: "/risk", icon: "bi-shield-check", label: "Risk limits" },
     { to: "/exchanges", icon: "bi-bank", label: "Exchanges" },
   ] },

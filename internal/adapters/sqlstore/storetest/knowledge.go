@@ -41,7 +41,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if err := k.UpsertOutcome(ctx, full); err != nil {
 			t.Fatal(err)
 		}
-		got, err := k.Outcomes(ctx, acct.ID, time.Time{}, 10)
+		got, err := k.Outcomes(ctx, acct.ID, time.Time{}, 0, 10)
 		if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], full) {
 			t.Fatalf("Outcomes = %+v %v\nwant %+v", got, err, full)
 		}
@@ -54,7 +54,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if err := k.UpsertOutcome(ctx, short); err != nil {
 			t.Fatal(err)
 		}
-		got, _ = k.Outcomes(ctx, acct.ID, time.Time{}, 10)
+		got, _ = k.Outcomes(ctx, acct.ID, time.Time{}, 0, 10)
 		want := short
 		want.Symbol = strings.Repeat("S", 32)
 		if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
@@ -73,22 +73,26 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 			return out
 		}
 		for _, c := range []struct {
-			name   string
-			before time.Time
-			limit  int
-			want   []int64
+			name      string
+			before    time.Time
+			beforePos int64
+			limit     int
+			want      []int64
 		}{
-			{"newest close first, ties by position", time.Time{}, 10, []int64{9, 8, 7, 6}},
-			{"limit", time.Time{}, 2, []int64{9, 8}},
-			{"zero limit", time.Time{}, 0, []int64{}},
-			{"before (exclusive)", t0.Add(time.Hour), 10, []int64{7, 6}},
+			{"newest close first, ties by position", time.Time{}, 0, 10, []int64{9, 8, 7, 6}},
+			{"limit", time.Time{}, 0, 2, []int64{9, 8}},
+			{"zero limit", time.Time{}, 0, 0, []int64{}},
+			{"before (exclusive)", t0.Add(time.Hour), 0, 10, []int64{7, 6}},
+			// The keyset (close time, position id): the tie at +1 h below position 9 is kept.
+			{"keyset after (+1 h, 9)", t0.Add(time.Hour), 9, 10, []int64{8, 7, 6}},
+			{"keyset after (+1 h, 8)", t0.Add(time.Hour), 8, 1, []int64{7}},
 		} {
-			got, err := k.Outcomes(ctx, acct.ID, c.before, c.limit)
+			got, err := k.Outcomes(ctx, acct.ID, c.before, c.beforePos, c.limit)
 			if err != nil || !reflect.DeepEqual(ids(got), c.want) {
 				t.Errorf("Outcomes %s = %v %v, want %v", c.name, ids(got), err, c.want)
 			}
 		}
-		if got, _ := k.Outcomes(ctx, other.ID, time.Time{}, 10); len(got) != 1 || got[0].AccountID != other.ID {
+		if got, _ := k.Outcomes(ctx, other.ID, time.Time{}, 0, 10); len(got) != 1 || got[0].AccountID != other.ID {
 			t.Fatalf("other account = %+v", got)
 		}
 		if err := k.UpsertOutcome(ctx, outcome("nope", 1, t0)); !errors.Is(err, domain.ErrNotFound) {
@@ -105,7 +109,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if _, err := k.LatestVersion(ctx, acct.ID); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("latest of none: %v", err)
 		}
-		if vs, err := k.Versions(ctx, acct.ID, 10); err != nil || len(vs) != 0 {
+		if vs, err := k.Versions(ctx, acct.ID, 0, 10); err != nil || len(vs) != 0 {
 			t.Fatalf("versions of none: %+v %v", vs, err)
 		}
 		recs := []domain.TrackRecord{
@@ -141,12 +145,19 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if err != nil || o1.Seq != 1 {
 			t.Fatalf("other account's version = %+v %v", o1, err)
 		}
-		vs, err := k.Versions(ctx, acct.ID, 10)
+		vs, err := k.Versions(ctx, acct.ID, 0, 10)
 		if err != nil || len(vs) != 2 || !reflect.DeepEqual(vs[0], v2) || !reflect.DeepEqual(vs[1], v1) {
 			t.Fatalf("Versions = %+v %v", vs, err)
 		}
-		if vs, _ := k.Versions(ctx, acct.ID, 1); len(vs) != 1 || vs[0].ID != v2.ID {
+		if vs, _ := k.Versions(ctx, acct.ID, 0, 1); len(vs) != 1 || vs[0].ID != v2.ID {
 			t.Fatalf("Versions limit = %+v", vs)
+		}
+		// The next page: below the last version's number.
+		if vs, err := k.Versions(ctx, acct.ID, v2.Seq, 10); err != nil || len(vs) != 1 || vs[0].ID != v1.ID {
+			t.Fatalf("Versions before %d = %+v %v", v2.Seq, vs, err)
+		}
+		if vs, err := k.Versions(ctx, acct.ID, v1.Seq, 10); err != nil || len(vs) != 0 {
+			t.Fatalf("Versions before %d = %+v %v", v1.Seq, vs, err)
 		}
 		if _, err := k.Records(ctx, other.ID, v1.ID); !errors.Is(err, domain.ErrNotFound) {
 			t.Fatalf("records through another account: %v", err)
@@ -170,7 +181,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 				t.Errorf("%s: %v, want %v", name, err, c.want)
 			}
 		}
-		if vs, _ := k.Versions(ctx, acct.ID, 10); len(vs) != 2 {
+		if vs, _ := k.Versions(ctx, acct.ID, 0, 10); len(vs) != 2 {
 			t.Fatalf("a refused version was stored: %+v", vs)
 		}
 		if _, err := k.Records(ctx, acct.ID, "kv-x"); !errors.Is(err, domain.ErrNotFound) {
@@ -215,7 +226,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if err := s.Accounts().Delete(ctx, acct.ID); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := k.Outcomes(ctx, acct.ID, time.Time{}, 10); err != nil || len(got) != 0 {
+		if got, err := k.Outcomes(ctx, acct.ID, time.Time{}, 0, 10); err != nil || len(got) != 0 {
 			t.Fatalf("outcomes survived their account: %+v %v", got, err)
 		}
 		if _, err := k.LatestVersion(ctx, acct.ID); !errors.Is(err, domain.ErrNotFound) {
@@ -224,7 +235,7 @@ func runKnowledge(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if st, err := k.Settings(ctx, acct.ID); err != nil || st.Mode != domain.DefaultLearnMode || !st.UpdatedAt.IsZero() {
 			t.Fatalf("settings survived their account: %+v %v", st, err)
 		}
-		if got, err := k.Outcomes(ctx, other.ID, time.Time{}, 10); err != nil || len(got) != 1 {
+		if got, err := k.Outcomes(ctx, other.ID, time.Time{}, 0, 10); err != nil || len(got) != 1 {
 			t.Fatalf("another account's outcomes were deleted: %+v %v", got, err)
 		}
 		if got, err := k.Records(ctx, other.ID, "kv-o1"); err != nil || len(got) != 1 {

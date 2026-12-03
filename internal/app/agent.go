@@ -250,6 +250,7 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 	}
 	// What the account learnt after the close (R85), read once per tick.
 	lt := s.readLearning(ctx, a.ID)
+	lt.maxPosition = s.effectiveAggressiveness(ctx, a).Params().MaxPosition // as strategyConfig
 	if why := lt.blocksEntries(); why != "" {
 		tr.Skipped = why
 		return ""
@@ -383,7 +384,7 @@ type decisionLog struct {
 	d      domain.Decision
 	stored bool
 	// learn is what the track record did or would have done (R85; "" = learning is off). It
-	// leads the stored risk reason, so the decision log shows it.
+	// follows the stored risk reason, so the decision log shows it.
 	learn string
 }
 
@@ -416,11 +417,14 @@ func (s *Service) finishDecision(ctx context.Context, dl *decisionLog, it *Instr
 	if dl.d.Outcome == "" || dl.d.Outcome == domain.DecisionPending {
 		dl.end(domain.DecisionOrderFailed, "the decision ended without an outcome")
 	}
+	// What learning did follows the risk engine's reason (review of 85.1–85.8): the stored
+	// reason is cut at domain.MaxDecisionReason bytes (Clip), and the cut must fall on the record's
+	// text, never on the risk engine's.
 	if dl.learn != "" {
 		if dl.d.Risk.Reason == "" {
 			dl.d.Risk.Reason = "record: " + dl.learn
 		} else {
-			dl.d.Risk.Reason = "record: " + dl.learn + "; " + dl.d.Risk.Reason
+			dl.d.Risk.Reason += "; record: " + dl.learn
 		}
 	}
 	wctx := context.WithoutCancel(ctx)
@@ -449,7 +453,7 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	// (3b) The track record (R85): in apply mode it may skip the candidate or scale its size
 	// by 50–150 %; everything after (costs, the reviewer, fresh prices, reservations and the
 	// risk engine) sees the scaled size and is unchanged (D77).
-	size, ok := recordStep(lt, in, c, size, dl, it)
+	size, ok := recordStep(lt, in, c, size, sizing, dl, it)
 	if !ok {
 		dl.end(domain.DecisionRejectedRecord, "") // the decision log shows dl.learn
 		return ""

@@ -74,7 +74,10 @@ func (r trades) List(ctx context.Context, accountID string, f ports.TradeFilter)
 	if !f.To.IsZero() {
 		q, args = q+" AND closed_at < ?", append(args, us(f.To))
 	}
-	if !f.Before.IsZero() {
+	switch {
+	case !f.Before.IsZero() && f.BeforePosition > 0:
+		q, args = q+" AND (closed_at < ? OR (closed_at = ? AND position_id < ?))", append(args, us(f.Before), us(f.Before), f.BeforePosition)
+	case !f.Before.IsZero():
 		q, args = q+" AND closed_at < ?", append(args, us(f.Before))
 	}
 	if f.Ours != nil {

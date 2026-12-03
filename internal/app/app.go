@@ -140,6 +140,9 @@ type Service struct {
 	startedAt time.Time
 	dummyHash string // verified against when a username is unknown (equal timing)
 	oauth     *oauthStates
+	// learnPageSize replaces learnPage in tests (0 = learnPage): paging with many rows
+	// sharing one close time.
+	learnPageSize int
 	// evalOverride replaces the strategy in scanner tests.
 	evalOverride func(domain.InstrumentID, []domain.Candle) strategy.Decision
 	// evalConfigOverride replaces the strategy in tests that look at the account's strategy

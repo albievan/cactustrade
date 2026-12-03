@@ -811,6 +811,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{accountId}/knowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the account learnt after the close — its mode, latest version and track records (view access)
+         * @description Learning after the close (PLAN R85, D76–D83). After every market the account trades has
+         *     closed, cactusTrade folds its own closed trades into per-scope track records and stores
+         *     them as a numbered knowledge version. `records` are the latest version's records, each
+         *     with what it would do on its own (`action`: none, skip, shrink or enlarge, `factorBp`
+         *     50–150 %); the agent combines the records of a candidate conservatively. In `observe`
+         *     (the default) nothing changes an order; in `apply` a record may rank, skip or scale an
+         *     entry before the reviewer and the risk engine, which are unchanged. A record describes
+         *     past results only; it is not a forecast. `constants` are fixed in the program (D79).
+         *     `canLearnNow` and `learnNowReason` say whether "learn now" would be accepted;
+         *     `canSetMode`, `canApply` and `canReset` say what the caller may change. eToro accounts and
+         *     Trading 212 practice accounts.
+         */
+        get: operations["getKnowledge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how the account uses what it learnt — off, observe or apply (the account's owner or an admin, web session)
+         * @description D76: `observe` learns and shows what learning would have done without changing an order;
+         *     `apply` lets the track records rank, skip and scale entries (50–150 %) inside every limit;
+         *     `off` neither learns nor uses records. Switching a real-money account to `apply` needs an
+         *     admin; switching it back is open to its owner too. The same mode again changes nothing.
+         *     A change is audited and announced as an event.
+         */
+        put: operations["setKnowledgeSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/learn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learn from the account's closed trades now (the account's owner or an admin, web session)
+         * @description Runs the learning the scheduler runs after the close, at once — also when the account
+         *     has already learnt after the latest close (its closed trades not folded yet are added).
+         *     Refused with 409 and the reason while any market the account trades is open (or closed
+         *     less than 30 minutes ago), while a position or an order of cactusTrade's is open on it,
+         *     while learning is off or already running, and for a Trading 212 account (its learning
+         *     comes later). It only reads eToro's trade history; it never sends, closes or cancels an
+         *     order. Audited, with an event. Rate-limited like the exports (10/min).
+         */
+        post: operations["learnKnowledgeNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget the track records (the account's owner or an admin, web session; an admin on a real-money account; typed phrase)
+         * @description D83: writes a new, empty knowledge version marked `reset`; the earlier versions and the
+         *     trade outcomes are kept for the audit. Learning starts again from the next closed trade.
+         *     `confirm` must be `RESET KNOWLEDGE <account name>` (400 when it is not). Refused with 409
+         *     while learning runs for the account. Audited, with an event.
+         */
+        post: operations["resetKnowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /** The account's knowledge versions, newest first (view access) */
+        get: operations["listKnowledgeVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The outcomes learnt from the account's closed trades, newest close first (view access)
+         * @description One row per closed trade of cactusTrade's that learning used: the plan (entry, stop,
+         *     playbook, regime, verdict) joined with what happened (open and close rates, hold, net),
+         *     and the R-multiple (net ÷ the loss at the stop, in basis points of R). Past results only.
+         */
+        get: operations["listKnowledgeOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/saxo/callback": {
         parameters: {
             query?: never;
@@ -4377,6 +4531,178 @@ export interface components {
         DisarmRealRequest: {
             reason?: string;
         };
+        /**
+         * @description off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
+         * @enum {string}
+         */
+        LearnMode: "off" | "observe" | "apply";
+        KnowledgeSettingsRequest: {
+            mode: components["schemas"]["LearnMode"];
+        };
+        KnowledgeResetRequest: {
+            /** @description RESET KNOWLEDGE <account name> */
+            confirm: string;
+        };
+        /** @description One stored result of learning, or of a reset (an empty version; the history is kept) */
+        KnowledgeVersion: {
+            id: string;
+            /**
+             * Format: int64
+             * @description the account's version number, from 1
+             */
+            seq: number;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: int64
+             * @description closed trades added to the records by this version
+             */
+            outcomes: number;
+            reset: boolean;
+            /** @description who started it (a username; empty = the scheduled learning after the close) */
+            by: string;
+            /** @description the positions it used, or the reset */
+            note: string;
+        };
+        /**
+         * @description what one record would do to an entry on its own: none (fewer trades than the minimum, or a score in the neutral band), skip, shrink or enlarge (by factorBp)
+         * @enum {string}
+         */
+        RecordAction: "none" | "skip" | "shrink" | "enlarge";
+        /** @description The closed trades of one scope and key, summed. A record describes past results; it is not a forecast. */
+        TrackRecord: {
+            /** @enum {string} */
+            scope: "instrument" | "playbook_regime" | "direction_market";
+            /** @description instrument id, playbook/regime or direction/market */
+            key: string;
+            /** @description for people: the share's symbol for an instrument record, else the key */
+            label: string;
+            /** Format: int64 */
+            trades: number;
+            /**
+             * Format: int64
+             * @description trades closed with a net gain
+             */
+            wins: number;
+            /**
+             * Format: int64
+             * @description the average R-multiple, basis points of R (10 000 = 1 R)
+             */
+            meanRBp: number;
+            /**
+             * Format: int64
+             * @description the shrunk score: the R sum over trades + 20, basis points of R
+             */
+            scoreBp: number;
+            action: components["schemas"]["RecordAction"];
+            /** @description the size factor this record alone gives, 5 000–15 000 (10 000 = unchanged) */
+            factorBp: number;
+        };
+        /** @description The learning parameters (D79), fixed in the program and shown read-only */
+        KnowledgeConstants: {
+            /** @description prior strength: the score is the R sum over trades + priorK */
+            priorK: number;
+            /** @description fewest closed trades before a record may skip or shrink */
+            minSample: number;
+            /** @description fewest closed trades before a record may enlarge */
+            minSampleEnlarge: number;
+            /** @description a score below this skips (basis points of R) */
+            skipBelowBp: number;
+            /** @description the least score that may enlarge */
+            enlargeFromBp: number;
+            /** @description the score at which an enlargement reaches maxFactorBp */
+            enlargeFullBp: number;
+            minFactorBp: number;
+            maxFactorBp: number;
+            /** @description the factor on a day with a market-wide release (shrink only) */
+            eventReleaseFactorBp: number;
+            /** @description the factor on a day the company filed an 8-K (shrink only) */
+            eventFilingFactorBp: number;
+            /** @description how long after a market's close learning may start */
+            learnAfterCloseMinutes: number;
+            scopes: string[];
+        };
+        KnowledgeStatus: {
+            accountId: string;
+            accountName: string;
+            /** @description demo or real */
+            accountMode: string;
+            mode: components["schemas"]["LearnMode"];
+            /**
+             * Format: date-time
+             * @description absent = never set (the default, observe)
+             */
+            modeUpdatedAt?: string;
+            version?: components["schemas"]["KnowledgeVersion"];
+            /**
+             * Format: date-time
+             * @description the latest version that learnt (not a reset); absent = never
+             */
+            lastLearnedAt?: string;
+            records: components["schemas"]["TrackRecord"][];
+            constants: components["schemas"]["KnowledgeConstants"];
+            /** @description learn now would be accepted now (the caller may, and it is due or due again) */
+            canLearnNow: boolean;
+            /** @description why learn now would be refused (absent when it would not) */
+            learnNowReason?: string;
+            /** @description the caller may switch the mode (owner or admin, web session) */
+            canSetMode: boolean;
+            /** @description the caller may switch to apply (on a real-money account an admin only) */
+            canApply: boolean;
+            canReset: boolean;
+            /** @description what to type to reset */
+            resetPhrase: string;
+        };
+        KnowledgeLearnResult: {
+            version: components["schemas"]["KnowledgeVersion"];
+            /** @description the closed positions added */
+            positions: number[];
+            /** @description closed trades of cactusTrade's not learnt from, by reason */
+            skipped: {
+                [key: string]: number;
+            };
+        };
+        /** @description One closed trade of cactusTrade's joined with the decision that opened it (past results only) */
+        KnowledgeOutcome: {
+            /** Format: int64 */
+            positionId: number;
+            /** Format: int64 */
+            instrumentId: number;
+            symbol: string;
+            market: string;
+            /** @enum {string} */
+            direction: "long" | "short";
+            playbook: string;
+            /** @description the most probable regime the decision logged (empty = none) */
+            regime: string;
+            /** @description the reviewer's verdict (empty = not reviewed) */
+            verdict: string;
+            entry: components["schemas"]["Decimal"];
+            stopLoss: components["schemas"]["Decimal"];
+            openRate: components["schemas"]["Decimal"];
+            closeRate: components["schemas"]["Decimal"];
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: string;
+            /** Format: int64 */
+            holdSeconds: number;
+            netCents: components["schemas"]["Cents"];
+            investedCents: components["schemas"]["Cents"];
+            riskCents: components["schemas"]["Cents"];
+            /**
+             * Format: int64
+             * @description net ÷ the loss at the stop, basis points of R (10 000 = 1 R)
+             */
+            rBp: number;
+            /**
+             * Format: int64
+             * @description how far the open was from the planned entry, against the trade (positive = worse)
+             */
+            slippageBp: number;
+            /** Format: date-time */
+            learnedAt: string;
+        };
         ForceCloseRequest: {
             /** @description the caller's current password (never logged or stored) */
             password: string;
@@ -4631,7 +4957,7 @@ export interface components {
             riskSizeCents: components["schemas"]["Cents"];
             /** @description the risk engine's answer, or why the candidate ended before or after it */
             riskReason: string;
-            /** @description pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed */
+            /** @description pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record (in apply mode the account's track record skipped it, R85), ordered or order_failed */
             outcome: string;
             /** @description the order's x-request-id (empty = no order) */
             orderRequestId: string;
@@ -6653,6 +6979,180 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's learning */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    setKnowledgeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The account's learning afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    learnKnowledgeNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new knowledge version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeLearnResult"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    resetKnowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeResetRequest"];
+            };
+        };
+        responses: {
+            /** @description The account's learning afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeStatus"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listKnowledgeVersions: {
+        parameters: {
+            query?: {
+                /** @description only versions numbered below this (the next page: the last row's seq) */
+                beforeSeq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeVersion"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listKnowledgeOutcomes: {
+        parameters: {
+            query?: {
+                /** @description only outcomes closed before this time (the next page: the last row's closedAt) */
+                before?: string;
+                /** @description with before: also the outcomes closed at before with a lower position id (the next page: the last row's positionId), so rows sharing one close time are not skipped */
+                beforePositionId?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Outcomes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeOutcome"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     saxoCallback: {
         parameters: {
             query?: {
@@ -8169,7 +8669,7 @@ export interface operations {
                 limit?: number;
                 /** @description only decisions made before this time (the next page: the last row's time) */
                 before?: string;
-                /** @description pending, rejected_reviewer, rejected_cost, rejected_risk, ordered or order_failed (absent = any) */
+                /** @description pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record, ordered or order_failed (absent = any) */
                 outcome?: string;
             };
             header?: never;

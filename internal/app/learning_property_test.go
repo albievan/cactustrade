@@ -214,7 +214,7 @@ func TestLearningWithinLimits(t *testing.T) {
 	for name, n := range map[string]int{
 		"eToro enlarged orders": eto.enlarged, "eToro shrinks": eto.shrinks, "eToro skips": eto.skips,
 		"Trading 212 enlarged buys": t212.enlarged, "Trading 212 shrinks": t212.shrinks, "Trading 212 skips": t212.skips,
-		"enlarged pairs": pairs.pairsEnlarged,
+		"enlarged pairs": pairs.pairsEnlarged, "pairs entered only with learning": pairs.pairsOnlyWithLearning,
 	} {
 		if n == 0 && !t.Failed() {
 			t.Errorf("never exercised: %s", name)
@@ -232,7 +232,8 @@ func learnPair(t *testing.T, seed uint64) (enlarged, only bool) {
 	t.Helper()
 	var (
 		amounts   [2]domain.Cents
-		requested domain.Cents // min(suggested, min(budget, equity)): what learning off asks for
+		requested domain.Cents // min(suggested, sizing): what learning off asks for
+		sizing    domain.Cents // min(budget, equity): what the strategy sizes from
 		act       domain.LearnAction
 	)
 	for i, mode := range []domain.LearnMode{domain.LearnOff, domain.LearnApply} {
@@ -270,7 +271,20 @@ func learnPair(t *testing.T, seed uint64) (enlarged, only bool) {
 		c.SuggestedSize = 1 + domain.Cents(r.Int64N(int64(l.TradingBudget)*2))
 		pl := newPropLearn(r, []domain.InstrumentID{instNYSE})
 		c.RegimeProbs = pl.regime(r)
-		if r.IntN(2) == 0 {
+		// Every fourth pair sits at the cost gate (review of 85.1–85.8, minor 7): the gross
+		// gain at the target is 8 cents against the simulated broker's 10 cents of costs, so
+		// learning off is refused by the costs, and records that enlarge every scope (+1 R
+		// over 40 trades: 150 %) may take it over the gate. The order learning alone sends is
+		// then checked like any other.
+		nearCost := seed%4 == 0
+		if nearCost {
+			c.SuggestedSize = domain.Cents(8 * int64(c.Entry) / (3 * int64(dist)))
+			pl.records = nil
+			for _, ref := range domain.LearnRefs(c.Instrument, c.Playbook, domain.LoggedRegime(c.RegimeProbs), c.Direction, domain.MarketNYSE) {
+				pl.records = append(pl.records, domain.TrackRecord{Scope: ref.Scope, Key: ref.Key, N: 40, Wins: 30, SumRbp: 10_000 * (40 + domain.LearnPriorK)})
+			}
+		}
+		if r.IntN(2) == 0 && !nearCost {
 			v, verr := (&propScenario{r: r}).verdict(context.Background(), ports.ReviewInput{})
 			ae.reviewing(t, func(context.Context, ports.ReviewInput) (domain.Verdict, error) { return v, verr })
 		}
@@ -307,7 +321,8 @@ func learnPair(t *testing.T, seed uint64) (enlarged, only bool) {
 				t.Fatalf("seed %d %s: short $%s above %d bp of the budget $%s", seed, mode, in.Amount, l.MaxShort, budget)
 			}
 		}
-		requested = min(c.SuggestedSize, min(l.TradingBudget, eq))
+		sizing = min(l.TradingBudget, eq)
+		requested = min(c.SuggestedSize, sizing)
 		act = domain.LearnDecide(pl.records, domain.LearnRefs(c.Instrument, c.Playbook, domain.LoggedRegime(c.RegimeProbs), c.Direction, domain.MarketNYSE))
 	}
 	off, on := amounts[0], amounts[1]
@@ -322,6 +337,9 @@ func learnPair(t *testing.T, seed uint64) (enlarged, only bool) {
 		// 150 % of the amount without learning, plus the reviewer's proportional cut rounded
 		// down once on each side (at most 1.5 cents).
 		t.Fatalf("seed %d: $%s with learning, $%s without (%+v)", seed, on, off, act)
+	case on > requested && on > domain.PlaybookCap(sizing, domain.DefaultAggressiveness.Params().MaxPosition):
+		// An enlargement never passes the playbooks' own position cap (CapEnlargement).
+		t.Fatalf("seed %d: $%s with learning is above the playbook cap of $%s", seed, on, sizing)
 	}
 	return on > off && off > 0, off == 0 && on > 0
 }

@@ -272,8 +272,8 @@ func (s *Service) ResetAllData(ctx context.Context, p Principal, confirm, passwo
 	if err := s.checkPassword(ctx, p, password, "all accounts", "data.reset_refused"); err != nil {
 		return DataResetResult{}, err
 	}
-	if !s.rt.resetting.CompareAndSwap(false, true) {
-		return DataResetResult{}, fmt.Errorf("%s: %w", msgResetting, domain.ErrConflict)
+	if err := s.rt.beginReset(); err != nil {
+		return DataResetResult{}, err
 	}
 	defer s.rt.resetting.Store(false)
 	// Once authorized, the reset runs to the end even if the caller goes away.

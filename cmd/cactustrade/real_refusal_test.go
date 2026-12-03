@@ -158,6 +158,13 @@ var modeSites = map[string][]string{
 		`case !isRealAccount(a):`,        // realEntryBlocked (7.22): only a real account may have real entries
 		`if err := s.riskLimitsFor(ctx, a).ValidateFor(domain.ModeReal); err != nil {`, // realEntryBlocked: limits within the real ceilings
 	},
+	// Learning (R85, D76): a real-money account needs an admin to switch apply on or reset
+	// its records (only narrows who may); the other line compares learning modes, not
+	// trading modes.
+	"internal/app/learning_view.go": {
+		`return v.Mode == domain.ModeReal && p.Role != domain.RoleAdmin`, // knowledgeAdminOnly: narrows
+		`if old.Mode != mode {`, // SetLearnMode: the learning mode changed (not a trading mode)
+	},
 	// The data reset (R49): it only reads gates and evidence, latches disarms and refuses.
 	"internal/app/data_reset.go": {
 		`if isRealAccount(a) {`,  // dataResetFacts: a stored-armed gate refuses the reset

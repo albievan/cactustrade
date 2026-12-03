@@ -52,7 +52,7 @@ func (r tradeRepo) List(_ context.Context, accountID string, f ports.TradeFilter
 		switch {
 		case !f.From.IsZero() && t.ClosedAt.Before(f.From),
 			!f.To.IsZero() && !t.ClosedAt.Before(f.To),
-			!f.Before.IsZero() && !t.ClosedAt.Before(f.Before),
+			!f.Before.IsZero() && !keysetBefore(t.ClosedAt, t.PositionID, f.Before, f.BeforePosition),
 			f.Ours != nil && t.Ours != *f.Ours:
 			continue
 		}
@@ -76,4 +76,11 @@ func (r tradeRepo) LastClosedAt(_ context.Context, accountID string) (time.Time,
 		}
 	}
 	return last, nil
+}
+
+// keysetBefore reports whether (at, pos) sorts after the keyset (before, beforePos) newest
+// first: closed before before, or at before with a lower position id (beforePos 0 = none at
+// before).
+func keysetBefore(at time.Time, pos int64, before time.Time, beforePos int64) bool {
+	return at.Before(before) || (beforePos > 0 && at.Equal(before) && pos < beforePos)
 }
