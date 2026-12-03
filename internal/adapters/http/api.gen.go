@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for AccountAccess.
@@ -1061,6 +1062,36 @@ func (e TradingMode) Valid() bool {
 	case Demo:
 		return true
 	case Real:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpgradeJobState.
+const (
+	UpgradeJobStateBackingUp   UpgradeJobState = "backing_up"
+	UpgradeJobStateChecking    UpgradeJobState = "checking"
+	UpgradeJobStateDownloading UpgradeJobState = "downloading"
+	UpgradeJobStateFailed      UpgradeJobState = "failed"
+	UpgradeJobStateInstalling  UpgradeJobState = "installing"
+	UpgradeJobStateRestarting  UpgradeJobState = "restarting"
+)
+
+// Valid indicates whether the value is a known member of the UpgradeJobState enum.
+func (e UpgradeJobState) Valid() bool {
+	switch e {
+	case UpgradeJobStateBackingUp:
+		return true
+	case UpgradeJobStateChecking:
+		return true
+	case UpgradeJobStateDownloading:
+		return true
+	case UpgradeJobStateFailed:
+		return true
+	case UpgradeJobStateInstalling:
+		return true
+	case UpgradeJobStateRestarting:
 		return true
 	default:
 		return false
@@ -4225,6 +4256,12 @@ type SmtpPreset struct {
 	Tls   string `json:"tls"`
 }
 
+// StartUpgradeRequest defines model for StartUpgradeRequest.
+type StartUpgradeRequest struct {
+	// Version the release to install (default: the newest)
+	Version *string `json:"version,omitempty"`
+}
+
 // StatementAccountRef defines model for StatementAccountRef.
 type StatementAccountRef struct {
 	Id   string      `json:"id"`
@@ -4507,6 +4544,64 @@ type UpdateUserRequest struct {
 	LastName *string `json:"lastName,omitempty"`
 	Password *string `json:"password,omitempty"`
 	Role     *Role   `json:"role,omitempty"`
+}
+
+// UpgradeJob defines model for UpgradeJob.
+type UpgradeJob struct {
+	// Backup the database backup taken first
+	Backup *string `json:"backup,omitempty"`
+	By     string  `json:"by"`
+
+	// Done bytes downloaded
+	Done  *int64  `json:"done,omitempty"`
+	Error *string `json:"error,omitempty"`
+	From  string  `json:"from"`
+
+	// Previous where the previous program is kept
+	Previous  *string         `json:"previous,omitempty"`
+	StartedAt time.Time       `json:"startedAt"`
+	State     UpgradeJobState `json:"state"`
+
+	// To the new version
+	To *string `json:"to,omitempty"`
+
+	// Total the program's size (0 = unknown)
+	Total *int64 `json:"total,omitempty"`
+}
+
+// UpgradeJobState defines model for UpgradeJob.State.
+type UpgradeJobState string
+
+// UpgradeStatus defines model for UpgradeStatus.
+type UpgradeStatus struct {
+	// Asset the release file for this system (cactustrade-<os>-<arch>[.exe])
+	Asset string `json:"asset"`
+
+	// BackupReady the backup taken before an upgrade can be taken
+	BackupReady bool   `json:"backupReady"`
+	Build       string `json:"build"`
+
+	// CanInstall this program can be replaced here
+	CanInstall bool `json:"canInstall"`
+
+	// Current this version
+	Current string      `json:"current"`
+	Job     *UpgradeJob `json:"job,omitempty"`
+
+	// Latest the newest published release (absent when unknown)
+	Latest *string `json:"latest,omitempty"`
+
+	// LatestError why the newest release is unknown
+	LatestError *string `json:"latestError,omitempty"`
+
+	// Newer latest is newer than current
+	Newer bool `json:"newer"`
+
+	// Reason why it cannot (a container
+	Reason *string `json:"reason,omitempty"`
+
+	// Trading what holds an upgrade back now, one line per account (empty = nothing)
+	Trading []string `json:"trading"`
 }
 
 // UsdCost US dollars to the micro-dollar (absent = unknown, OD13)
@@ -4993,6 +5088,23 @@ type ListLogsParams struct {
 // ListLogsParamsLevel defines parameters for ListLogs.
 type ListLogsParamsLevel string
 
+// GetUpgradeStatusParams defines parameters for GetUpgradeStatus.
+type GetUpgradeStatusParams struct {
+	Refresh *bool `form:"refresh,omitempty" json:"refresh,omitempty"`
+}
+
+// UploadUpgradeMultipartBody defines parameters for UploadUpgrade.
+type UploadUpgradeMultipartBody struct {
+	// Program cactustrade-<os>-<arch>[.exe]
+	Program openapi_types.File `json:"program"`
+
+	// Sig SHA256SUMS.sig
+	Sig openapi_types.File `json:"sig"`
+
+	// Sums SHA256SUMS
+	Sums openapi_types.File `json:"sums"`
+}
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = CreateAccountRequest
 
@@ -5118,6 +5230,12 @@ type UpdateStatementScheduleJSONRequestBody = StatementScheduleInput
 
 // ResetAllDataJSONRequestBody defines body for ResetAllData for application/json ContentType.
 type ResetAllDataJSONRequestBody = DataResetRequest
+
+// StartUpgradeJSONRequestBody defines body for StartUpgrade for application/json ContentType.
+type StartUpgradeJSONRequestBody = StartUpgradeRequest
+
+// UploadUpgradeMultipartRequestBody defines body for UploadUpgrade for multipart/form-data ContentType.
+type UploadUpgradeMultipartRequestBody UploadUpgradeMultipartBody
 
 // CreateThemeJSONRequestBody defines body for CreateTheme for application/json ContentType.
 type CreateThemeJSONRequestBody = ThemeInput
@@ -5529,6 +5647,15 @@ type ServerInterface interface {
 	// GetSystemStatus Version, trading mode and agent state (viewer)
 	// (GET /api/v1/system/status)
 	GetSystemStatus(w http.ResponseWriter, r *http.Request)
+	// GetUpgradeStatus Whether a newer release exists and can be installed now (admin, web UI)
+	// (GET /api/v1/system/upgrade)
+	GetUpgradeStatus(w http.ResponseWriter, r *http.Request, params GetUpgradeStatusParams)
+	// StartUpgrade Download, check and install a newer release, then restart (admin, web session only)
+	// (POST /api/v1/system/upgrade)
+	StartUpgrade(w http.ResponseWriter, r *http.Request)
+	// UploadUpgrade Install a release sent from the browser (admin, web session only; a server without internet access)
+	// (POST /api/v1/system/upgrade/upload)
+	UploadUpgrade(w http.ResponseWriter, r *http.Request)
 	// ListThemes The current account's themes (view)
 	// (GET /api/v1/themes)
 	ListThemes(w http.ResponseWriter, r *http.Request)
@@ -8778,6 +8905,67 @@ func (siw *ServerInterfaceWrapper) GetSystemStatus(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetUpgradeStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetUpgradeStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetUpgradeStatusParams
+
+	// ------------- Optional query parameter "refresh" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "refresh", r.URL.Query(), &params.Refresh, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "refresh"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "refresh", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUpgradeStatus(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartUpgrade operation middleware
+func (siw *ServerInterfaceWrapper) StartUpgrade(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartUpgrade(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadUpgrade operation middleware
+func (siw *ServerInterfaceWrapper) UploadUpgrade(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadUpgrade(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListThemes operation middleware
 func (siw *ServerInterfaceWrapper) ListThemes(w http.ResponseWriter, r *http.Request) {
 
@@ -9451,6 +9639,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/logs", wrapper.ListLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/reload", wrapper.ReloadSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/restart", wrapper.RestartServer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/upgrade", wrapper.GetUpgradeStatus)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/upgrade", wrapper.StartUpgrade)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/upgrade/upload", wrapper.UploadUpgrade)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/data-reset", wrapper.GetDataResetPreview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/data-reset", wrapper.ResetAllData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/events", wrapper.ListEvents)

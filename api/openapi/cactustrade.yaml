@@ -1485,6 +1485,87 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/system/upgrade:
+    get:
+      tags: [system]
+      operationId: getUpgradeStatus
+      summary: Whether a newer release exists and can be installed now (admin, web UI)
+      description: |
+        This version and system, the newest GitHub release (cached for 10 minutes unless
+        `refresh`), whether this program can be replaced here (not in a container, a release
+        key built in, a folder it may write), what holds an upgrade back now (accounts
+        trading, orders in flight) and the running upgrade's progress.
+      parameters:
+        - { name: refresh, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: The upgrade status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpgradeStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [system]
+      operationId: startUpgrade
+      summary: Download, check and install a newer release, then restart (admin, web session only)
+      description: |
+        Refused (409) while an account is trading or an order is in flight, while another
+        upgrade runs, without backups set up, or when the release is not newer; 503 in a
+        container or without a release key. The job then downloads the release for this
+        system, checks the signature of SHA256SUMS (the built-in release key), the program's
+        checksum and its version, takes a database backup, checks again that nothing trades,
+        keeps the running program as cactustrade.old (cactustrade.old.exe) and restarts with
+        the new one. Follow it with GET.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StartUpgradeRequest" }
+      responses:
+        "202":
+          description: The upgrade started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpgradeJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/system/upgrade/upload:
+    post:
+      tags: [system]
+      operationId: uploadUpgrade
+      summary: Install a release sent from the browser (admin, web session only; a server without internet access)
+      description: |
+        The program for this system with its release's SHA256SUMS and SHA256SUMS.sig, checked
+        exactly like a download (never an unsigned file); at most 256 MiB. Answers once the
+        program is installed and the restart begins, or 400 with why it was refused.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [program, sums, sig]
+              properties:
+                program: { type: string, format: binary, description: "cactustrade-<os>-<arch>[.exe]" }
+                sums: { type: string, format: binary, description: SHA256SUMS }
+                sig: { type: string, format: binary, description: SHA256SUMS.sig }
+      responses:
+        "202":
+          description: Installed; restarting
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UpgradeJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/system/data-reset:
     get:
       tags: [system]
@@ -5106,6 +5187,43 @@ components:
         flattenAt: { type: string, format: date-time, description: "cactusTrade's positions of this market are closed from then on" }
         toNoEntrySeconds: { type: integer, format: int64, description: "seconds until noEntryAt (0 = passed or not trading)" }
         toFlattenSeconds: { type: integer, format: int64, description: "seconds until flattenAt (0 = passed or not trading)" }
+    UpgradeStatus:
+      type: object
+      required: [current, build, asset, newer, canInstall, trading, backupReady]
+      properties:
+        current: { type: string, description: this version }
+        build: { type: string }
+        asset: { type: string, description: "the release file for this system (cactustrade-<os>-<arch>[.exe])" }
+        latest: { type: string, description: the newest published release (absent when unknown) }
+        latestError: { type: string, description: why the newest release is unknown }
+        newer: { type: boolean, description: latest is newer than current }
+        canInstall: { type: boolean, description: this program can be replaced here }
+        reason: { type: string, description: why it cannot (a container, no release key, a folder it may not write) }
+        trading:
+          type: array
+          items: { type: string }
+          description: what holds an upgrade back now, one line per account (empty = nothing)
+        backupReady: { type: boolean, description: the backup taken before an upgrade can be taken }
+        job: { $ref: "#/components/schemas/UpgradeJob" }
+    UpgradeJob:
+      type: object
+      required: [state, from, by, startedAt]
+      properties:
+        state: { type: string, enum: [downloading, checking, backing_up, installing, restarting, failed] }
+        from: { type: string }
+        to: { type: string, description: the new version, once known }
+        done: { type: integer, format: int64, description: bytes downloaded }
+        total: { type: integer, format: int64, description: "the program's size (0 = unknown)" }
+        error: { type: string }
+        backup: { type: string, description: the database backup taken first }
+        previous: { type: string, description: where the previous program is kept }
+        by: { type: string }
+        startedAt: { type: string, format: date-time }
+    StartUpgradeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        version: { type: string, description: "the release to install (default: the newest)", pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$", maxLength: 20 }
     LiveFigures:
       type: object
       description: |

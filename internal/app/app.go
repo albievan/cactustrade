@@ -83,6 +83,8 @@ type Deps struct {
 	// supplied by cmd/cactustrade; nil = not supported.
 	Reload  func(ctx context.Context) error
 	Restart func()
+	// Upgrader replaces the program with a newer release (R84); nil = not supported.
+	Upgrader ports.Upgrader
 	// Mailer sends e-mail (nil = no e-mail). MailFallback is the deployment's mail server
 	// (CACTUSTRADE_SMTP_* and the smtp_password secret), used while none is switched on in
 	// the app; ok=false when there is none.
@@ -173,6 +175,8 @@ type Service struct {
 	acctMail sync.Mutex
 	// pull is the Ollama model download of this process (R57): one at a time.
 	pull llmPull
+	// upgrade is this process's upgrade to a newer release (R84): one at a time.
+	upgrade upgradeState
 }
 
 // New builds the service.

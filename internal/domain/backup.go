@@ -247,6 +247,7 @@ const (
 	BackupTriggerSchedule = "schedule"
 	BackupTriggerManual   = "manual"
 	BackupTriggerReset    = "reset"
+	BackupTriggerUpgrade  = "upgrade" // before a new version is installed (R84)
 )
 
 const backupTimeLayout = "20060102T150405Z"

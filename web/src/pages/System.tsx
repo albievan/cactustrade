@@ -5,9 +5,11 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DataResetDialog } from "../components/DataResetDialog";
 import { TradingStatements } from "../components/TradingStatements";
 import { useSession } from "../lib/session";
+import { waitUntilBack } from "../lib/restart";
+import { UpgradeCard } from "../components/UpgradeCard";
 
-// Version and database for everyone; the reload / restart / reset-all-trading-data (R49)
-// actions for admins; trading statements (R30) for everyone who owns an account (the server
+// Version and database for everyone; the reload / restart / upgrade (R84) /
+// reset-all-trading-data (R49) actions for admins; trading statements (R30) for everyone who owns an account (the server
 // decides).
 export function System() {
   const status = useMode();
@@ -33,17 +35,7 @@ export function System() {
     try {
       await api.restart();
       setMsg("Restarting…");
-      const start = Date.now();
-      await new Promise((r) => setTimeout(r, 2000));
-      for (;;) {
-        try {
-          const res = await fetch("/healthz", { cache: "no-store" });
-          if (res.ok) break;
-        } catch { /* still down */ }
-        if (Date.now() - start > 120_000) throw new Error("cactusTrade did not come back within two minutes; check its logs.");
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      window.location.reload();
+      await waitUntilBack();
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -79,6 +71,7 @@ export function System() {
         </div>
         <button className="btn btn-outline-danger" onClick={() => setAsking(true)} disabled={busy}><i className="bi bi-power me-1" />{busy ? "Restarting…" : "Restart"}</button>
       </div></div>
+      <UpgradeCard />
       <div className="card mt-3 border-danger"><div className="card-body d-flex flex-wrap gap-3 align-items-center">
         <div className="me-auto">
           <div className="fw-semibold">Reset all trading data</div>

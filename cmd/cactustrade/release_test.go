@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/albievan/cactustrade/internal/adapters/release"
 )
 
 // releaseRoot is the repository root.
@@ -182,7 +184,7 @@ func TestReleaseSignAndVerify(t *testing.T) {
 }
 
 // TestReleaseSignerAgrees: setup.sh, setup.ps1 and scripts/allowed_signers publish the same
-// release key line (today: none), and both setup scripts fetch the asset names make dist
+// release key line (today: none) — and so does the key built into the program (R84) — and both setup scripts fetch the asset names make dist
 // builds.
 func TestReleaseSignerAgrees(t *testing.T) {
 	root := releaseRoot(t)
@@ -207,8 +209,9 @@ func TestReleaseSignerAgrees(t *testing.T) {
 	if shSigner == nil || psSigner == nil {
 		t.Fatal("no SIGNER line in setup.sh or setup.ps1")
 	}
-	if shSigner[1] != published || psSigner[1] != published {
-		t.Fatalf("release key lines differ: allowed_signers %q, setup.sh %q, setup.ps1 %q", published, shSigner[1], psSigner[1])
+	if shSigner[1] != published || psSigner[1] != published || release.Signer != published {
+		t.Fatalf("release key lines differ: allowed_signers %q, setup.sh %q, setup.ps1 %q, release.Signer (built in, R84) %q",
+			published, shSigner[1], psSigner[1], release.Signer)
 	}
 	if published != "" && !strings.HasPrefix(published, `cactustrade-release namespaces="cactustrade-release" ssh-`) {
 		t.Fatalf("allowed_signers line %q", published)

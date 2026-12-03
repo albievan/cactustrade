@@ -143,6 +143,8 @@ export type BackupStatus = components["schemas"]["BackupStatus"];
 export type BackupSchedule = components["schemas"]["BackupSchedule"];
 export type BackupFile = components["schemas"]["BackupFile"];
 export type DataResetPreview = components["schemas"]["DataResetPreview"];
+export type UpgradeStatus = components["schemas"]["UpgradeStatus"];
+export type UpgradeJob = components["schemas"]["UpgradeJob"];
 export type DataResetResult = components["schemas"]["DataResetResult"];
 export type BackupRun = components["schemas"]["BackupRun"];
 export type BackupRecipient = components["schemas"]["BackupRecipient"];
@@ -220,13 +222,14 @@ export function setCsrf(token: string | undefined) {
 // keepalive lets a request finish after the page is left (R50: the last view preferences).
 export async function request<T>(method: string, path: string, body?: unknown, opts?: { keepalive?: boolean }): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const form = body instanceof FormData; // a file upload: the browser sets the multipart type
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrf) headers["X-CSRF-Token"] = csrf;
   const res = await fetch(path, {
     method,
     headers,
     credentials: "same-origin",
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     ...(opts?.keepalive ? { keepalive: true } : {}),
   });
   if (res.status === 204) return undefined as T;
@@ -321,6 +324,16 @@ export const api = {
   setAgentStyle: (c: AgentStyleChange) => request<AgentStyle>("PUT", "/api/v1/agent/style", c),
   reloadSettings: () => request<void>("POST", "/api/v1/system/reload"),
   restart: () => request<void>("POST", "/api/v1/system/restart"),
+  upgradeStatus: (refresh = false) => request<UpgradeStatus>("GET", `/api/v1/system/upgrade${refresh ? "?refresh=true" : ""}`),
+  startUpgrade: (version?: string) => request<UpgradeJob>("POST", "/api/v1/system/upgrade", version ? { version } : {}),
+  // R84: the small parts first, so the server checks the signature before reading the program.
+  uploadUpgrade: (program: Blob, sums: Blob, sig: Blob) => {
+    const f = new FormData();
+    f.append("sums", sums, "SHA256SUMS");
+    f.append("sig", sig, "SHA256SUMS.sig");
+    f.append("program", program, "program");
+    return request<UpgradeJob>("POST", "/api/v1/system/upgrade/upload", f);
+  },
   llmSetup: () => request<LlmSetup>("GET", "/api/v1/llm"),
   setLlmSettings: (s: LlmSettings) => request<LlmSetup>("PUT", "/api/v1/llm", s),
   createLlmProfile: (p: LlmProfileInput) => request<LlmProfile>("POST", "/api/v1/llm/profiles", p),

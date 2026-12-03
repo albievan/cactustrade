@@ -1363,6 +1363,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a newer release exists and can be installed now (admin, web UI)
+         * @description This version and system, the newest GitHub release (cached for 10 minutes unless
+         *     `refresh`), whether this program can be replaced here (not in a container, a release
+         *     key built in, a folder it may write), what holds an upgrade back now (accounts
+         *     trading, orders in flight) and the running upgrade's progress.
+         */
+        get: operations["getUpgradeStatus"];
+        put?: never;
+        /**
+         * Download, check and install a newer release, then restart (admin, web session only)
+         * @description Refused (409) while an account is trading or an order is in flight, while another
+         *     upgrade runs, without backups set up, or when the release is not newer; 503 in a
+         *     container or without a release key. The job then downloads the release for this
+         *     system, checks the signature of SHA256SUMS (the built-in release key), the program's
+         *     checksum and its version, takes a database backup, checks again that nothing trades,
+         *     keeps the running program as cactustrade.old (cactustrade.old.exe) and restarts with
+         *     the new one. Follow it with GET.
+         */
+        post: operations["startUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/upgrade/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Install a release sent from the browser (admin, web session only; a server without internet access)
+         * @description The program for this system with its release's SHA256SUMS and SHA256SUMS.sig, checked
+         *     exactly like a download (never an unsigned file); at most 256 MiB. Answers once the
+         *     program is installed and the restart begins, or 400 with why it was refused.
+         */
+        post: operations["uploadUpgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/data-reset": {
         parameters: {
             query?: never;
@@ -4767,6 +4822,57 @@ export interface components {
              */
             toFlattenSeconds: number;
         };
+        UpgradeStatus: {
+            /** @description this version */
+            current: string;
+            build: string;
+            /** @description the release file for this system (cactustrade-<os>-<arch>[.exe]) */
+            asset: string;
+            /** @description the newest published release (absent when unknown) */
+            latest?: string;
+            /** @description why the newest release is unknown */
+            latestError?: string;
+            /** @description latest is newer than current */
+            newer: boolean;
+            /** @description this program can be replaced here */
+            canInstall: boolean;
+            /** @description why it cannot (a container */
+            reason?: string;
+            /** @description what holds an upgrade back now, one line per account (empty = nothing) */
+            trading: string[];
+            /** @description the backup taken before an upgrade can be taken */
+            backupReady: boolean;
+            job?: components["schemas"]["UpgradeJob"];
+        };
+        UpgradeJob: {
+            /** @enum {string} */
+            state: "downloading" | "checking" | "backing_up" | "installing" | "restarting" | "failed";
+            from: string;
+            /** @description the new version */
+            to?: string;
+            /**
+             * Format: int64
+             * @description bytes downloaded
+             */
+            done?: number;
+            /**
+             * Format: int64
+             * @description the program's size (0 = unknown)
+             */
+            total?: number;
+            error?: string;
+            /** @description the database backup taken first */
+            backup?: string;
+            /** @description where the previous program is kept */
+            previous?: string;
+            by: string;
+            /** Format: date-time */
+            startedAt: string;
+        };
+        StartUpgradeRequest: {
+            /** @description the release to install (default: the newest) */
+            version?: string;
+        };
         /**
          * @description The account's figures and its distance to every limit the risk engine applies, from
          *     the cached portfolio (`asOf`). Distances are the amounts left before a limit refuses
@@ -7264,6 +7370,106 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getUpgradeStatus: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upgrade status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeStatus"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    startUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartUpgradeRequest"];
+            };
+        };
+        responses: {
+            /** @description The upgrade started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeJob"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    uploadUpgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description cactustrade-<os>-<arch>[.exe]
+                     */
+                    program: string;
+                    /**
+                     * Format: binary
+                     * @description SHA256SUMS
+                     */
+                    sums: string;
+                    /**
+                     * Format: binary
+                     * @description SHA256SUMS.sig
+                     */
+                    sig: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Installed; restarting */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeJob"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };

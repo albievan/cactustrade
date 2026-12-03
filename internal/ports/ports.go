@@ -535,6 +535,35 @@ type LogSource interface {
 	Logs(f domain.LogFilter) (entries []domain.LogEntry, more bool)
 }
 
+// StagedRelease is a new program checked and ready to install (R84): its signature, checksum
+// and version have been verified; Path is next to the running program.
+type StagedRelease struct {
+	Path, Version, Build string
+}
+
+// Upgrader replaces this program with a newer release (R84). Every way in (download, upload)
+// checks the SHA256SUMS signature by the built-in release key, the program's checksum, and
+// that it runs here; nothing unchecked is ever staged. Install keeps the previous program
+// next to the new one; the restart itself is the composition root's.
+type Upgrader interface {
+	// Installable returns the running program's path, or why it cannot be replaced here (a
+	// container, no release key built in, a folder it may not write, a system without
+	// releases).
+	Installable() (exe string, err error)
+	// Asset is the release file for this system.
+	Asset() string
+	// Latest is the newest published release (cached a few minutes unless refresh).
+	Latest(ctx context.Context, refresh bool) (string, error)
+	// Fetch downloads release version and checks it.
+	Fetch(ctx context.Context, version string, progress func(done, total int64)) (StagedRelease, error)
+	// Receive checks a program sent with its release's SHA256SUMS and signature.
+	Receive(ctx context.Context, program io.Reader, sums, sig []byte) (StagedRelease, error)
+	// Install puts s in place of the running program and returns where the previous one is kept.
+	Install(s StagedRelease) (previous string, err error)
+	// Discard removes a staged program that is not installed.
+	Discard(s StagedRelease)
+}
+
 // Broker is the only door to the eToro account. It exposes no money-movement operation by
 // design, and its open order takes no leverage, direction or settlement parameter.
 type Broker interface {

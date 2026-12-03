@@ -17,7 +17,7 @@ CONTRACTS_TMP := .cache/contracts
 AUDIT_TMP     := .cache/audit
 
 .PHONY: help gen fmt fmt-check lint vet test cover test-int vuln audit contracts web-install web-check build run \
-        image check etoro-spec install uninstall status backup dist \
+        image check etoro-spec install uninstall status backup dist release \
         lint-in-container test-in-container build-in-container check-in-container
 
 help: ## list targets
@@ -107,6 +107,9 @@ dist: web-check ## release binaries (linux/darwin/windows × amd64/arm64), SHA25
 	scripts/release-sign.sh "$(RELEASE_KEY)" $(DIST_DIR)
 	scripts/release-verify.sh $(DIST_DIR) "$(RELEASE_SIGNERS)"
 	cat $(DIST_DIR)/SHA256SUMS
+
+release: ## publish dist/ as the GitHub release v$(VERSION) (owner; after make dist and committing VERSION; R84)
+	scripts/release-publish.sh $(DIST_DIR)
 
 run: build ## standalone: SQLite in ./data, self-signed TLS, https://localhost:8443
 	./bin/cactustrade serve

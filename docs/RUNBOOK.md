@@ -491,5 +491,22 @@ ssh-keygen -t ed25519 -C cactustrade-release -f ~/.config/cactustrade/release_ed
 ```
 
 then put `cactustrade-release namespaces="cactustrade-release" <the .pub line>` into
-`scripts/allowed_signers` and as `SIGNER` into `setup.sh` and `setup.ps1` (a test checks the
-three agree). Until then both setup scripts refuse to install anything.
+`scripts/allowed_signers`, as `SIGNER` into `setup.sh` and `setup.ps1`, and as `Signer` in
+`internal/adapters/release/signer.go` (the key built into the program for its own upgrades,
+R84; `TestReleaseSignerAgrees` checks the four agree). Until then both setup scripts, System →
+Upgrade and `cactustrade upgrade` refuse to install anything.
+
+**Publishing a release** (R84): bump `VERSION` (with the OpenAPI and `web/package.json`
+versions, `make gen`), commit, then `make dist && make release`. `scripts/release-publish.sh`
+refuses unless `dist/` verifies against `scripts/allowed_signers` and its programs are that
+version; it tags `v<VERSION>`, pushes the tag and creates the GitHub release with the six
+programs, `SHA256SUMS` and `SHA256SUMS.sig`. Running standalone cactusTrades then offer it
+under System → Upgrade (checked every 10 minutes, or at once with *Check for updates*).
+
+**An upgrade went wrong.** The previous program is next to the new one as `cactustrade.old`
+(`cactustrade.old.exe`), and the database backup taken first is named on the System page and
+in the audit log (`system.upgrade.installed`). A new version that cannot start is replaced by
+the previous one automatically (the new one is kept as `cactustrade.failed`, `cactustrade.failed.exe`);
+a new version that starts and then fails (its configuration, a migration) is not. To go back by
+hand: stop cactusTrade, rename `cactustrade.old` to `cactustrade`, and — only if the new version
+had already migrated the database — restore that backup (Restore, above).

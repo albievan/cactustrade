@@ -167,8 +167,10 @@ linters:
       - path: (internal/adapters/secretstore/secretstore\.go|cmd/cactustrade/)
         text: "G30[4]|G70[34]"
         linters: [gosec]
-      # Reviewed: "restart" re-executes our own binary (os.Executable) with our own arguments.
-      - path: cmd/cactustrade/main\.go
+      # Reviewed: "restart" re-executes our own binary (the path it was started from) with our own
+      # arguments; after an upgrade that path holds the new program, verified first (R84). The
+      # restart moved from main.go into its per-system files.
+      - path: cmd/cactustrade/restart_(unix|windows)\.go
         text: "G204|G702"
         linters: [gosec]
       # Reviewed: the only text concatenated into the events query is a list of "?" placeholders.

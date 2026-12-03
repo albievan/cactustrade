@@ -46,6 +46,7 @@ function serve() {
     if (method !== "GET") return new Response(null, { status: 204 });
     if (url.endsWith("/api/v1/auth/me")) return json(me);
     if (url.endsWith("/api/v1/system/status")) return json(status);
+    if (url.includes("/api/v1/system/upgrade")) return json({ current: "0.1.0", build: "1", asset: "cactustrade-linux-amd64", latest: "0.1.0", newer: false, canInstall: true, trading: [], backupReady: true });
     if (url.endsWith("/api/v1/users")) return json(users);
     if (url.endsWith("/api/v1/api-keys")) return json([key]);
     if (url.endsWith("/api/v1/themes")) return json([theme]);

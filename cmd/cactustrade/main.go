@@ -31,7 +31,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -55,6 +54,7 @@ import (
 	"github.com/albievan/cactustrade/internal/adapters/logring"
 	"github.com/albievan/cactustrade/internal/adapters/mail"
 	"github.com/albievan/cactustrade/internal/adapters/pdf"
+	"github.com/albievan/cactustrade/internal/adapters/release"
 	"github.com/albievan/cactustrade/internal/adapters/saxo"
 	"github.com/albievan/cactustrade/internal/adapters/secretstore"
 	"github.com/albievan/cactustrade/internal/adapters/sqlstore"
@@ -119,6 +119,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return decryptCmd(args, getenv, os.Stdin, out)
 	case "secrets":
 		return secretsCmd(ctx, args, getenv, out)
+	case "upgrade":
+		return upgradeCmd(ctx, args, getenv, out)
 	case "serve":
 		cfg, err := loadConfig(args, getenv)
 		if err != nil {
@@ -126,13 +128,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		err = serve(ctx, cfg, getenv)
+		// The program's path now: after an upgrade it holds the new version, while the
+		// running process's own link (/proc/self/exe) follows the old one aside (R84).
+		exe, exeErr := programPath()
+		up := newUpgrader(cfg, exe, exeErr)
+		err = serveWith(ctx, cfg, getenv, up)
 		if errors.Is(err, errRestart) {
-			return restartSelf(cfg.Container, args)
+			if exeErr != nil {
+				return fmt.Errorf("restart: %w", exeErr)
+			}
+			return restartSelf(cfg.Container, exe, args, up)
 		}
 		return err
 	}
-	return fmt.Errorf("unknown command %q (serve, version, healthcheck, migrate, backtest, etoro-probe, etoro-lookup, t212-probe, llm-test, deploy-check, backup, restore, encrypt, decrypt, secrets)", cmd)
+	return fmt.Errorf("unknown command %q (serve, version, healthcheck, migrate, backtest, etoro-probe, etoro-lookup, t212-probe, llm-test, deploy-check, backup, restore, encrypt, decrypt, secrets, upgrade)", cmd)
 }
 
 // newLoggerTo writes JSON lines to w; every line logged with a context names the account it is
@@ -163,24 +172,6 @@ func openStore(ctx context.Context, cfg config) (*sqlstore.Store, error) {
 // errRestart is returned by serve after a restart was requested from the UI.
 var errRestart = errors.New("restart requested")
 
-// restartSelf starts a fresh copy of this binary with the same arguments (standalone), or
-// just exits in a container, where the orchestrator's restart policy starts it again.
-func restartSelf(container bool, args []string) error {
-	if container {
-		return nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return fmt.Errorf("restart: %w", err)
-	}
-	cmd := exec.CommandContext(context.Background(), exe, append([]string{"serve"}, args...)...) // never cancelled: the child outlives us
-	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdin, os.Stdout, os.Stderr, os.Environ()
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("restart: %w", err)
-	}
-	return cmd.Process.Release()
-}
-
 // appConfig is the use cases' configuration from the deployment's: the lease holder of this
 // process and the real-trading opt-in (OD28, off unless CACTUSTRADE_REAL_TRADING=on).
 func appConfig(cfg config, host string) app.Config {
@@ -191,6 +182,12 @@ func appConfig(cfg config, host string) app.Config {
 }
 
 func serve(ctx context.Context, cfg config, getenv func(string) string) error {
+	exe, err := programPath()
+	return serveWith(ctx, cfg, getenv, newUpgrader(cfg, exe, err))
+}
+
+// serveWith is serve with the upgrader the restart after an upgrade uses (R84).
+func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgrader *release.Upgrader) error {
 	log, logs := newServerLogger(os.Stdout, cfg.LogLevel)
 	ctx, cancelServe := context.WithCancel(ctx)
 	defer cancelServe()
@@ -334,6 +331,7 @@ func serve(ctx context.Context, cfg config, getenv func(string) string) error {
 			log.Info("settings reloaded", "credentials_from_environment", len(vals))
 			return nil
 		},
+		Upgrader: upgrader,
 		Restart: func() {
 			restarting.Store(true)
 			go func() { // let the HTTP answer reach the browser first

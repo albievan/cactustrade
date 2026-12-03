@@ -23,15 +23,20 @@ const maxRequestBody = 1 << 20
 
 // limitBody refuses a request whose declared body is over maxRequestBody (413) and caps the
 // body of every other one, so no handler can read more.
+// One request may be larger: a release sent from the browser (R84, maxUpgradeBody).
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > maxRequestBody {
+		limit, what := int64(maxRequestBody), "1 MiB"
+		if r.Method == http.MethodPost && r.URL.Path == upgradeUploadPath {
+			limit, what = maxUpgradeBody, "a release of 256 MiB"
+		}
+		if r.ContentLength > limit {
 			w.Header().Set("Connection", "close")
-			writeProblem(w, r, http.StatusRequestEntityTooLarge, "Request too large", "the body may hold at most 1 MiB", "")
+			writeProblem(w, r, http.StatusRequestEntityTooLarge, "Request too large", "the body may hold at most "+what, "")
 			return
 		}
 		if r.Body != nil && r.Body != http.NoBody {
-			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})

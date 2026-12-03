@@ -102,7 +102,9 @@ func classify(method, path, pattern string) rateClass {
 		// R48: a backup copies the whole database; a download sends a whole file.
 		pattern == "POST /api/v1/backups/run", pattern == "GET /api/v1/backups/files/{name}",
 		// R49: a data reset backs the whole database up first.
-		pattern == "POST /api/v1/system/data-reset":
+		pattern == "POST /api/v1/system/data-reset",
+		// R84: an upgrade downloads (or receives) a release and backs the database up.
+		pattern == "POST /api/v1/system/upgrade", pattern == "POST /api/v1/system/upgrade/upload":
 		return classExport
 	case pattern == "PUT /api/v1/me/preferences":
 		// R50: saving the caller's own view preferences (a chart range, a tab) is a small

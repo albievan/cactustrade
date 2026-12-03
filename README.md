@@ -127,6 +127,30 @@ curl -fsSL https://raw.githubusercontent.com/albievan/cactustrade/main/setup.sh 
 irm https://raw.githubusercontent.com/albievan/cactustrade/main/setup.ps1 | iex             # Windows PowerShell
 ```
 
+### Upgrading the standalone program
+
+The program upgrades itself, the same way on Linux, macOS and Windows (R84, as cactusDB):
+
+- **System → Upgrade cactusTrade** (admin): *Check for updates* asks GitHub for the newest
+  release; **Upgrade to X** downloads the program for this computer
+  (`cactustrade-<os>-<arch>[.exe]`), checks the signature of `SHA256SUMS` with the release key
+  built into the program (in Go: no `ssh-keygen` needed) and the program's checksum, runs it
+  to check it is a newer cactusTrade, **backs the database up**, keeps the running program as
+  `cactustrade.old` (`cactustrade.old.exe`) and restarts with the new one. On Linux and macOS
+  the new version takes over the same process (same terminal, systemd or launchd service); on
+  Windows it starts as a new process in the same console. If the system refuses to start
+  it, the previous program is put back and started; a new version that starts and then fails
+  is not rolled back by itself (docs/RUNBOOK.md, "An upgrade went wrong"). The page reloads by itself.
+- **No internet on that computer?** Under the same card, send the three release files
+  (the program, `SHA256SUMS`, `SHA256SUMS.sig`) from the browser: they are checked the same way.
+- **From a terminal** (a stopped program, or a service): `cactustrade upgrade` (newest),
+  `--version 1.2.0`, `--from DIR` (a folder with the three files), `--check` (only look). It
+  replaces the file; restart cactusTrade afterwards.
+
+An upgrade is refused while an account is trading or an order is in flight (stop the agents,
+or upgrade after the markets close), without backups set up (a backup key), in a container
+(use `./deploy.sh --upgrade`), and — until the owner publishes the release key — always.
+
 On first start, the data folder (`./data`) gets:
 
 | File | What it is |
