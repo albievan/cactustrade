@@ -340,6 +340,11 @@ func PublicAddr(a netip.Addr) bool {
 		a.IsInterfaceLocalMulticast() || a.IsMulticast() || a.IsUnspecified() || ForbiddenHost(a.String()) {
 		return false
 	}
+	// An IPv4 address carried inside IPv6 (6to4, NAT64) is checked too: such a tunnel could
+	// reach a private or metadata address.
+	if v4, ok := embeddedIPv4(a); ok && !PublicAddr(v4) {
+		return false
+	}
 	for _, p := range nonPublicPrefixes {
 		if p.Contains(a) {
 			return false
@@ -348,12 +353,37 @@ func PublicAddr(a netip.Addr) bool {
 	return true
 }
 
-// nonPublicPrefixes are ranges netip does not classify that are not on the public internet.
+// Prefixes of IPv6 ranges that carry an IPv4 address.
+var (
+	sixToFour = netip.MustParsePrefix("2002::/16")
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+)
+
+// embeddedIPv4 returns the IPv4 address inside a 6to4 (2002:AABB:CCDD::, RFC 3056) or a
+// NAT64 well-known-prefix (64:ff9b::A.B.C.D, RFC 6052) address.
+func embeddedIPv4(a netip.Addr) (netip.Addr, bool) {
+	b := a.As16()
+	switch {
+	case !a.Is6():
+		return netip.Addr{}, false
+	case sixToFour.Contains(a):
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	case nat64.Contains(a):
+		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+	}
+	return netip.Addr{}, false
+}
+
+// nonPublicPrefixes are ranges netip does not classify that are not on the public internet,
+// or that tunnel to addresses the dial guard cannot see: IPv4-compatible (::/96), 6to4
+// (2002::/16), NAT64 (64:ff9b::/96 and the local-use 64:ff9b:1::/48), Teredo and other IETF
+// protocol assignments (2001::/32), site-local (fec0::/10) and discard-only (100::/64).
 var nonPublicPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
-	netip.MustParsePrefix("64:ff9b::/96"),
+	nat64, netip.MustParsePrefix("::/96"), sixToFour, netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("fec0::/10"), netip.MustParsePrefix("100::/64"),
 }
 
 // ValidateFeedURL checks an IR feed's address and returns it normalised: https, a host name
@@ -495,4 +525,20 @@ func SourceLabel(src NoteSource) string {
 		return "Company IR feeds (RSS or Atom) added by an admin per share"
 	}
 	return string(src)
+}
+
+// fixedSourceDomains are the registrable domains of the fixed sources (D80).
+var fixedSourceDomains = []string{"sec.gov", "federalreserve.gov", "bls.gov"}
+
+// FixedSourceDomain reports whether host is a fixed source's registrable domain or a name
+// under it (sec.gov, www.sec.gov, efts.sec.gov, …): an IR feed there is refused, since it
+// would bypass the source's own endpoints and switch.
+func FixedSourceDomain(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	for _, d := range fixedSourceDomains {
+		if h == d || strings.HasSuffix(h, "."+d) {
+			return true
+		}
+	}
+	return false
 }

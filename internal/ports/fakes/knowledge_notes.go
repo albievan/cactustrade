@@ -84,6 +84,7 @@ func (r knowledgeRepo) Notes(_ context.Context, f ports.NoteFilter) ([]domain.Kn
 	for _, n := range r.s.notes.notes {
 		switch {
 		case f.Instrument != nil && n.Instrument != *f.Instrument,
+			len(f.Kinds) > 0 && !slices.Contains(f.Kinds, n.Kind),
 			!f.From.IsZero() && n.PublishedAt.Before(f.From),
 			!f.To.IsZero() && n.PublishedAt.After(f.To),
 			!f.Before.IsZero() && !noteBefore(n, f.Before, f.BeforeID):

@@ -43,6 +43,8 @@ const (
 	knowledgeAhead = 180 * 24 * time.Hour
 	// knowledgeEventNotesMax bounds the notes read per agent tick for the event days.
 	knowledgeEventNotesMax = 5_000
+	// knowledgeFetchTimeout bounds one whole FetchKnowledgeAll.
+	knowledgeFetchTimeout = 20 * time.Minute
 	// knowledgeAuditMax bounds the fetch's audit details.
 	knowledgeAuditMax = 2_000
 )
@@ -65,6 +67,9 @@ type KnowledgeFetch struct {
 	Added  map[domain.NoteSource]int
 	Feeds  int // IR feeds read
 	Purged int64
+	// Stopped says why the fetch stopped early ("" = it read everything due): a market
+	// opened while it ran.
+	Stopped string
 	// Errors are the failures (a source, a share or a feed each); the rest went on.
 	Errors []string
 	// Summaries are the AI summaries of the new notes (85.12); their failures are not
@@ -98,6 +103,9 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 		return out, nil
 	}
 	defer s.kfetch.running.Store(false)
+	// The whole fetch is bounded (each request has its own 15 s besides).
+	ctx, cancel := context.WithTimeout(ctx, knowledgeFetchTimeout)
+	defer cancel()
 	k := s.d.Store.Knowledge()
 	set, err := k.SourceSettings(ctx)
 	if err != nil {
@@ -135,6 +143,15 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 		out.Why = why
 		return out, nil
 	}
+	// A market may open while the sources are read: checked again before each source and
+	// each feed; once one is in session the fetch stops (what was read is kept).
+	stillClosed := func() bool {
+		if why := s.marketsInSession(wl, s.d.Clock.Now().UTC()); why != "" {
+			out.Stopped = why
+			return false
+		}
+		return true
+	}
 	var stored []domain.KnowledgeNote // the new notes, for the AI summaries
 	store := func(src domain.NoteSource, inst domain.InstrumentID, items []domain.SourceItem) error {
 		for _, it := range items {
@@ -160,14 +177,17 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 		if err := ctx.Err(); err != nil {
 			return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
 		}
+		if !stillClosed() {
+			break
+		}
 		var errs []string
 		switch src {
 		case domain.SourceEDGAR:
 			errs, err = s.fetchFilings(ctx, set, wl, now, store)
 		case domain.SourceFed:
-			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.FedReleases(ctx, set.Contact) })
+			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.FedReleases(ctx) })
 		case domain.SourceBLS:
-			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.BLSSchedule(ctx, set.Contact) })
+			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.BLSSchedule(ctx) })
 		}
 		if err != nil {
 			return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
@@ -178,13 +198,16 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 			return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
 		}
 	}
-	if len(feeds) > 0 {
+	if len(feeds) > 0 && out.Stopped == "" {
 		var ferrs []string
 		for _, f := range feeds {
 			if err := ctx.Err(); err != nil {
 				return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
 			}
-			items, ferr := s.d.Sources.Feed(ctx, set.Contact, f.URL)
+			if !stillClosed() {
+				break
+			}
+			items, ferr := s.d.Sources.Feed(ctx, f.URL)
 			msg := ""
 			if ferr != nil {
 				msg = ferr.Error()
@@ -197,10 +220,12 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 				return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
 			}
 		}
-		out.Read = append(out.Read, domain.SourceFeeds)
 		out.Errors = append(out.Errors, ferrs...)
-		if err := k.SourceFetched(ctx, domain.SourceFeeds, now, strings.Join(ferrs, "; ")); err != nil {
-			return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
+		if out.Feeds > 0 { // stopped before the first feed: nothing was read
+			out.Read = append(out.Read, domain.SourceFeeds)
+			if err := k.SourceFetched(ctx, domain.SourceFeeds, now, strings.Join(ferrs, "; ")); err != nil {
+				return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
+			}
 		}
 	}
 	if out.Purged, err = k.PurgeNotes(ctx, now.Add(-domain.NoteRetention)); err != nil {
@@ -347,6 +372,9 @@ func (s *Service) recordFetch(ctx context.Context, f KnowledgeFetch) {
 		parts = append(parts, fmt.Sprintf("%s %d", src, f.Added[src]))
 	}
 	details := fmt.Sprintf("new notes: %s; feeds read %d; purged %d", strings.Join(parts, ", "), f.Feeds, f.Purged)
+	if f.Stopped != "" {
+		details += "; stopped early: " + f.Stopped
+	}
 	if sr := f.Summaries; sr.Done+sr.Failed+sr.Capped > 0 || sr.Why != "" {
 		details += fmt.Sprintf("; AI summaries %d, failed %d, over the daily cap %d", sr.Done, sr.Failed, sr.Capped)
 		if sr.Why != "" {
@@ -396,7 +424,11 @@ func (s *Service) readEventNotes(ctx context.Context) ([]domain.KnowledgeNote, m
 			to = w.to
 		}
 	}
-	notes, err := s.d.Store.Knowledge().Notes(ctx, ports.NoteFilter{From: from, To: to, Limit: knowledgeEventNotesMax})
+	// Only releases and filings can make an event day: feed items (any number of them) are
+	// not read, so they can never fill the window and block entries.
+	notes, err := s.d.Store.Knowledge().Notes(ctx, ports.NoteFilter{
+		From: from, To: to, Kinds: []domain.NoteKind{domain.NoteRelease, domain.NoteFiling}, Limit: knowledgeEventNotesMax,
+	})
 	if err != nil {
 		return nil, nil, err
 	}

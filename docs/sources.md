@@ -8,9 +8,14 @@ proxy. D80: **a source is switched on only after its robots.txt and terms were v
 and recorded here**; `domain.SourceTermsVerified` holds the result in code, and the admin's
 switch refuses a source that is not verified.
 
-The User-Agent is `cactusTrade/<version> (<contact>)`. The contact is a non-secret admin
-setting (Knowledge page → Public sources); it is never in code, tests or this file. EDGAR is
-not read without it.
+The User-Agent is `cactusTrade/<version> (<contact>)` **for EDGAR only** (`www.sec.gov`,
+`data.sec.gov`, their robots.txt included: SEC's fair-access policy asks for a contact). Every
+other request — the Federal Reserve, BLS, each IR feed and their robots.txt — carries the
+bare `cactusTrade/<version>`; the client enforces it for every request and redirect. The
+contact is a non-secret admin setting (Knowledge page → Public sources); it is never in code,
+tests or this file. EDGAR is not read without it. BLS gets the contact only if its terms, once
+verified, require it (then add `www.bls.gov` to `edgarHost`'s rule in `client.go`, under
+review).
 
 ## How it was verified
 

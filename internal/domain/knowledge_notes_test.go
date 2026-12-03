@@ -189,6 +189,13 @@ func TestPublicAddr(t *testing.T) {
 		"8.8.8.8": true, "2606:4700::1111": true, "10.1.1.1": false, "172.16.0.1": false, "127.0.0.2": false,
 		"169.254.1.1": false, "0.0.0.0": false, "224.0.0.1": false, "::1": false, "fe80::1": false, "fc00::1": false,
 		"::ffff:10.0.0.1": false, "100.100.1.1": false, "198.18.0.1": false, "2001:db8::1": false, "255.255.255.255": false,
+		// IPv6 ranges that tunnel or are not routed (review of R85).
+		"::808:808": false, "::a00:1": false, // IPv4-compatible
+		"2002:808:808::1": false, "2002:a00:1::1": false, "2002:a9fe:a9fe::": false, // 6to4 (public, private, metadata inside)
+		"64:ff9b::808:808": false, "64:ff9b::a00:1": false, "64:ff9b::a9fe:a9fe": false, // NAT64
+		"64:ff9b:1::808:808": false, "2001::1": false, "2001:0:4136:e378::1": false, // local NAT64, Teredo
+		"fec0::1": false, "100::1": false, "100::ffff:ffff:ffff:ffff": false,
+		"2001:4860:4860::8888": true, "2003::1": true, "101::1": true,
 	} {
 		if got := PublicAddr(netip.MustParseAddr(s)); got != want {
 			t.Errorf("PublicAddr(%s) = %v", s, got)
@@ -196,6 +203,15 @@ func TestPublicAddr(t *testing.T) {
 	}
 	if PublicAddr(netip.Addr{}) {
 		t.Fatal("the zero address is public")
+	}
+	// The embedded IPv4 is read from the right bytes.
+	for s, want := range map[string]string{"2002:a00:1::1": "10.0.0.1", "64:ff9b::a9fe:a9fe": "169.254.169.254"} {
+		if v4, ok := embeddedIPv4(netip.MustParseAddr(s)); !ok || v4.String() != want {
+			t.Errorf("embeddedIPv4(%s) = %v %v", s, v4, ok)
+		}
+	}
+	if _, ok := embeddedIPv4(netip.MustParseAddr("8.8.8.8")); ok {
+		t.Fatal("an IPv4 address embeds one")
 	}
 }
 
@@ -253,5 +269,24 @@ func TestSourcesUserAgent(t *testing.T) {
 	}
 	if !(SourceSettings{On: map[NoteSource]bool{SourceFed: true}}).Enabled(SourceFed) {
 		t.Fatal("enabled")
+	}
+}
+
+func TestFixedSourceDomain(t *testing.T) {
+	for h, want := range map[string]bool{
+		"sec.gov": true, "www.sec.gov": true, "efts.sec.gov": true, "DATA.SEC.GOV.": true, "federalreserve.gov": true,
+		"www.federalreserve.gov": true, "bls.gov": true, "data.bls.gov": true, "notsec.gov": false, "sec.gov.example.com": false,
+		"ir.example.com": false, "fed.gov": false, "": false,
+	} {
+		if got := FixedSourceDomain(h); got != want {
+			t.Errorf("FixedSourceDomain(%q) = %v", h, got)
+		}
+	}
+	for _, src := range NoteSources {
+		for _, h := range SourceHosts(src) {
+			if !FixedSourceDomain(h) {
+				t.Errorf("%s is not covered", h)
+			}
+		}
 	}
 }

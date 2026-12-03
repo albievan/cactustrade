@@ -177,12 +177,19 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("sources: %s: %w", req.URL.Host, ErrNotAllowed)
 	}
 	host := strings.ToLower(req.URL.Host)
+	// The owner's contact goes to EDGAR only (SEC requires it): every other request, a
+	// robots.txt or a redirect included, carries the bare product name.
+	if bare := c.userAgent(host, ""); !edgarHost(host) && req.Header.Get("User-Agent") != bare {
+		req = req.Clone(req.Context())
+		req.Header.Set("User-Agent", bare)
+	}
 	if _, reading := req.Context().Value(robotsKey{}).(bool); !reading && req.URL.Path != RobotsPath {
 		rules, err := c.robotsFor(req.Context(), req.URL, req.Header.Get("User-Agent"))
 		if err != nil {
 			return nil, err
 		}
-		if !rules.allowed(req.URL.EscapedPath()) {
+		// RFC 9309 §2.2.2: rules match the path and the query.
+		if !rules.allowed(req.URL.RequestURI()) {
 			return nil, fmt.Errorf("sources: %s%s: %w", host, req.URL.Path, ErrRobots)
 		}
 	}
@@ -197,6 +204,21 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 		c.block(host, retryAfter(resp.Header.Get("Retry-After"), c.now()))
 	}
 	return resp, nil
+}
+
+// edgarHost reports whether host is one of EDGAR's, the only hosts the contact goes to.
+func edgarHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h == HostSEC || h == HostSECData
+}
+
+// userAgent is the User-Agent for a request to host: with the contact for EDGAR only, the
+// bare "cactusTrade/<version>" everywhere else (the Fed, BLS, IR feeds and their robots.txt).
+func (c *Client) userAgent(host, contact string) string {
+	if !edgarHost(host) {
+		contact = ""
+	}
+	return domain.SourcesUserAgent(c.version, contact)
 }
 
 // pace waits for the host's next slot (HostInterval apart) and takes it; a host blocked by
@@ -298,7 +320,8 @@ func (c *Client) addrOK(a netip.Addr) bool {
 	return domain.PublicAddr(a)
 }
 
-// get fetches rawURL under p with the User-Agent of contact and returns the body (at most
+// get fetches rawURL under p with the User-Agent for its host (the contact only for EDGAR,
+// userAgent) and returns the body (at most
 // MaxBody) and its media type. Anything but 200 is an error (429 and 503 wrap ErrRetryLater).
 func (c *Client) get(ctx context.Context, rawURL, contact string, p policy, accept string) ([]byte, string, error) {
 	u, err := url.Parse(rawURL)
@@ -309,7 +332,7 @@ func (c *Client) get(ctx context.Context, rawURL, contact string, p policy, acce
 	if err != nil {
 		return nil, "", fmt.Errorf("sources: %w", err)
 	}
-	req.Header.Set("User-Agent", domain.SourcesUserAgent(c.version, contact))
+	req.Header.Set("User-Agent", c.userAgent(u.Hostname(), contact))
 	req.Header.Set("Accept", accept)
 	resp, err := c.hc.Do(req)
 	if err != nil {

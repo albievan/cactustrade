@@ -54,6 +54,13 @@ func TestKnowledgeSummaryNoTools(t *testing.T) {
 					t.Fatalf("the summary request has %q: %s", k, sent)
 				}
 			}
+			// The answer is bounded on every provider (400 tokens).
+			var limit struct {
+				MaxTokens int `json:"max_tokens"`
+			}
+			if err := json.Unmarshal(sent, &limit); err != nil || limit.MaxTokens != 400 || summaryMaxTokens != 400 {
+				t.Fatalf("max_tokens %d (%v): %s", limit.MaxTokens, err, sent)
+			}
 			var text string
 			if p.Anthropic {
 				var msg struct {

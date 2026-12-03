@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -218,7 +219,7 @@ func TestEDGARRefusedWithoutContact(t *testing.T) {
 func TestFedReleases(t *testing.T) {
 	h := newHarness(t)
 	h.file("www.federalreserve.gov/feeds/press_monetary.xml", "fed_press_monetary.xml", "text/xml")
-	items, err := h.c.FedReleases(context.Background(), "")
+	items, err := h.c.FedReleases(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +253,7 @@ func TestFedReleases(t *testing.T) {
 func TestBLSSchedule(t *testing.T) {
 	h := newHarness(t)
 	h.file("www.bls.gov/schedule/news_release/bls.ics", "bls.ics", "text/calendar")
-	items, err := h.c.BLSSchedule(context.Background(), testContact)
+	items, err := h.c.BLSSchedule(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,15 +295,15 @@ func TestRetryAfter(t *testing.T) {
 	})
 	ctx := context.Background()
 	const path = "www.federalreserve.gov/feeds/press_monetary.xml"
-	if _, err := h.c.FedReleases(ctx, ""); !errors.Is(err, ErrRetryLater) {
+	if _, err := h.c.FedReleases(ctx); !errors.Is(err, ErrRetryLater) {
 		t.Fatalf("429 = %v", err)
 	}
-	if _, err := h.c.FedReleases(ctx, ""); !errors.Is(err, ErrRetryLater) || h.hitsOf(path) != 1 {
+	if _, err := h.c.FedReleases(ctx); !errors.Is(err, ErrRetryLater) || h.hitsOf(path) != 1 {
 		t.Fatalf("within Retry-After = %v, %d requests", err, h.hitsOf(path))
 	}
 	limited = false
 	h.advance(121 * time.Second)
-	if _, err := h.c.FedReleases(ctx, ""); err != nil || h.hitsOf(path) != 2 {
+	if _, err := h.c.FedReleases(ctx); err != nil || h.hitsOf(path) != 2 {
 		t.Fatalf("after Retry-After = %v, %d requests", err, h.hitsOf(path))
 	}
 }
@@ -336,7 +337,7 @@ func TestRedirectOffList(t *testing.T) {
 		"https://169.254.169.254/latest/meta-data/",
 	} {
 		h.handle("www.federalreserve.gov/feeds/press_monetary.xml", redirect(to))
-		if _, err := h.c.FedReleases(ctx, ""); !errors.Is(err, ErrNotAllowed) {
+		if _, err := h.c.FedReleases(ctx); !errors.Is(err, ErrNotAllowed) {
 			t.Fatalf("redirect to %s = %v", to, err)
 		}
 	}
@@ -348,11 +349,11 @@ func TestRedirectOffList(t *testing.T) {
 	// A feed: on its host it follows; to another host it does not.
 	h.file("ir.example.com/rss/new.xml", "feed_rss.xml", "application/rss+xml")
 	h.handle("ir.example.com/rss/old.xml", redirect("https://ir.example.com/rss/new.xml"))
-	if items, err := h.c.Feed(ctx, "", "https://ir.example.com/rss/old.xml"); err != nil || len(items) != 3 {
+	if items, err := h.c.Feed(ctx, "https://ir.example.com/rss/old.xml"); err != nil || len(items) != 3 {
 		t.Fatalf("same-host redirect = %d %v", len(items), err)
 	}
 	h.handle("ir.example.com/rss/away.xml", redirect("https://cdn.example.net/rss.xml"))
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/rss/away.xml"); !errors.Is(err, ErrNotAllowed) {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/rss/away.xml"); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("off-host redirect = %v", err)
 	}
 	if h.hitsOf("cdn.example.net/rss.xml") != 0 {
@@ -360,7 +361,7 @@ func TestRedirectOffList(t *testing.T) {
 	}
 	// A loop ends after maxRedirects.
 	h.handle("ir.example.com/rss/loop.xml", redirect("https://ir.example.com/rss/loop.xml"))
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/rss/loop.xml"); !errors.Is(err, ErrNotAllowed) || h.hitsOf("ir.example.com/rss/loop.xml") != maxRedirects+1 {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/rss/loop.xml"); !errors.Is(err, ErrNotAllowed) || h.hitsOf("ir.example.com/rss/loop.xml") != maxRedirects+1 {
 		t.Fatalf("loop = %v after %d requests", err, h.hitsOf("ir.example.com/rss/loop.xml"))
 	}
 }
@@ -383,7 +384,7 @@ func TestOversize(t *testing.T) {
 	if _, err := h.c.TickerCIKs(context.Background(), testContact); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("with a length = %v", err)
 	}
-	if _, err := h.c.FedReleases(context.Background(), ""); !errors.Is(err, ErrTooLarge) {
+	if _, err := h.c.FedReleases(context.Background()); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("chunked = %v", err)
 	}
 }
@@ -397,27 +398,27 @@ func TestRobotsDisallow(t *testing.T) {
 	h.file("ir.example.com/feeds/news.xml", "feed_rss.xml", "application/rss+xml")
 	h.file("ir.example.com/private/x.xml", "feed_rss.xml", "application/rss+xml")
 	ctx := context.Background()
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/feeds/news.xml"); !errors.Is(err, ErrRobots) {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/feeds/news.xml"); !errors.Is(err, ErrRobots) {
 		t.Fatalf("disallowed = %v", err)
 	}
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/feeds/public.xml"); err != nil {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/feeds/public.xml"); err != nil {
 		t.Fatalf("allowed = %v", err)
 	}
 	// The "*" group does not apply: cactusTrade has its own.
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/private/x.xml"); err != nil {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/private/x.xml"); err != nil {
 		t.Fatalf("not in our group = %v", err)
 	}
 	if h.hitsOf("ir.example.com/feeds/news.xml") != 0 || h.hitsOf("ir.example.com/robots.txt") != 1 {
 		t.Fatalf("hits %v", h.hits)
 	}
 	h.advance(25 * time.Hour)
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.com/feeds/public.xml"); err != nil || h.hitsOf("ir.example.com/robots.txt") != 2 {
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/feeds/public.xml"); err != nil || h.hitsOf("ir.example.com/robots.txt") != 2 {
 		t.Fatalf("after a day: %v, robots read %d times", err, h.hitsOf("ir.example.com/robots.txt"))
 	}
 	// A robots.txt that cannot be read (5xx) fetches nothing.
 	h.handle("ir.example.org/robots.txt", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
 	h.file("ir.example.org/rss.xml", "feed_rss.xml", "application/rss+xml")
-	if _, err := h.c.Feed(ctx, "", "https://ir.example.org/rss.xml"); err == nil || h.hitsOf("ir.example.org/rss.xml") != 0 {
+	if _, err := h.c.Feed(ctx, "https://ir.example.org/rss.xml"); err == nil || h.hitsOf("ir.example.org/rss.xml") != 0 {
 		t.Fatalf("robots 500 = %v, %d requests", err, h.hitsOf("ir.example.org/rss.xml"))
 	}
 }
@@ -450,7 +451,7 @@ func TestMaliciousFeed(t *testing.T) {
 	h := newHarness(t)
 	h.file("ir.example.com/evil.xml", "feed_malicious.xml", "application/rss+xml")
 	const feed = "https://ir.example.com/evil.xml"
-	items, err := h.c.Feed(context.Background(), "", feed)
+	items, err := h.c.Feed(context.Background(), feed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,10 +489,10 @@ func TestMaliciousFeed(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<rss><channel></channel></rss>`))
 	})
-	if _, err := h.c.Feed(context.Background(), "", "https://ir.example.com/page"); !errors.Is(err, ErrNotFeed) {
+	if _, err := h.c.Feed(context.Background(), "https://ir.example.com/page"); !errors.Is(err, ErrNotFeed) {
 		t.Fatalf("an HTML answer = %v", err)
 	}
-	if _, err := h.c.Feed(context.Background(), "", "https://10.0.0.1/rss"); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := h.c.Feed(context.Background(), "https://10.0.0.1/rss"); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("a private feed = %v", err)
 	}
 }
@@ -610,6 +611,142 @@ func TestDialGuard(t *testing.T) {
 	if _, err := c.dialContext(ctx, "tcp", "no-port"); err == nil {
 		t.Fatal("an address without a port")
 	}
+	// A forbidden name is refused by its name, before it is resolved, even when it would
+	// resolve to a public address (pins the dial-time ForbiddenHost check).
+	resolved = []netip.Addr{netip.MustParseAddr("93.184.216.34")}
+	looked := 0
+	c.lookup = func(context.Context, string) ([]netip.Addr, error) { looked++; return resolved, nil }
+	for _, name := range []string{"metadata.google.internal:443", "metadata:443", "instance-data.ec2.internal:443"} {
+		if _, err := c.dialContext(ctx, "tcp", name); !errors.Is(err, ErrForbiddenAddress) {
+			t.Fatalf("%s = %v", name, err)
+		}
+	}
+	if looked != 0 || dialled != 1 {
+		t.Fatalf("a forbidden name was resolved (%d) or dialled (%d)", looked, dialled-1)
+	}
+}
+
+// TestContactOnlyToEDGAR (privacy): the owner's contact goes to EDGAR (its requests and its
+// robots.txt) and nowhere else: the Fed, BLS, an IR feed and the feed's robots.txt get the
+// bare product name, even when a caller passes a contact.
+func TestContactOnlyToEDGAR(t *testing.T) {
+	h := newHarness(t)
+	h.file("www.sec.gov/files/company_tickers.json", "company_tickers.json", "application/json")
+	h.file("www.federalreserve.gov/feeds/press_monetary.xml", "fed_press_monetary.xml", "text/xml")
+	h.file("www.bls.gov/schedule/news_release/bls.ics", "bls.ics", "text/calendar")
+	h.file("ir.example.com/rss", "feed_rss.xml", "application/rss+xml")
+	h.file("ir.example.com/robots.txt", "robots_disallow.txt", "text/plain")
+	ctx := context.Background()
+	if _, err := h.c.TickerCIKs(ctx, testContact); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.FedReleases(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.BLSSchedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/rss"); err != nil {
+		t.Fatal(err)
+	}
+	// A caller that hands a feed request the contact still sends none (RoundTrip enforces it).
+	if _, _, err := h.c.get(ctx, "https://ir.example.com/rss", testContact, policy{feedHost: "ir.example.com"}, acceptFeed); err != nil {
+		t.Fatal(err)
+	}
+	const bare, withContact = "cactusTrade/0.8.0", "cactusTrade/0.8.0 (ops@example.com)"
+	for key, want := range map[string]string{
+		"www.sec.gov/files/company_tickers.json":          withContact,
+		"www.sec.gov/robots.txt":                          withContact,
+		"www.federalreserve.gov/feeds/press_monetary.xml": bare,
+		"www.federalreserve.gov/robots.txt":               bare,
+		"www.bls.gov/schedule/news_release/bls.ics":       bare,
+		"www.bls.gov/robots.txt":                          bare,
+		"ir.example.com/rss":                              bare,
+		"ir.example.com/robots.txt":                       bare,
+	} {
+		h.mu.Lock()
+		got := h.agents[key]
+		h.mu.Unlock()
+		if got != want {
+			t.Errorf("%s: User-Agent %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestRobotsQuery: robots rules match the path and the query (RFC 9309).
+func TestRobotsQuery(t *testing.T) {
+	h := newHarness(t)
+	h.handle("ir.example.com/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("User-agent: *\nDisallow: /*?private\n"))
+	})
+	h.file("ir.example.com/rss", "feed_rss.xml", "application/rss+xml")
+	ctx := context.Background()
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/rss?private=1"); !errors.Is(err, ErrRobots) {
+		t.Fatalf("a disallowed query = %v", err)
+	}
+	if _, err := h.c.Feed(ctx, "https://ir.example.com/rss?public=1"); err != nil {
+		t.Fatalf("an allowed query = %v", err)
+	}
+	if h.hitsOf("ir.example.com/rss") != 1 {
+		t.Fatalf("%d feed requests", h.hitsOf("ir.example.com/rss"))
+	}
+}
+
+// TestNoProxy: with HTTPS_PROXY set the client still dials the source itself (a proxy would
+// hide the address the dial guard checks).
+func TestNoProxy(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://proxy.example.net:3128")
+	t.Setenv("https_proxy", "http://proxy.example.net:3128")
+	h := newHarness(t)
+	h.file("www.federalreserve.gov/feeds/press_monetary.xml", "fed_press_monetary.xml", "text/xml")
+	var mu sync.Mutex
+	var names []string
+	h.c.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		mu.Lock()
+		names = append(names, host)
+		mu.Unlock()
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
+	}
+	if h.c.base.Proxy != nil {
+		t.Fatal("the transport has a proxy")
+	}
+	if _, err := h.c.FedReleases(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return n != HostFed }) {
+		t.Fatalf("dialled %v, want only %s", names, HostFed)
+	}
+}
+
+// TestTimeout: a source that trickles its answer is cut off by the overall timeout.
+func TestTimeout(t *testing.T) {
+	if c, err := New("0.8.0"); err != nil || c.hc.Timeout != RequestTimeout || RequestTimeout != 15*time.Second {
+		t.Fatalf("the production timeout is %v (%v)", c.hc.Timeout, err)
+	}
+	h := newHarness(t)
+	h.handle("www.federalreserve.gov/feeds/press_monetary.xml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/xml")
+		fl, _ := w.(http.Flusher)
+		_, _ = w.Write([]byte("<rss>"))
+		fl.Flush()
+		for range 50 {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			_, _ = w.Write([]byte(" "))
+			fl.Flush()
+		}
+	})
+	h.c.hc.Timeout = 300 * time.Millisecond
+	start := time.Now()
+	_, err := h.c.FedReleases(context.Background())
+	if err == nil || time.Since(start) > 3*time.Second {
+		t.Fatalf("a trickling answer = %v after %s", err, time.Since(start))
+	}
 }
 
 // TestPaceAndMethods: two requests to one host are a second apart; only GET leaves.
@@ -618,7 +755,7 @@ func TestPaceAndMethods(t *testing.T) {
 	h.file("www.federalreserve.gov/feeds/press_monetary.xml", "fed_press_monetary.xml", "text/xml")
 	ctx := context.Background()
 	for range 3 {
-		if _, err := h.c.FedReleases(ctx, ""); err != nil {
+		if _, err := h.c.FedReleases(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -643,7 +780,7 @@ func TestPaceAndMethods(t *testing.T) {
 		t.Fatalf("an unlisted path = %v", err)
 	}
 	h.handle("www.federalreserve.gov/feeds/press_monetary.xml", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
-	if _, err := h.c.FedReleases(ctx, ""); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+	if _, err := h.c.FedReleases(ctx); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
 		t.Fatalf("404 = %v", err)
 	}
 }

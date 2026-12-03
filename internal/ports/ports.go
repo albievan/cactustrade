@@ -372,10 +372,12 @@ type KnowledgeRepo interface {
 
 // NoteFilter selects knowledge notes. Instrument nil = every note; a pointer to 0 = the
 // market-wide notes only. From and To bound the publication time (inclusive; zero = no
-// bound). Before and BeforeID are the keyset of the next page: published before Before, or at
-// Before with an id below BeforeID ("" = none at Before).
+// bound). Kinds keeps only notes of those kinds (empty = every kind). Before and BeforeID are
+// the keyset of the next page: published before Before, or at Before with an id below
+// BeforeID ("" = none at Before).
 type NoteFilter struct {
 	Instrument *domain.InstrumentID
+	Kinds      []domain.NoteKind
 	From, To   time.Time
 	Before     time.Time
 	BeforeID   string
@@ -385,18 +387,20 @@ type NoteFilter struct {
 // PublicSources reads the fixed public sources and the admins' IR feeds (85.10, D80). It
 // only reads (GET), only from its allowlisted hosts (a feed: only its own host), and returns
 // structured items; it has no broker, no credential and no use case behind it. contact is
-// the User-Agent contact (domain.SourcesUserAgent); EDGAR is refused without one.
+// the owner's User-Agent contact (domain.SourcesUserAgent): it goes to EDGAR only (SEC
+// requires it; EDGAR is refused without one); every other source gets the bare
+// "cactusTrade/<version>".
 type PublicSources interface {
 	// TickerCIKs reads EDGAR's ticker → CIK map (upper-case tickers).
 	TickerCIKs(ctx context.Context, contact string) (map[string]int64, error)
 	// Filings reads a company's filings published at or after since (EDGAR submissions).
 	Filings(ctx context.Context, contact string, cik int64, since time.Time) ([]domain.SourceItem, error)
 	// FedReleases reads the Federal Reserve's monetary-policy press releases.
-	FedReleases(ctx context.Context, contact string) ([]domain.SourceItem, error)
+	FedReleases(ctx context.Context) ([]domain.SourceItem, error)
 	// BLSSchedule reads BLS's release schedule (CPI and the Employment Situation).
-	BLSSchedule(ctx context.Context, contact string) ([]domain.SourceItem, error)
+	BLSSchedule(ctx context.Context) ([]domain.SourceItem, error)
 	// Feed reads an IR feed (RSS or Atom; domain.ValidateFeedURL).
-	Feed(ctx context.Context, contact, feedURL string) ([]domain.SourceItem, error)
+	Feed(ctx context.Context, feedURL string) ([]domain.SourceItem, error)
 }
 
 // RiskStates stores each account's risk state (risk day, start-of-day equity, high-water

@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +124,28 @@ func TestLearningNotesUnreadable(t *testing.T) {
 				t.Fatalf("trace %+v opens %d", tr, ae.b.Opens)
 			}
 		})
+	}
+}
+
+// TestEventWindowIgnoresFeedItems (review of R85): 6 000 feed items in the window are not
+// read for the event day, so they neither fill it nor block entries; a release still counts.
+func TestEventWindowIgnoresFeedItems(t *testing.T) {
+	ae := learnAgent(t, domain.LearnApply)
+	for i := range 6_000 {
+		n, err := domain.NewNote(fmt.Sprintf("feed-%d", i), domain.SourceFeeds, instNYSE, domain.SourceItem{
+			Kind: domain.NoteFeedItem, Title: fmt.Sprintf("item %d", i), URL: "https://ir.example.com/" + strconv.Itoa(i), PublishedAt: day(23, 12, 0),
+		}, day(23, 12, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ae.store.Knowledge().AddNote(ae.ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ae.note(t, "cpi", domain.SourceBLS, domain.NoteRelease, 0, day(23, 13, 30), domain.CodeCPI)
+	tr := ae.tick(t)
+	if len(ae.b.Intents) != 1 || ae.b.Intents[0].Amount != 1_500_00 {
+		t.Fatalf("intents %+v trace %+v", ae.b.Intents, tr)
 	}
 }
 

@@ -58,8 +58,8 @@ func (c *Client) Filings(ctx context.Context, contact string, cik int64, since t
 // FedReleases reads the Federal Reserve's monetary-policy press releases: an FOMC statement
 // gets the code "fomc", any other release "monetary". A link off the Fed's site is replaced
 // by the feed's address.
-func (c *Client) FedReleases(ctx context.Context, contact string) ([]domain.SourceItem, error) {
-	body, _, err := c.get(ctx, EndpointFedMonetary.URL(), contact, policy{}, acceptFeed)
+func (c *Client) FedReleases(ctx context.Context) ([]domain.SourceItem, error) {
+	body, _, err := c.get(ctx, EndpointFedMonetary.URL(), "", policy{}, acceptFeed)
 	if err != nil {
 		return nil, err
 	}
@@ -83,8 +83,8 @@ func (c *Client) FedReleases(ctx context.Context, contact string) ([]domain.Sour
 
 // BLSSchedule reads BLS's release schedule: the CPI and Employment Situation releases of
 // the last week and the next four months.
-func (c *Client) BLSSchedule(ctx context.Context, contact string) ([]domain.SourceItem, error) {
-	body, _, err := c.get(ctx, EndpointBLSSchedule.URL(), contact, policy{}, acceptICS)
+func (c *Client) BLSSchedule(ctx context.Context) ([]domain.SourceItem, error) {
+	body, _, err := c.get(ctx, EndpointBLSSchedule.URL(), "", policy{}, acceptICS)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +94,7 @@ func (c *Client) BLSSchedule(ctx context.Context, contact string) ([]domain.Sour
 // Feed reads an IR feed at feedURL (domain.ValidateFeedURL; redirects only on its host). An
 // HTML answer is ErrNotFeed. An item's link that is not an http(s) link is replaced by the
 // feed's address.
-func (c *Client) Feed(ctx context.Context, contact, feedURL string) ([]domain.SourceItem, error) {
+func (c *Client) Feed(ctx context.Context, feedURL string) ([]domain.SourceItem, error) {
 	norm, err := domain.ValidateFeedURL(feedURL)
 	if err != nil {
 		return nil, err
@@ -103,7 +103,7 @@ func (c *Client) Feed(ctx context.Context, contact, feedURL string) ([]domain.So
 	if err != nil {
 		return nil, fmt.Errorf("sources: %w", err)
 	}
-	body, mt, err := c.get(ctx, norm, contact, policy{feedHost: strings.ToLower(u.Hostname())}, acceptFeed)
+	body, mt, err := c.get(ctx, norm, "", policy{feedHost: strings.ToLower(u.Hostname())}, acceptFeed)
 	if err != nil {
 		return nil, err
 	}

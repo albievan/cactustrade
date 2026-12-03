@@ -24,7 +24,9 @@ type Sources struct {
 	// Err fails every call of a source (domain.SourceEDGAR, …); FeedErr one feed's address.
 	Err     map[domain.NoteSource]error
 	FeedErr map[string]error
-	calls   []string
+	// OnCall runs at every call, before its answer (e.g. a test moving its clock).
+	OnCall func(call string)
+	calls  []string
 }
 
 var _ ports.PublicSources = (*Sources)(nil)
@@ -39,9 +41,13 @@ func (f *Sources) Calls() []string {
 
 func (f *Sources) record(call string, src domain.NoteSource) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
-	return f.Err[src]
+	hook, err := f.OnCall, f.Err[src]
+	f.mu.Unlock()
+	if hook != nil {
+		hook(call)
+	}
+	return err
 }
 
 // TickerCIKs implements ports.PublicSources.
@@ -73,7 +79,7 @@ func (f *Sources) Filings(_ context.Context, contact string, cik int64, since ti
 }
 
 // FedReleases implements ports.PublicSources.
-func (f *Sources) FedReleases(context.Context, string) ([]domain.SourceItem, error) {
+func (f *Sources) FedReleases(context.Context) ([]domain.SourceItem, error) {
 	if err := f.record("fed", domain.SourceFed); err != nil {
 		return nil, err
 	}
@@ -81,7 +87,7 @@ func (f *Sources) FedReleases(context.Context, string) ([]domain.SourceItem, err
 }
 
 // BLSSchedule implements ports.PublicSources.
-func (f *Sources) BLSSchedule(context.Context, string) ([]domain.SourceItem, error) {
+func (f *Sources) BLSSchedule(context.Context) ([]domain.SourceItem, error) {
 	if err := f.record("bls", domain.SourceBLS); err != nil {
 		return nil, err
 	}
@@ -89,7 +95,7 @@ func (f *Sources) BLSSchedule(context.Context, string) ([]domain.SourceItem, err
 }
 
 // Feed implements ports.PublicSources.
-func (f *Sources) Feed(_ context.Context, _, feedURL string) ([]domain.SourceItem, error) {
+func (f *Sources) Feed(_ context.Context, feedURL string) ([]domain.SourceItem, error) {
 	if err := f.record("feed "+feedURL, domain.SourceFeeds); err != nil {
 		return nil, err
 	}

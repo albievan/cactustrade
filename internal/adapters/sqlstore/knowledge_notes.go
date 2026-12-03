@@ -75,6 +75,18 @@ func (r knowledge) Notes(ctx context.Context, f ports.NoteFilter) ([]domain.Know
 	if f.Instrument != nil {
 		q, args = q+" AND instrument_id = ?", append(args, int64(*f.Instrument))
 	}
+	for i, k := range f.Kinds {
+		switch {
+		case len(f.Kinds) == 1:
+			q, args = q+" AND kind = ?", append(args, string(k))
+		case i == 0:
+			q, args = q+" AND (kind = ?", append(args, string(k))
+		case i == len(f.Kinds)-1:
+			q, args = q+" OR kind = ?)", append(args, string(k))
+		default:
+			q, args = q+" OR kind = ?", append(args, string(k))
+		}
+	}
 	if !f.From.IsZero() {
 		q, args = q+" AND published_at >= ?", append(args, us(f.From))
 	}

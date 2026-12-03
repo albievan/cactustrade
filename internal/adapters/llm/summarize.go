@@ -105,14 +105,16 @@ func (c *Client) summarizeAnthropic(ctx context.Context, cfg domain.LLMConfig, a
 // summaryChatRequest is the whole OpenAI-compatible request: the system and user message.
 // There is deliberately no tools, tool_choice, functions or plugins field (CLAUDE.md §2.5).
 type summaryChatRequest struct {
-	Model    string        `json:"model"`
-	Messages []chatMessage `json:"messages"`
+	Model     string        `json:"model"`
+	Messages  []chatMessage `json:"messages"`
+	MaxTokens int           `json:"max_tokens"`
 }
 
 func (c *Client) summarizeOpenAI(ctx context.Context, cfg domain.LLMConfig, apiKey, prompt string, call *domain.LLMCall) (string, error) {
 	body, err := json.Marshal(summaryChatRequest{
-		Model:    cfg.Model,
-		Messages: []chatMessage{{Role: "system", Content: domain.KnowledgeSummarySystemPrompt}, {Role: "user", Content: prompt}},
+		Model:     cfg.Model,
+		Messages:  []chatMessage{{Role: "system", Content: domain.KnowledgeSummarySystemPrompt}, {Role: "user", Content: prompt}},
+		MaxTokens: summaryMaxTokens, // the answer is bounded on every provider, as for Anthropic
 	})
 	if err != nil {
 		return "", fmt.Errorf("llm %s: %w", cfg.Provider, err)

@@ -94,6 +94,9 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 			{"keyset tie", ports.NoteFilter{Before: t0.Add(2 * time.Hour), BeforeID: "kn-4", Limit: 10}, "kn-3,kn-2,kn-1,kn-5,kn-6"},
 			{"keyset", ports.NoteFilter{Before: t0.Add(2 * time.Hour), Limit: 10}, "kn-2,kn-1,kn-5,kn-6"},
 			{"zero limit", ports.NoteFilter{}, ""},
+			{"one kind", ports.NoteFilter{Kinds: []domain.NoteKind{domain.NoteFeedItem}, Limit: 10}, "kn-2"},
+			{"two kinds", ports.NoteFilter{Kinds: []domain.NoteKind{domain.NoteRelease, domain.NoteFeedItem}, Limit: 10}, "kn-4,kn-3,kn-2"},
+			{"three kinds and a share", ports.NoteFilter{Instrument: &inst, Kinds: []domain.NoteKind{domain.NoteRelease, domain.NoteFiling, domain.NoteFeedItem}, Limit: 10}, "kn-2,kn-1,kn-6"},
 		} {
 			got, err := k.Notes(ctx, c.f)
 			if err != nil || ids(got) != c.want {

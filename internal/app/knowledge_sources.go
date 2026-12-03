@@ -278,12 +278,10 @@ func (s *Service) AddKnowledgeFeed(ctx context.Context, p Principal, instrument 
 	if instrument <= 0 {
 		return FeedView{}, domain.Invalid("instrumentId", "a share is required")
 	}
-	// A fixed source's host is read only through its own endpoints and switch (D80): a feed
-	// there would bypass both.
-	for _, src := range domain.NoteSources {
-		if slices.Contains(domain.SourceHosts(src), noteHost(u)) {
-			return FeedView{}, domain.Invalid("url", "this host is one of the fixed public sources: switch that source on instead")
-		}
+	// A fixed source's site is read only through its own endpoints and switch (D80): a feed
+	// anywhere on its domain would bypass both.
+	if domain.FixedSourceDomain(noteHost(u)) {
+		return FeedView{}, domain.Invalid("url", "this host is on a fixed public source's domain: switch that source on instead")
 	}
 	in, _, err := s.d.Store.Instruments().Get(ctx, instrument)
 	switch {

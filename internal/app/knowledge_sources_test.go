@@ -165,6 +165,9 @@ func TestKnowledgeFeedsAdmin(t *testing.T) {
 		"javascript":   {instNYSE, "javascript:alert(1)", domain.ErrInvalid},
 		"fixed host":   {instNYSE, "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&output=atom", domain.ErrInvalid},
 		"fixed host 2": {instNYSE, "https://WWW.BLS.GOV/feed/bls_latest.rss", domain.ErrInvalid},
+		"fixed domain": {instNYSE, "https://efts.sec.gov/LATEST/search-index?q=x", domain.ErrInvalid},
+		"apex domain":  {instNYSE, "https://federalreserve.gov/feeds/press_all.xml", domain.ErrInvalid},
+		"bls sub":      {instNYSE, "https://data.bls.gov/feed.xml", domain.ErrInvalid},
 	} {
 		if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, tc.inst, tc.url); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", name, err)

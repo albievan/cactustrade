@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -304,5 +305,61 @@ func TestFetchKnowledgeNoBroker(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// TestFetchKnowledgeStopsWhenAMarketOpens (review of R85): the session is checked again
+// before each source and each feed; once a watched market is in session the fetch stops,
+// keeps what it read and leaves the rest due. The whole fetch has a deadline.
+func TestFetchKnowledgeStopsWhenAMarketOpens(t *testing.T) {
+	f := newFetchEnv(t)
+	f.sources(t, "ops@example.com", domain.SourceFed, domain.SourceBLS, domain.SourceFeeds)
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, instNYSE, "https://ir.example.com/rss"); err != nil {
+		t.Fatal(err)
+	}
+	// The Fed read takes until LSE's open the next morning.
+	f.src.OnCall = func(call string) {
+		if call == "fed" {
+			f.clock.Advance(day(24, 9, 0).Sub(f.clock.Now()))
+		}
+	}
+	r := f.fetch(t)
+	if !strings.Contains(r.Stopped, "is in session") || r.Added[domain.SourceFed] != 2 || r.Feeds != 0 {
+		t.Fatalf("fetch %+v", r)
+	}
+	if calls := f.src.Calls(); !slices.Equal(calls, []string{"fed"}) {
+		t.Fatalf("calls %v", calls)
+	}
+	st, _ := f.store.Knowledge().SourceSettings(f.ctx)
+	if st.LastFetch[domain.SourceFed].IsZero() || !st.LastFetch[domain.SourceBLS].IsZero() || !st.LastFetch[domain.SourceFeeds].IsZero() {
+		t.Fatalf("last reads %v", st.LastFetch)
+	}
+	if !slices.ContainsFunc(f.store.AuditEntries(), func(e domain.AuditEntry) bool {
+		return e.Action == "knowledge.fetch" && strings.Contains(e.Details, "stopped early")
+	}) {
+		t.Fatal("the stop is not audited")
+	}
+	// Between two feeds.
+	g := newFetchEnv(t)
+	g.sources(t, "", domain.SourceFeeds)
+	for _, u := range []string{"https://ir.example.com/rss", "https://ir.example.com/rss2"} {
+		if _, err := g.svc.AddKnowledgeFeed(g.ctx, g.admin, instNYSE, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.src.OnCall = func(string) { g.clock.Advance(day(24, 15, 0).Sub(g.clock.Now())) }
+	if r := g.fetch(t); r.Feeds != 1 || r.Stopped == "" || len(g.src.Calls()) != 1 {
+		t.Fatalf("feeds %+v %v", r, g.src.Calls())
+	}
+	// The deadline: a fetch whose context ended stops with its error.
+	h := newFetchEnv(t)
+	h.sources(t, "", domain.SourceFed)
+	if knowledgeFetchTimeout != 20*time.Minute {
+		t.Fatalf("timeout %s", knowledgeFetchTimeout)
+	}
+	ended, cancel := context.WithCancel(h.ctx)
+	cancel()
+	if _, err := h.svc.FetchKnowledgeAll(ended); err == nil || len(h.src.Calls()) != 0 {
+		t.Fatalf("an ended context = %v, calls %v", err, h.src.Calls())
 	}
 }
