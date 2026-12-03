@@ -76,6 +76,9 @@ type Deps struct {
 	// Researcher is web research for the watchlist (PLAN R29): an LLM whose only tool is its
 	// provider's built-in web search. It only returns data; nil = not available.
 	Researcher ports.Researcher
+	// Summarizer writes the AI summaries of new knowledge notes (85.12, D81): an LLM without
+	// tools whose answer is plain text shown as data. nil = no summaries.
+	Summarizer ports.Summarizer
 	// Sources reads the public sources and the IR feeds after the close (85.10/85.11, D80):
 	// GET only, public data only, no broker. nil = not available (nothing is read).
 	Sources ports.PublicSources

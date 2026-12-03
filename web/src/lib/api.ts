@@ -453,8 +453,8 @@ export const api = {
   knowledgeNotes: (accountId: string, q: { instrument?: number; before?: string; beforeId?: string; limit?: number } = {}) =>
     request<KnowledgeNote[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/notes?${historyQuery(q)}`),
   knowledgeSources: () => request<KnowledgeSources>("GET", "/api/v1/knowledge/sources"),
-  setKnowledgeSources: (enabled: NoteSource[], contact: string) =>
-    request<KnowledgeSources>("PUT", "/api/v1/knowledge/sources", { enabled, contact }),
+  setKnowledgeSources: (enabled: NoteSource[], contact: string, summaries?: boolean) =>
+    request<KnowledgeSources>("PUT", "/api/v1/knowledge/sources", { enabled, contact, summaries }),
   knowledgeFeeds: () => request<KnowledgeFeed[]>("GET", "/api/v1/knowledge/feeds"),
   addKnowledgeFeed: (instrumentId: number, url: string) => request<KnowledgeFeed>("POST", "/api/v1/knowledge/feeds", { instrumentId, url }),
   deleteKnowledgeFeed: (id: string) => request<void>("DELETE", `/api/v1/knowledge/feeds/${encodeURIComponent(id)}`),

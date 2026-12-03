@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/albievan/cactustrade/internal/app"
 	"github.com/albievan/cactustrade/internal/domain"
 )
@@ -40,6 +42,7 @@ func toKnowledgeStatus(v app.KnowledgeView) KnowledgeStatus {
 		Records: make([]TrackRecord, 0, len(v.Records)), Constants: knowledgeConstants(),
 		CanLearnNow: v.LearnNowWhy == "", CanSetMode: v.CanSetMode, CanApply: v.CanApply, CanReset: v.CanReset, ResetPhrase: v.ResetPhrase,
 		LearnNowReason: optText(v.LearnNowWhy),
+		FomcDatesUntil: openapi_types.Date{Time: v.FOMCDatesUntil}, FomcDatesNeedUpdate: v.FOMCNeedsUpdate,
 	}
 	if !v.Settings.UpdatedAt.IsZero() {
 		out.ModeUpdatedAt = ptr(v.Settings.UpdatedAt)
@@ -222,7 +225,11 @@ func (s *Server) ListKnowledgeNotes(w http.ResponseWriter, r *http.Request, acco
 }
 
 func toKnowledgeSources(v app.SourcesView) KnowledgeSources {
-	out := KnowledgeSources{Contact: v.Contact, UserAgent: v.UserAgent, UpdatedBy: v.UpdatedBy, Sources: make([]KnowledgeSource, 0, len(v.Sources))}
+	out := KnowledgeSources{
+		Contact: v.Contact, UserAgent: v.UserAgent, UpdatedBy: v.UpdatedBy, Sources: make([]KnowledgeSource, 0, len(v.Sources)),
+		Summaries: v.Summaries, SummariesPerDay: v.SummariesPerDay, SummariesToday: v.SummariesToday,
+		SummaryProfile: optText(v.SummaryProfile), SummaryUnavailable: optText(v.SummaryWhy),
+	}
 	if !v.UpdatedAt.IsZero() {
 		out.UpdatedAt = ptr(v.UpdatedAt)
 	}
@@ -262,7 +269,7 @@ func (s *Server) SetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
 	for _, src := range req.Enabled {
 		on[domain.NoteSource(src)] = true
 	}
-	v, err := s.svc.SetKnowledgeSources(r.Context(), state(r).principal, on, req.Contact)
+	v, err := s.svc.SetKnowledgeSources(r.Context(), state(r).principal, on, req.Contact, req.Summaries)
 	if err != nil {
 		s.fail(w, r, err)
 		return

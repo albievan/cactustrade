@@ -99,6 +99,15 @@ type SourcesView struct {
 	UserAgent string // what is sent, for the admin to check
 	UpdatedAt time.Time
 	UpdatedBy string // a username
+	// Summaries says whether new notes get an AI summary (85.12, D81); SummariesPerDay is the
+	// daily cap (domain.KnowledgeSummariesPerDay) and SummariesToday the calls made today
+	// (UTC). SummaryProfile names the LLM profile they use; SummaryWhy says why none can be
+	// made ("" = they can).
+	Summaries       bool
+	SummariesPerDay int
+	SummariesToday  int
+	SummaryProfile  string
+	SummaryWhy      string
 }
 
 // sourcesAdmin checks an admin (any principal) and, for a change, a web session.
@@ -121,13 +130,27 @@ func (s *Service) KnowledgeSources(ctx context.Context, p Principal) (SourcesVie
 	if err != nil {
 		return SourcesView{}, fmt.Errorf("app.KnowledgeSources: %w", err)
 	}
-	return s.sourcesView(ctx, set), nil
+	return s.sourcesView(ctx, set)
 }
 
-func (s *Service) sourcesView(ctx context.Context, set domain.SourceSettings) SourcesView {
+func (s *Service) sourcesView(ctx context.Context, set domain.SourceSettings) (SourcesView, error) {
+	today, err := s.summariesToday(ctx, s.d.Clock.Now())
+	if err != nil {
+		return SourcesView{}, fmt.Errorf("app.KnowledgeSources: %w", err)
+	}
 	out := SourcesView{
 		Contact: set.Contact, UserAgent: domain.SourcesUserAgent(s.cfg.Version, set.Contact),
 		UpdatedAt: set.UpdatedAt, UpdatedBy: s.userNames(ctx)(set.UpdatedBy),
+		Summaries: set.Summaries, SummariesPerDay: domain.KnowledgeSummariesPerDay, SummariesToday: today,
+	}
+	pr, _, why := s.summaryProfile(ctx)
+	switch {
+	case s.d.Summarizer == nil:
+		out.SummaryWhy = "AI summaries are not available in this process"
+	case why != "":
+		out.SummaryWhy = why
+	default:
+		out.SummaryProfile = pr.Name
 	}
 	for _, src := range domain.NoteSources {
 		terms, ok := s.termsVerified(src)
@@ -136,14 +159,14 @@ func (s *Service) sourcesView(ctx context.Context, set domain.SourceSettings) So
 			Terms: terms, CanEnable: ok, LastFetch: set.LastFetch[src], LastError: set.LastError[src],
 		})
 	}
-	return out
+	return out, nil
 }
 
 // SetKnowledgeSources switches the public sources and sets the User-Agent contact (admin, web
 // session). A source whose terms were not verified cannot be switched on (D80), nor EDGAR
-// without a contact. Audited (the switches; the contact only as set, changed or cleared),
-// with an event.
-func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[domain.NoteSource]bool, contact string) (SourcesView, error) {
+// without a contact. summaries switches the AI summaries of new notes (D81; nil = unchanged).
+// Audited (the switches; the contact only as set, changed or cleared), with an event.
+func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[domain.NoteSource]bool, contact string, summaries *bool) (SourcesView, error) {
 	if err := s.sourcesAdmin(p, true); err != nil {
 		return SourcesView{}, err
 	}
@@ -172,6 +195,10 @@ func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[d
 	if err != nil {
 		return SourcesView{}, fmt.Errorf("app.SetKnowledgeSources: %w", err)
 	}
+	next.Summaries = old.Summaries
+	if summaries != nil {
+		next.Summaries = *summaries
+	}
 	if err := k.PutSourceSettings(ctx, next); err != nil {
 		return SourcesView{}, fmt.Errorf("app.SetKnowledgeSources: %w", err)
 	}
@@ -180,6 +207,9 @@ func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[d
 		if old.Enabled(src) != next.On[src] {
 			changes = append(changes, fmt.Sprintf("%s %s", src, onOff(next.On[src])))
 		}
+	}
+	if old.Summaries != next.Summaries {
+		changes = append(changes, "AI summaries "+onOff(next.Summaries))
 	}
 	switch {
 	case old.Contact == contact:
@@ -199,7 +229,7 @@ func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[d
 	if err != nil {
 		return SourcesView{}, fmt.Errorf("app.SetKnowledgeSources: %w", err)
 	}
-	return s.sourcesView(ctx, set), nil
+	return s.sourcesView(ctx, set)
 }
 
 func onOff(b bool) string {

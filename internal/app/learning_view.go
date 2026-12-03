@@ -89,6 +89,10 @@ type KnowledgeView struct {
 	// reset the records.
 	CanSetMode, CanApply, CanReset bool
 	ResetPhrase                    string
+	// FOMCDatesUntil is the last decision day of the FOMC table (D82); FOMCNeedsUpdate is
+	// true when it is no more than 60 days ahead ("FOMC dates need updating").
+	FOMCDatesUntil  time.Time
+	FOMCNeedsUpdate bool
 }
 
 // recordView is r with its action and label.
@@ -156,7 +160,10 @@ func (s *Service) knowledgeView(ctx context.Context, p Principal, v domain.Accou
 	if err != nil {
 		return KnowledgeView{}, fmt.Errorf("app.Knowledge: reading the learning setting: %w", err)
 	}
-	out := KnowledgeView{Account: v, Settings: set, ResetPhrase: KnowledgeResetPhrase(v.Name)}
+	out := KnowledgeView{
+		Account: v, Settings: set, ResetPhrase: KnowledgeResetPhrase(v.Name),
+		FOMCDatesUntil: domain.FOMCDatesUntil(), FOMCNeedsUpdate: domain.FOMCNeedsUpdate(s.d.Clock.Now()),
+	}
 	names := s.userNames(ctx)
 	latest, has, err := s.latestKnowledge(ctx, v.ID)
 	if err != nil {

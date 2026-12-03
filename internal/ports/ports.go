@@ -346,6 +346,10 @@ type KnowledgeRepo interface {
 	Notes(ctx context.Context, f NoteFilter) ([]domain.KnowledgeNote, error)
 	// PurgeNotes deletes the notes published before before and returns how many.
 	PurgeNotes(ctx context.Context, before time.Time) (int64, error)
+	// SetNoteSummary stores a note's AI summary (85.12; domain.CleanSummary text, at most
+	// domain.MaxNoteSummary bytes) and the model that wrote it; ErrNotFound when there is no
+	// such note, ErrInvalid for a summary that is empty or too long.
+	SetNoteSummary(ctx context.Context, id, summary, model string) error
 	// AddFeed stores a validated IR feed (domain.KnowledgeFeed.Validate); ErrConflict when the
 	// share has a feed with the same address or the id exists.
 	AddFeed(ctx context.Context, f domain.KnowledgeFeed) error
@@ -781,6 +785,10 @@ type ReviewInput struct {
 	RecentCandles []domain.Candle
 	Positions     []domain.Position
 	TodayPnL      domain.Cents
+	// Context is the untrusted context (85.13, D81): the share's track record and up to
+	// domain.MaxReviewNotes recent notes. The adapter renders it only inside the delimited
+	// block (domain.RenderReviewContext); an empty one adds no block.
+	Context domain.ReviewContext
 }
 
 // Reviewer is the LLM. It has no tools and no broker access; it only returns a verdict,
@@ -850,6 +858,25 @@ type Researcher interface {
 	// error before any request. An answer that is not the expected JSON is an error and
 	// nothing of it is used.
 	Research(ctx context.Context, cfg domain.LLMConfig, apiKey string, req ResearchRequest) (ResearchResult, domain.LLMCall, error)
+}
+
+// SummaryInput is everything the summarising LLM is told about one note (85.12, D81): its
+// title, kind and codes. No account, figure, credential or link.
+type SummaryInput struct {
+	Title string
+	Kind  domain.NoteKind
+	Codes []string
+}
+
+// Summarizer writes the AI summary of a knowledge note (purpose knowledge, D81). It has no
+// tools, no broker and no credential but its own API key; the note reaches it only inside the
+// delimited untrusted-data block (domain.KnowledgeSummaryPrompt), and its answer is cleaned
+// (domain.CleanSummary). The answer is plain text that is shown and given to the reviewer as
+// data; it never sizes or originates a trade.
+type Summarizer interface {
+	// Summarize returns the cleaned summary and the call's trace on every path (like
+	// Reviewer.Review; never the key). An empty or refused answer is an error.
+	Summarize(ctx context.Context, cfg domain.LLMConfig, apiKey string, in SummaryInput) (string, domain.LLMCall, error)
 }
 
 // Event is something that happened, pushed to the dashboard and the decision log.

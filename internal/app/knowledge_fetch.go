@@ -22,9 +22,12 @@ import (
 // structured fields (domain.NewNote). It never calls a broker; it only reads public data
 // through ports.PublicSources. Notes are kept 400 days after publication.
 //
-// The only use a decision makes of a note is the event-day shrink (D82): a market-wide
-// release (FOMC, CPI, jobs) or an 8-K of the share within the session shrinks an entry's
-// factor to at most 75 % / 50 % — never enlarges — and only in apply mode.
+// A decision uses notes twice, and neither can enlarge an entry: the event-day shrink (D82:
+// a market-wide release (FOMC, CPI, jobs; FOMC also from the dated table in domain/fomc.go)
+// or an 8-K of the share within the session shrinks an entry's factor to at most 75 % / 50 %,
+// only in apply mode), and the LLM reviewer's context (85.13: up to five recent notes inside
+// the delimited untrusted block; the reviewer can still only shrink or reject). New notes may
+// get an AI summary (85.12, knowledge_summary.go).
 
 // Knowledge fetch timing.
 const (
@@ -64,6 +67,9 @@ type KnowledgeFetch struct {
 	Purged int64
 	// Errors are the failures (a source, a share or a feed each); the rest went on.
 	Errors []string
+	// Summaries are the AI summaries of the new notes (85.12); their failures are not
+	// fetch errors.
+	Summaries SummaryRun
 }
 
 // AddedTotal is the number of new notes.
@@ -129,6 +135,7 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 		out.Why = why
 		return out, nil
 	}
+	var stored []domain.KnowledgeNote // the new notes, for the AI summaries
 	store := func(src domain.NoteSource, inst domain.InstrumentID, items []domain.SourceItem) error {
 		for _, it := range items {
 			if !it.PublishedAt.IsZero() && (it.PublishedAt.Before(now.Add(-domain.NoteRetention)) || it.PublishedAt.After(now.Add(knowledgeAhead))) {
@@ -144,6 +151,7 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 			}
 			if added {
 				out.Added[src]++
+				stored = append(stored, n)
 			}
 		}
 		return nil
@@ -198,6 +206,9 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 	if out.Purged, err = k.PurgeNotes(ctx, now.Add(-domain.NoteRetention)); err != nil {
 		return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)
 	}
+	// The AI summaries (85.12, D81): opt-in, capped per day; a failure leaves a summary
+	// empty and never fails the fetch.
+	out.Summaries = s.summarizeNotes(ctx, set, stored)
 	s.recordFetch(ctx, out)
 	return out, nil
 }
@@ -336,6 +347,12 @@ func (s *Service) recordFetch(ctx context.Context, f KnowledgeFetch) {
 		parts = append(parts, fmt.Sprintf("%s %d", src, f.Added[src]))
 	}
 	details := fmt.Sprintf("new notes: %s; feeds read %d; purged %d", strings.Join(parts, ", "), f.Feeds, f.Purged)
+	if sr := f.Summaries; sr.Done+sr.Failed+sr.Capped > 0 || sr.Why != "" {
+		details += fmt.Sprintf("; AI summaries %d, failed %d, over the daily cap %d", sr.Done, sr.Failed, sr.Capped)
+		if sr.Why != "" {
+			details += " (" + sr.Why + ")"
+		}
+	}
 	if len(f.Errors) > 0 {
 		details += "; errors: " + strings.Join(f.Errors, "; ")
 	}
@@ -396,10 +413,19 @@ func (lt learnTick) eventDay(in domain.Instrument) (domain.BasisPoints, string) 
 		return domain.FullSize, ""
 	}
 	release, filing := domain.EventDayFlags(lt.notes, in.ID, w.from, w.to)
+	// The scheduled FOMC decisions come from the dated table (D82): the Fed's statement
+	// arrives in the feed only after the session it would have marked.
+	fomc := domain.FOMCInWindow(w.from, w.to)
 	var why []string
-	if release {
+	switch {
+	case fomc && release:
+		why = append(why, "a scheduled FOMC decision and a market-wide release")
+	case fomc:
+		why = append(why, "a scheduled FOMC decision")
+	case release:
 		why = append(why, "a market-wide release (FOMC, CPI or jobs)")
 	}
+	release = release || fomc
 	if filing {
 		why = append(why, "an 8-K of "+in.Symbol)
 	}

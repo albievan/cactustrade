@@ -229,7 +229,7 @@ func TestReviewInstructionsReachEveryReview(t *testing.T) {
 	}
 	dl := &decisionLog{}
 	it := &InstrumentTrace{}
-	size, ok := ae.svc.agentReview(ae.ctx, ae.a, *longCand(instNYSE), 100_00, nil, domain.Portfolio{}, dl, it)
+	size, ok := ae.svc.agentReview(ae.ctx, ae.a, learnTick{mode: domain.LearnOff}, domain.Instrument{ID: instNYSE}, *longCand(instNYSE), 100_00, nil, domain.Portfolio{}, dl, it)
 	if ok || size != 0 || dl.d.Verdict.Kind != domain.VerdictReject || !strings.Contains(dl.d.Verdict.Reason, "instructions unreadable") {
 		t.Fatalf("agentReview without instructions = %v %v %+v", size, ok, dl.d.Verdict)
 	}

@@ -4752,6 +4752,13 @@ export interface components {
             canReset: boolean;
             /** @description what to type to reset */
             resetPhrase: string;
+            /**
+             * Format: date
+             * @description the last scheduled FOMC decision day in the program's dated table (D82: an FOMC day shrinks entries, never enlarges)
+             */
+            fomcDatesUntil: string;
+            /** @description true when the FOMC table has no date beyond the next 60 days: the page says "FOMC dates need updating" */
+            fomcDatesNeedUpdate: boolean;
         };
         KnowledgeLearnResult: {
             version: components["schemas"]["KnowledgeVersion"];
@@ -4836,8 +4843,9 @@ export interface components {
             publishedAt: string;
             /** Format: date-time */
             fetchedAt: string;
-            /** @description an AI summary (85.12; absent until then). Untrusted plain text */
+            /** @description the AI summary (85.12, D81; absent = none). Untrusted plain text written by an LLM from the title, kind and codes: show it as text, labelled as an AI summary */
             summary?: string;
+            /** @description the model that wrote the summary */
             summaryModel?: string;
         };
         KnowledgeSource: {
@@ -4867,12 +4875,24 @@ export interface components {
             updatedAt?: string;
             /** @description a username (empty = never set) */
             updatedBy: string;
+            /** @description new notes get an AI summary from the active LLM profile (D81; off by default). No tools; the summary is data, shown as text, and can never raise a size */
+            summaries: boolean;
+            /** @description the daily cap on summary calls (UTC day, failed calls included) */
+            summariesPerDay: number;
+            /** @description summary calls made today (UTC) */
+            summariesToday: number;
+            /** @description the LLM profile the summaries use (absent = none usable) */
+            summaryProfile?: string;
+            /** @description why no summary can be made now (absent = they can) */
+            summaryUnavailable?: string;
         };
         KnowledgeSourcesRequest: {
             /** @description the sources to switch on; the rest are off */
             enabled: components["schemas"]["NoteSource"][];
             /** @description an e-mail address or an https address (empty = none) */
             contact: string;
+            /** @description switch the AI summaries of new notes on or off (absent = unchanged) */
+            summaries?: boolean;
         };
         KnowledgeFeed: {
             id: string;
@@ -5163,7 +5183,7 @@ export interface components {
         /** @description One call to an LLM reviewer as sent and received (never a key or a header) */
         LlmCall: {
             id: string;
-            /** @description agent, scanner, test, research or search */
+            /** @description agent, scanner, test, research, search or knowledge (AI summaries of notes) */
             purpose: string;
             profileId: string;
             provider: string;
@@ -5192,7 +5212,7 @@ export interface components {
             profileId: string;
             /** @description empty when the profile was deleted */
             profileName: string;
-            /** @description agent, scanner or test (empty in the total) */
+            /** @description agent, scanner, test, research, search or knowledge (empty in the total) */
             purpose: string;
             /** Format: int64 */
             calls: number;

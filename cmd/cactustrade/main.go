@@ -315,7 +315,9 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 		Watchlists: broker,
 		// Web research (PLAN R29): the same LLM client, with its provider's web search as
 		// its only tool; it returns data only and has no broker.
-		Researcher:   reviewer,
+		Researcher: reviewer,
+		// AI summaries of knowledge notes (85.12, D81): the same client, no tools at all.
+		Summarizer:   reviewer,
 		Sources:      publicSources,
 		Logs:         logs,
 		Mailer:       mail.New(time.Now, host),

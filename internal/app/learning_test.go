@@ -18,6 +18,16 @@ import (
 type knowledgeFaults struct {
 	ports.Store
 	settings, latest, records, upsert, create error
+	// reviewNotes fails the notes reads of one share (the reviewer's context), not the
+	// event-day read of every note.
+	reviewNotes error
+}
+
+func (r knowledgeFaultRepo) Notes(ctx context.Context, f ports.NoteFilter) ([]domain.KnowledgeNote, error) {
+	if r.f.reviewNotes != nil && f.Instrument != nil {
+		return nil, r.f.reviewNotes
+	}
+	return r.KnowledgeRepo.Notes(ctx, f)
 }
 
 func (s *knowledgeFaults) Knowledge() ports.KnowledgeRepo {

@@ -442,3 +442,17 @@ func TestRecordView(t *testing.T) {
 		})
 	}
 }
+
+// TestKnowledgeViewFOMCDates (D82): the status names the FOMC table's last date and says
+// "FOMC dates need updating" once it is no more than 60 days ahead.
+func TestKnowledgeViewFOMCDates(t *testing.T) {
+	k := newKnowledgeEnv(t)
+	v, err := k.svc.Knowledge(k.ctx, k.admin, k.a.ID)
+	if err != nil || !v.FOMCDatesUntil.Equal(domain.FOMCDatesUntil()) || v.FOMCNeedsUpdate {
+		t.Fatalf("now: %v %v %v", v.FOMCDatesUntil, v.FOMCNeedsUpdate, err)
+	}
+	k.clock.Advance(domain.FOMCDatesUntil().Add(-domain.FOMCUpdateHorizon).Sub(k.clock.Now()))
+	if v, err = k.svc.Knowledge(k.ctx, k.admin, k.a.ID); err != nil || !v.FOMCNeedsUpdate {
+		t.Fatalf("60 days before the last date: %v %v", v.FOMCNeedsUpdate, err)
+	}
+}

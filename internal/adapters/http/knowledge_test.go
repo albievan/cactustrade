@@ -33,7 +33,8 @@ func TestKnowledgeEndpoints(t *testing.T) {
 
 	code, m, _ := x.do("GET", base, "")
 	if code != 200 || m["mode"] != "observe" || m["accountName"] != "Main demo" || m["canSetMode"] != true || m["canApply"] != true ||
-		m["canLearnNow"] != false || m["resetPhrase"] != "RESET KNOWLEDGE Main demo" || m["lastLearnedAt"] == nil {
+		m["canLearnNow"] != false || m["resetPhrase"] != "RESET KNOWLEDGE Main demo" || m["lastLearnedAt"] == nil ||
+		m["fomcDatesUntil"] != domain.FOMCDatesUntil().Format(time.DateOnly) || m["fomcDatesNeedUpdate"] != false {
 		t.Fatalf("status %d %v", code, m)
 	}
 	if !strings.Contains(m["learnNowReason"].(string), "has not closed") {
@@ -194,6 +195,8 @@ func TestKnowledgeNotesSourcesFeeds(t *testing.T) {
 		{"EDGAR not verified", "PUT", "/api/v1/knowledge/sources", `{"enabled":["edgar"],"contact":"ops@example.com"}`, csrf, 400, ""},
 		{"unknown source", "PUT", "/api/v1/knowledge/sources", `{"enabled":["web"],"contact":""}`, csrf, 400, ""},
 		{"fed and feeds", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed","feeds"],"contact":"ops@example.com"}`, csrf, 200, ""},
+		{"summaries on", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed","feeds"],"contact":"ops@example.com","summaries":true}`, csrf, 200, ""},
+		{"summaries left out: kept", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed","feeds"],"contact":"ops@example.com"}`, csrf, 200, ""},
 		{"feed: http", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"http://ir.example.com/rss"}`, csrf, 400, ""},
 		{"feed: metadata", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"https://169.254.169.254/rss"}`, csrf, 400, ""},
 		{"feed", "POST", "/api/v1/knowledge/feeds", `{"instrumentId":1001,"url":"https://ir.example.com/rss"}`, csrf, 201, ""},
@@ -206,12 +209,17 @@ func TestKnowledgeNotesSourcesFeeds(t *testing.T) {
 		}
 		switch s.name {
 		case "sources":
-			if len(m["sources"].([]any)) != 4 || m["userAgent"] != "cactusTrade/9.9.9" {
+			if len(m["sources"].([]any)) != 4 || m["userAgent"] != "cactusTrade/9.9.9" || m["summaries"] != false ||
+				m["summariesPerDay"] != float64(domain.KnowledgeSummariesPerDay) || m["summariesToday"] != 0.0 || m["summaryUnavailable"] == nil {
 				t.Fatalf("sources %v", m)
 			}
 		case "fed and feeds":
-			if m["contact"] != "ops@example.com" || m["userAgent"] != "cactusTrade/9.9.9 (ops@example.com)" {
+			if m["contact"] != "ops@example.com" || m["userAgent"] != "cactusTrade/9.9.9 (ops@example.com)" || m["summaries"] != false {
 				t.Fatalf("set %v", m)
+			}
+		case "summaries on", "summaries left out: kept":
+			if m["summaries"] != true {
+				t.Fatalf("%s: %v", s.name, m)
 			}
 		case "feed":
 			if m["symbol"] != "AAPL" || m["host"] != "ir.example.com" || m["addedBy"] != "admin" || m["enabled"] != true {

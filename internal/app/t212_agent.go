@@ -339,7 +339,7 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 		return reject(domain.DecisionRejectedCost)
 	}
 	// (5) The LLM reviewer: it can only shrink or reject.
-	size, ok = s.agentReview(ctx, a, c, size, bars, pf, dl, it)
+	size, ok = s.agentReview(ctx, a, lt, in, c, size, bars, pf, dl, it)
 	if !ok {
 		dl.end(domain.DecisionRejectedReviewer, "")
 		return ""

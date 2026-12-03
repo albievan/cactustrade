@@ -32,14 +32,37 @@ No owner e-mail or other personal detail was sent.
 
 ## FOMC dates
 
-No machine-readable FOMC calendar was found: `www.federalreserve.gov/monetarypolicy/fomccalendars.htm`
+No machine-readable FOMC calendar exists: `www.federalreserve.gov/monetarypolicy/fomccalendars.htm`
 is an HTML page (cactusTrade parses no HTML) and the Fed's feeds list (`/feeds/feeds.htm`)
-offers none. The FOMC event day therefore comes only from an FOMC statement in the monetary
-feed, which the Fed publishes at 14:00 New York time on the meeting's last day — after the
-pre-open read and before the close. On the statement day itself the agent does not yet
-know of it, unless a read happened between the statement and the next entry (it does not:
-reads run only while no watched market is in session). CPI and the Employment Situation are
-scheduled in advance by BLS, once BLS is verified. See the open question in PLAN 85.11.
+offers none. The monetary feed carries an FOMC statement only after it is released (14:00
+New York time on the meeting's last day), and the sources are read only while no watched
+market is in session, so the statement used to arrive after the session it should have
+marked (open question of 85.11).
+
+**Fix (owner, 2026-12-03, D82): a dated table in the program**, `internal/domain/fomc.go`:
+the second (decision) day of each scheduled meeting. A session whose event window
+(24 hours before its close up to the close) holds 14:00 New York time of such a day is an
+FOMC event day — shrink only (75 %), like every event day. The Knowledge page says
+"FOMC dates need updating" once the table has no date more than 60 days ahead
+(`fomcDatesNeedUpdate`); the table is then extended in a new build from the page below.
+
+Read by hand (the coder, not cactusTrade), **2026-12-03**, GET with a generic User-Agent and
+no contact, HTTP 200, 166 359 bytes, SHA-256
+`b22c0e32754c5fcc34d5341505816526d44d3f1281a67ba7c49baea31b0f9915`; the page says
+"Last Update: November 18, 2026" and "Each meeting date is tentative until confirmed at the
+meeting immediately preceding it".
+
+| Year | Meetings on the page | Decision days in the table |
+|---|---|---|
+| 2026 | Jan 27-28, Mar 17-18\*, Apr 28-29, Jun 16-17\*, Jul 28-29, Sep 15-16\*, Oct 27-28, Dec 8-9\* | Jan 28, Mar 18, Apr 29, Jun 17, Jul 29, Sep 16, Oct 28, Dec 9 |
+| 2027 | Jan 26-27, Mar 16-17, Apr 27-28, Jun 8-9, Jul 27-28, Sep 14-15, Oct 26-27 ("Monetary Policy Strategy Meeting" noted beside it), Nov 16-17 | Jan 27, Mar 17, Apr 28, Jun 9, Jul 28, Sep 15, Oct 27, Nov 17 |
+| 2028 | the page's note: "A two-day meeting is scheduled for January 25-26, 2028." | Jan 26 |
+
+\* meetings with a Summary of Economic Projections. 2027 is published in full (eight
+meetings; the last is in November). No unscheduled meeting or notation vote is in the table:
+those are not known in advance, and the statement feed still records them.
+
+CPI and the Employment Situation are scheduled in advance by BLS, once BLS is verified.
 
 ## To verify EDGAR and BLS
 

@@ -168,6 +168,12 @@ function AccountKnowledge({ accountId }: { accountId: string }) {
             <p className="mb-1">
               Last learnt: <strong>{st.lastLearnedAt ? new Date(st.lastLearnedAt).toLocaleString() : "never"}</strong>
             </p>
+            {st.fomcDatesNeedUpdate && (
+              <div className="alert alert-warning py-2 small" role="alert">
+                FOMC dates need updating: the program's FOMC table ends on {st.fomcDatesUntil}. Until a newer build adds the next
+                meetings, an FOMC day is only known from the Fed's statement, after the session.
+              </div>
+            )}
             {st.version && (
               <p className="small text-secondary">
                 Version {st.version.seq}{st.version.reset ? " (reset)" : ""} of {new Date(st.version.createdAt).toLocaleString()}: {st.version.note}

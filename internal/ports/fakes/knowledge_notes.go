@@ -113,6 +113,24 @@ func (r knowledgeRepo) PurgeNotes(_ context.Context, before time.Time) (int64, e
 	return n, nil
 }
 
+func (r knowledgeRepo) SetNoteSummary(_ context.Context, id, summary, model string) error {
+	unlock, err := r.lockNotes()
+	defer unlock()
+	if err != nil {
+		return err
+	}
+	if summary == "" || summary != domain.CleanSummary(summary) || len(model) > 128 {
+		return domain.Invalid("summary", "1 to 400 bytes of clean text, a model of at most 128 bytes")
+	}
+	n, ok := r.s.notes.notes[id]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	n.Summary, n.SummaryModel = summary, model
+	r.s.notes.notes[id] = n
+	return nil
+}
+
 func (r knowledgeRepo) AddFeed(_ context.Context, f domain.KnowledgeFeed) error {
 	unlock, err := r.lockNotes()
 	defer unlock()
@@ -215,7 +233,7 @@ func (r knowledgeRepo) PutSourceSettings(_ context.Context, st domain.SourceSett
 	for _, src := range domain.NoteSources {
 		cur.On[src] = st.On[src]
 	}
-	cur.Contact, cur.UpdatedAt, cur.UpdatedBy = st.Contact, truncUS(st.UpdatedAt), st.UpdatedBy
+	cur.Contact, cur.Summaries, cur.UpdatedAt, cur.UpdatedBy = st.Contact, st.Summaries, truncUS(st.UpdatedAt), st.UpdatedBy
 	return nil
 }
 

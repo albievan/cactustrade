@@ -118,6 +118,21 @@ func (r knowledge) PurgeNotes(ctx context.Context, before time.Time) (int64, err
 	return n, nil
 }
 
+func (r knowledge) SetNoteSummary(ctx context.Context, id, summary, model string) error {
+	if summary == "" || summary != domain.CleanSummary(summary) || len(model) > 128 {
+		return fmt.Errorf("knowledge.SetNoteSummary: %w", domain.Invalid("summary", "1 to 400 bytes of clean text, a model of at most 128 bytes"))
+	}
+	res, err := r.db.ExecContext(ctx, "UPDATE knowledge_notes SET summary = ?, summary_model = ? WHERE id = ?", summary, nullText(model), id)
+	if err != nil {
+		return fmt.Errorf("knowledge.SetNoteSummary: %w", err)
+	}
+	// Affected rows are matched rows on both databases (ClientFoundRows).
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return fmt.Errorf("knowledge.SetNoteSummary: note %s: %w", id, cmpErr(err, domain.ErrNotFound))
+	}
+	return nil
+}
+
 const feedCols = "id, instrument_id, url, added_by, added_at, enabled, last_fetch, last_error"
 
 func (r knowledge) AddFeed(ctx context.Context, f domain.KnowledgeFeed) error {
@@ -199,6 +214,7 @@ func (r knowledge) FeedFetched(ctx context.Context, id string, at time.Time, err
 // Source setting names (knowledge_source_settings.name).
 const (
 	sourceContact     = "contact"
+	sourceSummaries   = "summaries"
 	sourceOnPrefix    = "on."
 	sourceFetchPrefix = "fetch."
 )
@@ -219,6 +235,8 @@ func (r knowledge) SourceSettings(ctx context.Context) (domain.SourceSettings, e
 		switch {
 		case name == sourceContact:
 			st.Contact = value
+		case name == sourceSummaries:
+			st.Summaries = value == "1"
 		case strings.HasPrefix(name, sourceOnPrefix):
 			if src := domain.NoteSource(strings.TrimPrefix(name, sourceOnPrefix)); src.Valid() {
 				st.On[src] = value == "1"
@@ -274,6 +292,13 @@ func (r knowledge) PutSourceSettings(ctx context.Context, s domain.SourceSetting
 		}
 	}()
 	if err = putSourceRow(ctx, tx, sourceContact, s.Contact, s.UpdatedAt, s.UpdatedBy); err != nil {
+		return fmt.Errorf("knowledge.PutSourceSettings: %w", err)
+	}
+	summaries := "0"
+	if s.Summaries {
+		summaries = "1"
+	}
+	if err = putSourceRow(ctx, tx, sourceSummaries, summaries, s.UpdatedAt, s.UpdatedBy); err != nil {
 		return fmt.Errorf("knowledge.PutSourceSettings: %w", err)
 	}
 	for _, src := range domain.NoteSources {

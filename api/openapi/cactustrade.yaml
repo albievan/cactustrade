@@ -5180,7 +5180,7 @@ components:
         scopes: { type: array, items: { type: string } }
     KnowledgeStatus:
       type: object
-      required: [accountId, accountName, accountMode, mode, records, constants, canLearnNow, canSetMode, canApply, canReset, resetPhrase]
+      required: [accountId, accountName, accountMode, mode, records, constants, canLearnNow, canSetMode, canApply, canReset, resetPhrase, fomcDatesUntil, fomcDatesNeedUpdate]
       properties:
         accountId: { type: string }
         accountName: { type: string }
@@ -5197,6 +5197,8 @@ components:
         canApply: { type: boolean, description: "the caller may switch to apply (on a real-money account an admin only)" }
         canReset: { type: boolean }
         resetPhrase: { type: string, description: "what to type to reset" }
+        fomcDatesUntil: { type: string, format: date, description: "the last scheduled FOMC decision day in the program's dated table (D82: an FOMC day shrinks entries, never enlarges)" }
+        fomcDatesNeedUpdate: { type: boolean, description: "true when the FOMC table has no date beyond the next 60 days: the page says \"FOMC dates need updating\"" }
     KnowledgeLearnResult:
       type: object
       required: [version, positions, skipped]
@@ -5253,8 +5255,8 @@ components:
         symbol: { type: string, description: "the share's symbol (empty = market-wide)" }
         publishedAt: { type: string, format: date-time, description: "published (a scheduled release: when it is due)" }
         fetchedAt: { type: string, format: date-time }
-        summary: { type: string, description: "an AI summary (85.12; absent until then). Untrusted plain text" }
-        summaryModel: { type: string }
+        summary: { type: string, maxLength: 400, description: "the AI summary (85.12, D81; absent = none). Untrusted plain text written by an LLM from the title, kind and codes: show it as text, labelled as an AI summary" }
+        summaryModel: { type: string, description: "the model that wrote the summary" }
     KnowledgeSource:
       type: object
       required: [source, label, hosts, on, terms, canEnable, lastError]
@@ -5269,19 +5271,25 @@ components:
         lastError: { type: string, description: "the last read's error (empty = it worked)" }
     KnowledgeSources:
       type: object
-      required: [sources, contact, userAgent, updatedBy]
+      required: [sources, contact, userAgent, updatedBy, summaries, summariesPerDay, summariesToday]
       properties:
         sources: { type: array, items: { $ref: "#/components/schemas/KnowledgeSource" } }
         contact: { type: string, description: "the User-Agent contact (empty = none; EDGAR is not read)" }
         userAgent: { type: string, description: "the User-Agent sent to the sources" }
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string, description: "a username (empty = never set)" }
+        summaries: { type: boolean, description: "new notes get an AI summary from the active LLM profile (D81; off by default). No tools; the summary is data, shown as text, and can never raise a size" }
+        summariesPerDay: { type: integer, description: "the daily cap on summary calls (UTC day, failed calls included)" }
+        summariesToday: { type: integer, description: "summary calls made today (UTC)" }
+        summaryProfile: { type: string, description: "the LLM profile the summaries use (absent = none usable)" }
+        summaryUnavailable: { type: string, description: "why no summary can be made now (absent = they can)" }
     KnowledgeSourcesRequest:
       type: object
       required: [enabled, contact]
       properties:
         enabled: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/NoteSource" }, description: "the sources to switch on; the rest are off" }
         contact: { type: string, maxLength: 200, description: "an e-mail address or an https address (empty = none)" }
+        summaries: { type: boolean, description: "switch the AI summaries of new notes on or off (absent = unchanged)" }
     KnowledgeFeed:
       type: object
       required: [id, instrumentId, symbol, url, host, addedBy, addedAt, enabled, lastError]
@@ -5520,7 +5528,7 @@ components:
       required: [id, purpose, profileId, provider, model, prompt, response, inputTokens, outputTokens, latencyMs, error, at]
       properties:
         id: { type: string }
-        purpose: { type: string, description: "agent, scanner, test, research or search" }
+        purpose: { type: string, description: "agent, scanner, test, research, search or knowledge (AI summaries of notes)" }
         profileId: { type: string }
         provider: { type: string }
         model: { type: string, description: "the model that answered" }
@@ -5544,7 +5552,7 @@ components:
       properties:
         profileId: { type: string }
         profileName: { type: string, description: "empty when the profile was deleted" }
-        purpose: { type: string, description: "agent, scanner or test (empty in the total)" }
+        purpose: { type: string, description: "agent, scanner, test, research, search or knowledge (empty in the total)" }
         calls: { type: integer, format: int64 }
         failed: { type: integer, format: int64 }
         inputTokens: { type: integer, format: int64 }

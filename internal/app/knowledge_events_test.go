@@ -139,3 +139,32 @@ func TestEventWindowWithoutCalendar(t *testing.T) {
 		t.Fatalf("window %+v", w)
 	}
 }
+
+// TestEventDayFOMCTable (D82): the scheduled FOMC decision in the session's window makes an
+// event day from the dated table, without any note; with a release note too, both are named.
+func TestEventDayFOMCTable(t *testing.T) {
+	in := domain.Instrument{ID: instNYSE, Symbol: "AAPL", Market: domain.MarketNYSE}
+	close9 := time.Date(2026, 12, 9, 21, 0, 0, 0, time.UTC)
+	cpi, err := domain.NewNote("cpi", domain.SourceBLS, 0, domain.SourceItem{Kind: domain.NoteRelease, Title: "CPI", URL: "https://www.bls.gov/x", Codes: []string{domain.CodeCPI}, PublishedAt: close9.Add(-7 * time.Hour)}, close9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name   string
+		window eventWindow
+		notes  []domain.KnowledgeNote
+		want   domain.BasisPoints
+		why    string
+	}{
+		{"the decision day", eventWindow{close9.Add(-24 * time.Hour), close9}, nil, domain.EventReleaseFactorBp, "a scheduled FOMC decision"},
+		{"the decision day and CPI", eventWindow{close9.Add(-24 * time.Hour), close9}, []domain.KnowledgeNote{cpi}, domain.EventReleaseFactorBp, "a scheduled FOMC decision and a market-wide release"},
+		{"the day after", eventWindow{close9, close9.Add(24 * time.Hour)}, nil, domain.FullSize, ""},
+	}
+	for _, tt := range tests {
+		lt := learnTick{notes: tt.notes, windows: map[domain.Market]eventWindow{domain.MarketNYSE: tt.window}}
+		f, why := lt.eventDay(in)
+		if f != tt.want || why != tt.why {
+			t.Errorf("%s: %d %q, want %d %q", tt.name, f, why, tt.want, tt.why)
+		}
+	}
+}

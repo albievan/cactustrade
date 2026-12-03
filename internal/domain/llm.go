@@ -261,11 +261,14 @@ const (
 	LLMPurposeResearch LLMPurpose = "research"
 	// LLMPurposeSearch is a question asked in the watchlist search (PLAN R61).
 	LLMPurposeSearch LLMPurpose = "search"
+	// LLMPurposeKnowledge is an AI summary of a knowledge note (PLAN 85.12, D81).
+	LLMPurposeKnowledge LLMPurpose = "knowledge"
 )
 
 // Valid reports whether u is a known purpose.
 func (u LLMPurpose) Valid() bool {
-	return u == LLMPurposeAgent || u == LLMPurposeScanner || u == LLMPurposeTest || u == LLMPurposeResearch || u == LLMPurposeSearch
+	return u == LLMPurposeAgent || u == LLMPurposeScanner || u == LLMPurposeTest || u == LLMPurposeResearch || u == LLMPurposeSearch ||
+		u == LLMPurposeKnowledge
 }
 
 // MaxLLMText bounds a stored prompt or response (32 KiB); longer ones are cut by Truncate.

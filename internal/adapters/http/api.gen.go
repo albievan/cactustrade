@@ -3060,8 +3060,10 @@ type KnowledgeNote struct {
 	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
 	Source NoteSource `json:"source"`
 
-	// Summary an AI summary (85.12; absent until then). Untrusted plain text
-	Summary      *string `json:"summary,omitempty"`
+	// Summary the AI summary (85.12, D81; absent = none). Untrusted plain text written by an LLM from the title, kind and codes: show it as text, labelled as an AI summary
+	Summary *string `json:"summary,omitempty"`
+
+	// SummaryModel the model that wrote the summary
 	SummaryModel *string `json:"summaryModel,omitempty"`
 
 	// Symbol the share's symbol (empty = market-wide)
@@ -3163,9 +3165,24 @@ type KnowledgeSource struct {
 // KnowledgeSources defines model for KnowledgeSources.
 type KnowledgeSources struct {
 	// Contact the User-Agent contact (empty = none; EDGAR is not read)
-	Contact   string            `json:"contact"`
-	Sources   []KnowledgeSource `json:"sources"`
-	UpdatedAt *time.Time        `json:"updatedAt,omitempty"`
+	Contact string            `json:"contact"`
+	Sources []KnowledgeSource `json:"sources"`
+
+	// Summaries new notes get an AI summary from the active LLM profile (D81; off by default). No tools; the summary is data, shown as text, and can never raise a size
+	Summaries bool `json:"summaries"`
+
+	// SummariesPerDay the daily cap on summary calls (UTC day, failed calls included)
+	SummariesPerDay int `json:"summariesPerDay"`
+
+	// SummariesToday summary calls made today (UTC)
+	SummariesToday int `json:"summariesToday"`
+
+	// SummaryProfile the LLM profile the summaries use (absent = none usable)
+	SummaryProfile *string `json:"summaryProfile,omitempty"`
+
+	// SummaryUnavailable why no summary can be made now (absent = they can)
+	SummaryUnavailable *string    `json:"summaryUnavailable,omitempty"`
+	UpdatedAt          *time.Time `json:"updatedAt,omitempty"`
 
 	// UpdatedBy a username (empty = never set)
 	UpdatedBy string `json:"updatedBy"`
@@ -3181,6 +3198,9 @@ type KnowledgeSourcesRequest struct {
 
 	// Enabled the sources to switch on; the rest are off
 	Enabled []NoteSource `json:"enabled"`
+
+	// Summaries switch the AI summaries of new notes on or off (absent = unchanged)
+	Summaries *bool `json:"summaries,omitempty"`
 }
 
 // KnowledgeStatus defines model for KnowledgeStatus.
@@ -3203,6 +3223,12 @@ type KnowledgeStatus struct {
 
 	// Constants The learning parameters (D79), fixed in the program and shown read-only
 	Constants KnowledgeConstants `json:"constants"`
+
+	// FomcDatesNeedUpdate true when the FOMC table has no date beyond the next 60 days: the page says "FOMC dates need updating"
+	FomcDatesNeedUpdate bool `json:"fomcDatesNeedUpdate"`
+
+	// FomcDatesUntil the last scheduled FOMC decision day in the program's dated table (D82: an FOMC day shrinks entries, never enlarges)
+	FomcDatesUntil openapi_types.Date `json:"fomcDatesUntil"`
 
 	// LastLearnedAt the latest version that learnt (not a reset); absent = never
 	LastLearnedAt *time.Time `json:"lastLearnedAt,omitempty"`
@@ -3558,7 +3584,7 @@ type LlmCall struct {
 	Prompt   string `json:"prompt"`
 	Provider string `json:"provider"`
 
-	// Purpose agent, scanner, test, research or search
+	// Purpose agent, scanner, test, research, search or knowledge (AI summaries of notes)
 	Purpose string `json:"purpose"`
 
 	// Response the raw response body (cut at 32 KiB)
@@ -3746,7 +3772,7 @@ type LlmUsageRow struct {
 	// ProfileName empty when the profile was deleted
 	ProfileName string `json:"profileName"`
 
-	// Purpose agent, scanner or test (empty in the total)
+	// Purpose agent, scanner, test, research, search or knowledge (empty in the total)
 	Purpose string `json:"purpose"`
 }
 

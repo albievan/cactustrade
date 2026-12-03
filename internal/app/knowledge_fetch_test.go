@@ -62,7 +62,7 @@ func (f *fetchEnv) sources(t *testing.T, contact string, on ...domain.NoteSource
 	for _, s := range on {
 		m[s] = true
 	}
-	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, m, contact); err != nil {
+	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, m, contact, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -284,7 +284,7 @@ func TestFetchKnowledgeNoBroker(t *testing.T) {
 		t.Fatal("the fetch reached the broker")
 	}
 	fset := token.NewFileSet()
-	for _, name := range []string{"knowledge_fetch.go", "knowledge_sources.go"} {
+	for _, name := range []string{"knowledge_fetch.go", "knowledge_sources.go", "knowledge_summary.go"} {
 		af, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatal(err)

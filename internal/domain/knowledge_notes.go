@@ -83,7 +83,7 @@ const (
 
 // KnowledgeNote is one item read from a public source. Instrument 0 = market-wide.
 // ContentHash identifies it (NoteHash): the same item read again is not stored twice.
-// Summary and SummaryModel are for the AI summaries (85.12), empty until then.
+// Summary and SummaryModel are its AI summary (85.12, D81; empty = none): untrusted plain text.
 type KnowledgeNote struct {
 	ID           string
 	Source       NoteSource
@@ -396,8 +396,10 @@ func ValidateFeedURL(raw string) (string, error) {
 // SourceSettings are the public sources' settings (admin, D80): which sources are on and the
 // contact the User-Agent carries (SEC EDGAR requires one), with each source's last fetch.
 type SourceSettings struct {
-	On        map[NoteSource]bool
-	Contact   string
+	On      map[NoteSource]bool
+	Contact string
+	// Summaries switches the AI summaries of new notes on (D81, 85.12; admin, default off).
+	Summaries bool
 	UpdatedAt time.Time
 	UpdatedBy string
 	LastFetch map[NoteSource]time.Time

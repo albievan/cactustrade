@@ -464,7 +464,7 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 		return ""
 	}
 	// (5) The LLM reviewer, when reviewing is on (OD7): it can only shrink or reject.
-	size, ok = s.agentReview(ctx, a, c, size, bars, pf, dl, it)
+	size, ok = s.agentReview(ctx, a, lt, in, c, size, bars, pf, dl, it)
 	if !ok {
 		dl.end(domain.DecisionRejectedReviewer, "")
 		return ""
@@ -681,7 +681,11 @@ func (s *Service) costGate(bctx context.Context, c domain.Candidate, size domain
 // error, timeout or unusable answer is a rejection (OD7), and the verdict can only shrink
 // the size (domain.ApplyVerdict). Every call is logged (PLAN 5.5); a call that cannot be
 // logged is a rejection too.
-func (s *Service) agentReview(ctx context.Context, a domain.Account, c domain.Candidate, size domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
+//
+// The reviewer also sees the untrusted context (85.13, D81): the share's track record and up
+// to five recent notes, inside the delimited block. Notes that cannot be read reject the
+// trade in apply mode (D78, fail closed); in observe the review goes on without them.
+func (s *Service) agentReview(ctx context.Context, a domain.Account, lt learnTick, in domain.Instrument, c domain.Candidate, size domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
 	reject := func(format string, args ...any) (domain.Cents, bool) {
 		it.fail(StepReview, format, args...)
 		dl.d.Verdict.Kind, dl.d.Verdict.SizeBp, dl.d.Verdict.Reason = domain.VerdictReject, 0, lastDetail(it)
@@ -717,12 +721,21 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, c domain.Ca
 	if rs, err := s.d.Store.RiskStates().Get(ctx, a.ID); err == nil && rs.State.StartOfDayEquity > 0 {
 		today = pf.Equity() - rs.State.StartOfDayEquity
 	}
+	rc, cerr := s.reviewContext(ctx, lt, in, c)
+	contextNote := ""
+	switch {
+	case cerr != nil && lt.mode.Applies():
+		return reject("the knowledge notes cannot be read in apply mode: no entry (D78): %v", cerr)
+	case cerr != nil:
+		contextNote = "; reviewed without notes (they cannot be read)"
+	}
 	c.SuggestedSize = size
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := s.d.Clock.Now()
 	v, call, err := s.d.LLM.Review(rctx, pr.LLMConfig, key, ports.ReviewInput{
 		Instructions: instructions, Candidate: c, RecentCandles: recent, Positions: slices.Clone(pf.Positions), TodayPnL: today,
+		Context: rc,
 	})
 	if err == nil && rctx.Err() != nil {
 		err = rctx.Err() // an answer after the time limit is not used
@@ -745,7 +758,7 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, c domain.Ca
 		dl.d.Verdict.Kind, dl.d.Verdict.SizeBp = domain.VerdictReject, 0
 		return 0, false
 	}
-	it.pass(StepReview, fmt.Sprintf("%s: %s, $%s of $%s", pr.Name, cv.Kind, after, size))
+	it.pass(StepReview, fmt.Sprintf("%s: %s, $%s of $%s%s", pr.Name, cv.Kind, after, size, contextNote))
 	return after, true
 }
 

@@ -25,6 +25,7 @@ function know(over: Record<string, unknown> = {}) {
       { scope: "playbook_regime", key: "trend_breakout/trending", label: "trend_breakout/trending", trades: 40, wins: 25, meanRBp: 6000, scoreBp: 4000, action: "enlarge", factorBp: 11000 },
     ],
     constants, canLearnNow: true, canSetMode: true, canApply: true, canReset: true, resetPhrase: "RESET KNOWLEDGE Practice",
+    fomcDatesUntil: "2028-01-26", fomcDatesNeedUpdate: false,
     ...over,
   };
 }
@@ -68,6 +69,16 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
 afterEach(() => vi.restoreAllMocks());
 
 describe("Knowledge", () => {
+  it("says when the FOMC dates need updating, and not before", async () => {
+    serve(know({ fomcDatesNeedUpdate: true, fomcDatesUntil: "2028-01-26" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("FOMC dates need updating: the program's FOMC table ends on 2028-01-26");
+    cleanup();
+    vi.restoreAllMocks();
+    serve(know());
+    await screen.findByRole("table", { name: "Track records" });
+    expect(screen.queryByText(/FOMC dates need updating/)).toBeNull();
+  });
+
   it("shows the notes panel; the sources panel only for an admin the server accepts", async () => {
     serve(know());
     expect(await screen.findByText("No notes yet.")).toBeInTheDocument();

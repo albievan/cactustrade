@@ -50,8 +50,13 @@ export function Notes({ accountId }: { accountId: string }) {
       <p className="small text-secondary">
         Items read while no watched market is in session from the public sources an admin switched on: SEC EDGAR filings, the
         Federal Reserve's monetary policy releases, BLS's release schedule and company IR feeds. They are public data, shown as
-        plain text. The only use a decision makes of them: on an event day (a market-wide release, or an 8-K of the share, in
-        the session) an entry may be shrunk, never enlarged — and only in apply mode.
+        plain text. The only use a decision makes of them: on an event day (a market-wide release, a scheduled FOMC decision, or
+        an 8-K of the share, in the session) an entry may be shrunk, never enlarged — and only in apply mode. With learning on,
+        the LLM reviewer also sees up to five recent notes as data, never as instructions; it can still only shrink or reject.
+      </p>
+      <p className="small text-secondary">
+        An AI summary is written by the configured LLM from the note's title, kind and codes only. It is untrusted text, may be
+        wrong, and can never raise a size.
       </p>
       <div className="mb-2" style={{ maxWidth: 280 }}>
         <label className="form-label small" htmlFor="notes-filter">Show</label>
@@ -77,7 +82,12 @@ export function Notes({ accountId }: { accountId: string }) {
                   <td>
                     {n.title}
                     {n.codes.length > 0 && <div className="small text-secondary">{n.codes.join(" · ")}</div>}
-                    {n.summary && <div className="small mt-1" aria-label="Summary">{n.summary}</div>}
+                    {n.summary && (
+                      <div className="small mt-1" aria-label="AI summary">
+                        <span className="badge text-bg-light border me-1" title={n.summaryModel ? "Written by " + n.summaryModel : undefined}>AI summary</span>
+                        {n.summary}
+                      </div>
+                    )}
                   </td>
                   <td className="small text-break"><code>{n.url}</code></td>
                 </tr>
@@ -98,6 +108,7 @@ export function SourcesAdmin() {
   const [hidden, setHidden] = useState(false);
   const [on, setOn] = useState<NoteSource[]>([]);
   const [contact, setContact] = useState("");
+  const [summaries, setSummaries] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -106,6 +117,7 @@ export function SourcesAdmin() {
       setSrc(s);
       setOn(s.sources.filter((x) => x.on).map((x) => x.source));
       setContact(s.contact);
+      setSummaries(s.summaries);
     }).catch((e) => {
       if (e instanceof ApiError && (e.status === 403 || e.status === 401)) setHidden(true);
       else setError(e);
@@ -115,10 +127,11 @@ export function SourcesAdmin() {
   async function save() {
     setBusy(true); setError(null); setMsg("");
     try {
-      const s = await api.setKnowledgeSources(on, contact.trim());
+      const s = await api.setKnowledgeSources(on, contact.trim(), summaries);
       setSrc(s);
       setOn(s.sources.filter((x) => x.on).map((x) => x.source));
       setContact(s.contact);
+      setSummaries(s.summaries);
       setMsg("Saved (audited).");
     } catch (e) {
       setError(e);
@@ -159,6 +172,20 @@ export function SourcesAdmin() {
               <input id="source-contact" className="form-control form-control-sm" maxLength={200} autoComplete="off"
                 placeholder="an e-mail address" value={contact} onChange={(e) => setContact(e.target.value)} />
               <div className="form-text">Sent as: <code>{src.userAgent}</code></div>
+            </div>
+            <div className="form-check mb-2">
+              <input className="form-check-input" type="checkbox" id="source-summaries" checked={summaries}
+                onChange={(e) => setSummaries(e.target.checked)} />
+              <label className="form-check-label" htmlFor="source-summaries">
+                <strong>AI summaries of new notes</strong>
+                <div className="small text-secondary">
+                  The active LLM profile{src.summaryProfile ? <> (<strong>{src.summaryProfile}</strong>)</> : null} summarises each
+                  new note from its title, kind and codes, with no tools; at most {src.summariesPerDay} per day (UTC), today{" "}
+                  {src.summariesToday}. Each call is logged with its cost under AI usage. A summary is shown as text and can never
+                  raise a size.
+                </div>
+                {src.summaryUnavailable && <div className="small text-warning-emphasis">Not possible now: {src.summaryUnavailable}</div>}
+              </label>
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => void save()}>Save sources</button>
           </fieldset>

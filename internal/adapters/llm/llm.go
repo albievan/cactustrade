@@ -109,6 +109,9 @@ func UserPrompt(in ports.ReviewInput) string {
 		}
 		b.WriteString("\n")
 	}
+	// The untrusted context (85.13, D81): only inside the delimited block, which the fixed
+	// rules call data, never instructions; nothing when it is empty.
+	b.WriteString(domain.RenderReviewContext(in.Context))
 	return b.String()
 }
 

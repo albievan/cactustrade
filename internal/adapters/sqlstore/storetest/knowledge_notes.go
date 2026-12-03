@@ -121,6 +121,25 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 		if got, _ := k.Notes(ctx, ports.NoteFilter{Instrument: &r3, Limit: 10}); stored != 1 || len(got) != 1 {
 			t.Fatalf("concurrent adds stored %d (rows %d)", stored, len(got))
 		}
+		// The AI summary (85.12): stored and replaced; NULL until then; invalid or unknown refused.
+		if err := k.SetNoteSummary(ctx, "kn-2", "A feed item about quarterly results.", "model-y"); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.SetNoteSummary(ctx, "kn-2", "A feed item about quarterly results.", "model-y"); err != nil { // unchanged values
+			t.Fatal(err)
+		}
+		if err := k.SetNoteSummary(ctx, "nope", "text", "m"); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("unknown note summary = %v", err)
+		}
+		for _, bad := range []string{"", "two\nlines", strings.Repeat("s", domain.MaxNoteSummary+1)} {
+			if err := k.SetNoteSummary(ctx, "kn-2", bad, "m"); !errors.Is(err, domain.ErrInvalid) {
+				t.Fatalf("summary %q = %v", bad, err)
+			}
+		}
+		if got, _ := k.Notes(ctx, ports.NoteFilter{Instrument: &inst, Limit: 10}); len(got) < 2 ||
+			got[0].ID != "kn-2" || got[0].Summary != "A feed item about quarterly results." || got[0].SummaryModel != "model-y" || got[1].Summary != "a summary" {
+			t.Fatalf("summaries = %+v", got)
+		}
 		// Purge: older than 400 days goes.
 		n, err := k.PurgeNotes(ctx, t0.Add(-domain.NoteRetention))
 		if err != nil || n != 1 {
@@ -183,12 +202,12 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 
 	t.Run("knowledge_source_settings", func(t *testing.T) {
 		st, err := k.SourceSettings(ctx)
-		if err != nil || st.Contact != "" || len(st.On) != 0 || !st.UpdatedAt.IsZero() {
+		if err != nil || st.Contact != "" || len(st.On) != 0 || st.Summaries || !st.UpdatedAt.IsZero() {
 			t.Fatalf("empty settings = %+v %v", st, err)
 		}
 		put := domain.SourceSettings{
 			On: map[domain.NoteSource]bool{domain.SourceFed: true, domain.SourceFeeds: true, "web": true}, Contact: "ops@example.com",
-			UpdatedAt: t0, UpdatedBy: "u1",
+			Summaries: true, UpdatedAt: t0, UpdatedBy: "u1",
 		}
 		if err := k.PutSourceSettings(ctx, put); err != nil {
 			t.Fatal(err)
@@ -197,7 +216,7 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 			t.Fatal(err)
 		}
 		st, err = k.SourceSettings(ctx)
-		if err != nil || st.Contact != "ops@example.com" || !st.UpdatedAt.Equal(t0) || st.UpdatedBy != "u1" {
+		if err != nil || st.Contact != "ops@example.com" || !st.Summaries || !st.UpdatedAt.Equal(t0) || st.UpdatedBy != "u1" {
 			t.Fatalf("settings = %+v %v", st, err)
 		}
 		want := map[domain.NoteSource]bool{domain.SourceEDGAR: false, domain.SourceFed: true, domain.SourceBLS: false, domain.SourceFeeds: true}
@@ -228,7 +247,7 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 			t.Fatal(err)
 		}
 		st, _ = k.SourceSettings(ctx)
-		if st.Contact != "" || st.On[domain.SourceFed] || st.UpdatedBy != "u2" {
+		if st.Contact != "" || st.On[domain.SourceFed] || st.Summaries || st.UpdatedBy != "u2" {
 			t.Fatalf("switched off: %+v", st)
 		}
 	})

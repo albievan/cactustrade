@@ -73,7 +73,7 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	}
 	// An unverified source cannot be switched on (D80).
 	for _, src := range []domain.NoteSource{domain.SourceEDGAR, domain.SourceBLS} {
-		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{src: true}, "ops@example.com"); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{src: true}, "ops@example.com", nil); !errors.Is(err, domain.ErrInvalid) {
 			t.Fatalf("%s switched on: %v", src, err)
 		}
 	}
@@ -85,11 +85,11 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 		"bad contact":    {nil, "ops@example.com (me)"},
 		"no contact":     {nil, "not an address"},
 	} {
-		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, tc.on, tc.contact); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, tc.on, tc.contact, nil); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	v, err = f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true, domain.SourceFeeds: true, domain.SourceBLS: false}, " ops@example.com ")
+	v, err = f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true, domain.SourceFeeds: true, domain.SourceBLS: false}, " ops@example.com ", nil)
 	if err != nil || v.Contact != "ops@example.com" || v.UserAgent != "cactusTrade/0.1.0 (ops@example.com)" || v.UpdatedBy != "admin" {
 		t.Fatalf("set = %+v %v", v, err)
 	}
@@ -98,14 +98,14 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	}
 	// The same again is not audited; the audit names the change, never the contact.
 	n := len(f.store.AuditEntries())
-	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true, domain.SourceFeeds: true}, "ops@example.com"); err != nil {
+	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true, domain.SourceFeeds: true}, "ops@example.com", nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.store.AuditEntries()) != n {
 		t.Fatal("an unchanged setting was audited")
 	}
 	for _, c := range []struct{ contact, want string }{{"ops2@example.com", "contact changed"}, {"", "contact cleared"}, {"ops@example.com", "contact set"}} {
-		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true}, c.contact); err != nil {
+		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceFed: true}, c.contact, nil); err != nil {
 			t.Fatal(err)
 		}
 		es := f.store.AuditEntries()
@@ -116,7 +116,7 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	}
 	// EDGAR needs a contact (with its terms verified).
 	f.svc.termsVerified = func(domain.NoteSource) (string, bool) { return "test", true }
-	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceEDGAR: true}, ""); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{domain.SourceEDGAR: true}, "", nil); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("EDGAR without a contact: %v", err)
 	}
 	// Who may.
@@ -129,7 +129,7 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	if _, err := f.svc.KnowledgeSources(f.ctx, key); err != nil {
 		t.Fatalf("admin key view: %v", err)
 	}
-	if _, err := f.svc.SetKnowledgeSources(f.ctx, key, nil, ""); !errors.Is(err, domain.ErrForbidden) {
+	if _, err := f.svc.SetKnowledgeSources(f.ctx, key, nil, "", nil); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatalf("admin key change: %v", err)
 	}
 	if _, err := f.svc.AddKnowledgeFeed(f.ctx, key, instNYSE, "https://ir.example.com/rss"); !errors.Is(err, domain.ErrForbidden) {
@@ -139,7 +139,7 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	if _, err := f.svc.KnowledgeSources(f.ctx, f.admin); err == nil {
 		t.Fatal("a failing store read")
 	}
-	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, nil, ""); err == nil {
+	if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, nil, "", nil); err == nil {
 		t.Fatal("a failing store wrote")
 	}
 }

@@ -527,6 +527,10 @@ func (s *Service) readLearning(ctx context.Context, accountID string) learnTick 
 	return lt
 }
 
+// unreadable reports whether the tick's knowledge (setting, records or notes) could not be
+// read.
+func (lt learnTick) unreadable() bool { return lt.err != nil }
+
 // blocksEntries says why the tick may make no entry because of learning ("" = it may): in
 // apply mode, or when the mode itself is unknown, unreadable knowledge means no entry (D78,
 // fail closed); in observe and off it changes nothing.
