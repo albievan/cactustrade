@@ -2707,6 +2707,27 @@ type ExchangeInfo struct {
 	Tradable bool `json:"tradable"`
 }
 
+// ExchangeInvested One exchange's invested amounts (R88)
+type ExchangeInvested struct {
+	// Exchange the exchange named for people, e.g. London (LSE); empty when not known
+	Exchange string `json:"exchange"`
+
+	// Market LSE, NYSE, ASX or empty (not known)
+	Market string `json:"market"`
+
+	// OpenCents US dollars in cents (the eToro account currency is USD)
+	OpenCents Cents `json:"openCents"`
+
+	// Positions open positions on the exchange now
+	Positions int `json:"positions"`
+
+	// TradedCents US dollars in cents (the eToro account currency is USD)
+	TradedCents Cents `json:"tradedCents"`
+
+	// Trades entries filled (in full or in part) since the start of the risk day
+	Trades int `json:"trades"`
+}
+
 // ExchangePlatform defines model for ExchangePlatform.
 type ExchangePlatform struct {
 	Note string `json:"note"`
@@ -3612,6 +3633,9 @@ type LiveSnapshot struct {
 	Currency   *string `json:"currency,omitempty"`
 	DayStopped bool    `json:"dayStopped"`
 
+	// Exchanges the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position
+	Exchanges *[]ExchangeInvested `json:"exchanges,omitempty"`
+
 	// Figures The account's figures and its distance to every limit the risk engine applies, from
 	// the cached portfolio (`asOf`). Distances are the amounts left before a limit refuses
 	// an entry; a distance at or below 0 means no new entry.
@@ -4068,6 +4092,9 @@ type Order struct {
 	// FilledQuantity An exact decimal (prices and units, up to 6 places)
 	FilledQuantity *Decimal `json:"filledQuantity,omitempty"`
 	InstrumentId   int64    `json:"instrumentId"`
+
+	// InvestedCents the money the order concerns (R88): what a filled entry invested (a partly filled Trading 212 buy: its filled share), or for a close, sell or sell stop what its entry invested; absent when nothing was invested or the entry is not known
+	InvestedCents *Cents `json:"investedCents,omitempty"`
 
 	// Kind open, close, cancel or stop (a Trading 212 sell stop)
 	Kind string `json:"kind"`

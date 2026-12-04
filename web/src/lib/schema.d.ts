@@ -5121,6 +5121,8 @@ export interface components {
             /** @description the exchange named for people, e.g. Sydney (ASX); empty when unknown */
             exchange: string;
             amountCents: components["schemas"]["Cents"];
+            /** @description the money the order concerns (R88): what a filled entry invested (a partly filled Trading 212 buy: its filled share), or for a close, sell or sell stop what its entry invested; absent when nothing was invested or the entry is not known */
+            investedCents?: components["schemas"]["Cents"];
             entry?: components["schemas"]["Decimal"];
             stopLoss?: components["schemas"]["Decimal"];
             takeProfit?: components["schemas"]["Decimal"];
@@ -5554,6 +5556,21 @@ export interface components {
             killReason?: string;
             dayStopped: boolean;
             lease: components["schemas"]["AgentLease"];
+            /** @description the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position */
+            exchanges?: components["schemas"]["ExchangeInvested"][];
+        };
+        /** @description One exchange's invested amounts (R88) */
+        ExchangeInvested: {
+            /** @description LSE, NYSE, ASX or empty (not known) */
+            market: string;
+            /** @description the exchange named for people, e.g. London (LSE); empty when not known */
+            exchange: string;
+            /** @description entries filled (in full or in part) since the start of the risk day */
+            trades: number;
+            tradedCents: components["schemas"]["Cents"];
+            /** @description open positions on the exchange now */
+            positions: number;
+            openCents: components["schemas"]["Cents"];
         };
         /** @description A new event of the feed (the `event` message) */
         LiveEvent: {

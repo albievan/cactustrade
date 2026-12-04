@@ -327,3 +327,19 @@ func TestOrderLabelsInTheContract(t *testing.T) {
 		t.Fatalf("order = %+v", o)
 	}
 }
+
+// TestOrderInvestedInTheContract: an order line carries what was invested (R88), absent when
+// nothing was.
+func TestOrderInvestedInTheContract(t *testing.T) {
+	o := toOrder(app.OrderView{Order: domain.Order{RequestID: "r1", Kind: domain.OrderClose, PositionID: 5, State: domain.OrderFilled}, Invested: 2_641, InvestedKnown: true})
+	if o.InvestedCents == nil || *o.InvestedCents != 2_641 {
+		t.Fatalf("order = %+v", o)
+	}
+	if o := toOrder(app.OrderView{Order: domain.Order{RequestID: "r2", Kind: domain.OrderOpen, Amount: 1_914, State: domain.OrderRejected}}); o.InvestedCents != nil || o.AmountCents != 1_914 {
+		t.Fatalf("rejected = %+v", o)
+	}
+	xs := toLiveSnapshot(app.LiveSnapshot{Exchanges: []domain.ExchangeInvested{{Market: domain.MarketLSE, Trades: 1, Traded: 2_641, Positions: 1, Open: 2_600}}})
+	if xs.Exchanges == nil || len(*xs.Exchanges) != 1 || (*xs.Exchanges)[0] != (ExchangeInvested{Market: "LSE", Exchange: "London (LSE)", Trades: 1, TradedCents: 2_641, Positions: 1, OpenCents: 2_600}) {
+		t.Fatalf("exchanges = %+v", xs.Exchanges)
+	}
+}

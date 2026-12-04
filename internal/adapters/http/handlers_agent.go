@@ -228,6 +228,9 @@ func toOrder(o app.OrderView) Order {
 	if o.Settleable {
 		x.Settleable = ptr(true)
 	}
+	if o.InvestedKnown {
+		x.InvestedCents = ptr(Cents(o.Invested))
+	}
 	if o.Ticker != "" {
 		x.Ticker = ptr(o.Ticker)
 	}

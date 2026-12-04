@@ -441,6 +441,56 @@ type OrderView struct {
 	// Settleable: a Trading 212 buy whose position Trading 212 does not list, or whose stop
 	// or sale it lists nowhere; its account's owner may settle it (SettleT212Position).
 	Settleable bool
+	// Invested is the money the order concerns (domain.OrderInvested, R88): what a filled
+	// entry invested, or for a close, sell or sell stop what its entry invested.
+	// InvestedKnown is false when nothing was invested or the entry was not found.
+	Invested      domain.Cents
+	InvestedKnown bool
+}
+
+// investedLookback is how far before the oldest close or stop withInvested looks for their
+// entries (positions are never held overnight; two days cover a weekend-free gap).
+const investedLookback = 48 * time.Hour
+
+// withInvested sets Invested on every order of the account: entries from their own fields,
+// closes and stops from their entries, found among vs or else in the account's orders from
+// investedLookback before the oldest of them. A failed read leaves those unknown (a view only).
+func (s *Service) withInvested(ctx context.Context, accountID string, vs []OrderView) {
+	orders := make([]domain.Order, 0, len(vs))
+	var oldest time.Time
+	for _, v := range vs {
+		orders = append(orders, v.Order)
+	}
+	entries := domain.EntriesByPosition(orders)
+	for _, v := range vs {
+		if (v.Kind == domain.OrderClose || v.Kind == domain.OrderStop) && v.PositionID > 0 {
+			if _, ok := entries[v.PositionID]; !ok && (oldest.IsZero() || v.CreatedAt.Before(oldest)) {
+				oldest = v.CreatedAt
+			}
+		}
+	}
+	if !oldest.IsZero() {
+		more, err := s.d.Store.Orders().ListSince(ctx, accountID, oldest.Add(-investedLookback))
+		if err != nil {
+			s.d.Log.WarnContext(ctx, "orders: reading entries for the invested amounts", "account", accountID, "err", err)
+		}
+		for id, e := range domain.EntriesByPosition(more) {
+			if _, ok := entries[id]; !ok {
+				entries[id] = e
+			}
+		}
+	}
+	for i := range vs {
+		vs[i].Invested, vs[i].InvestedKnown = domain.OrderInvested(vs[i].Order, entries)
+	}
+}
+
+// WithInvested returns v with Invested set (withInvested) for the live order messages, which
+// are already limited to accounts the viewer may see.
+func (s *Service) WithInvested(ctx context.Context, v OrderView) OrderView {
+	vs := []OrderView{v}
+	s.withInvested(ctx, v.AccountID, vs)
+	return vs[0]
 }
 
 // subject names the order's instrument for people: its symbol, else its id; a Trading 212
@@ -624,6 +674,7 @@ func (s *Service) Orders(ctx context.Context, p Principal, accountID string, lim
 		}
 		out = append(out, OrderView{Order: o, Symbol: sym, Market: m, Settleable: s.t212Settleable(ctx, o)})
 	}
+	s.withInvested(ctx, v.ID, out)
 	return out, nil
 }
 

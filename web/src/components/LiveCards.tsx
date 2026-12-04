@@ -69,6 +69,42 @@ export function LiveStats({ snapshot }: { snapshot: LiveSnapshot | null }) {
       <Stat label="Day P&L" icon="bi-calendar-day" value={f ? (f.dayKnown ? amount(f.dayPnlCents, cur) : "—") : "—"}
         valueClass={f?.dayKnown ? (f.dayPnlCents < 0 ? "text-danger" : "") : ""}
         sub={f ? (f.dayKnown ? <>since the start of the risk day ({amount(f.startOfDayCents, cur)})</> : "not known yet today") : null} />
+      <ExchangeStat snapshot={snapshot} />
+    </div>
+  );
+}
+
+// ExchangeStat is the invested value per exchange (R88): what today's filled entries invested
+// (since the start of the risk day) and what is in open positions now. The server sums them.
+function ExchangeStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
+  const xs = snapshot?.exchanges ?? [];
+  const cur = snapshot?.currency;
+  return (
+    <div className="col-12">
+      <div className="card stat h-100">
+        <div className="card-body">
+          <div className="text-secondary small"><i className="bi me-1 bi-bank" />Invested by exchange</div>
+          {!snapshot && <div className="small text-secondary">waiting for the live view</div>}
+          {snapshot && xs.length === 0 && <div className="small text-secondary">No trades today and no open positions.</div>}
+          {xs.length > 0 && (
+            <ul className="list-unstyled mb-0 mt-1" aria-label="Invested by exchange">
+              {xs.map((x) => (
+                <li key={x.market || "unknown"} className="d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 py-1 border-bottom">
+                  <span className="fw-semibold flex-grow-1">{x.exchange || "Exchange not known"}</span>
+                  <span title="What the entries filled since the start of the risk day invested">
+                    <span className="fs-5 fw-semibold">{amount(x.tradedCents, cur)}</span>
+                    <span className="small text-secondary"> in {x.trades} {x.trades === 1 ? "trade" : "trades"} today</span>
+                  </span>
+                  <span className="small" title="What was paid for the open positions on this exchange">
+                    <span className="text-secondary">open now </span>{amount(x.openCents, cur)}
+                    <span className="text-secondary"> in {x.positions} {x.positions === 1 ? "position" : "positions"}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -250,7 +286,7 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
               {o.platform === "trading212" && <span className={"badge " + platformBadge.trading212}>{platformLabel.trading212}</span>}
               <span className="fw-semibold">{o.kindLabel}</span>
               {o.quantity && <span title="Share quantity">{o.quantity} {o.quantity === "1" ? "share" : "shares"}</span>}
-              {o.kind === "open" && <span>{amount(o.amountCents, cur)}</span>}
+              <OrderValue order={o} cur={cur} />
               <span className={"badge " + (orderBadge[o.state] ?? "text-bg-secondary")}>{o.stateLabel}</span>
               {times > 1 && <span className="badge text-bg-light" title={`${times} identical requests in a row`}>×{times}</span>}
             </li>
@@ -258,6 +294,25 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
         </ul>
       )}
     </div></div>
+  );
+}
+
+// OrderValue is the money an order line concerns (R88): "invested" when the server knows what
+// was invested (a filled entry, or the entry of a close, sell or sell stop), else for an entry
+// the amount ordered.
+function OrderValue({ order: o, cur }: { order: Order; cur?: string }) {
+  if (o.investedCents !== undefined) {
+    return (
+      <span title={o.kind === "open" ? "Invested by this entry" : "Invested by the entry of this position"}>
+        <span className="text-secondary">invested </span><span className="fw-semibold">{amount(o.investedCents, cur)}</span>
+      </span>
+    );
+  }
+  if (o.kind !== "open") return null;
+  return (
+    <span title="The amount ordered; nothing invested">
+      <span className="text-secondary">ordered </span><span>{amount(o.amountCents, cur)}</span>
+    </span>
   );
 }
 

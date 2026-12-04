@@ -377,6 +377,24 @@ func TestLiveSnapshot(t *testing.T) {
 	if len(snap.Regimes) != 1 || !snap.Regimes[0].Known || snap.Regimes[0].Regime != domain.RegimeTrending {
 		t.Fatalf("regimes = %+v", snap.Regimes)
 	}
+	entry := snap.RecentOrders[0]
+	if entry.State != domain.OrderFilled || !entry.InvestedKnown || entry.Invested != entry.Amount || entry.PositionID <= 0 {
+		t.Fatalf("entry invested = %+v", entry)
+	}
+	// Without a portfolio the exchanges carry today's entries only.
+	if len(snap.Exchanges) != 1 || snap.Exchanges[0] != (domain.ExchangeInvested{Market: domain.MarketNYSE, Trades: 1, Traded: entry.Amount}) {
+		t.Fatalf("exchanges = %+v", snap.Exchanges)
+	}
+	// A close reads its entry's invested amount, found in the stored orders.
+	closed := ae.svc.WithInvested(ae.ctx, OrderView{Order: domain.Order{
+		RequestID: "c1", AccountID: ae.a.ID, Kind: domain.OrderClose, PositionID: entry.PositionID, CreatedAt: ae.clock.Now(),
+	}})
+	if !closed.InvestedKnown || closed.Invested != entry.Amount {
+		t.Fatalf("close invested = %+v", closed)
+	}
+	if other := ae.svc.WithInvested(ae.ctx, OrderView{Order: domain.Order{AccountID: ae.a.ID, Kind: domain.OrderClose, PositionID: 1, CreatedAt: ae.clock.Now()}}); other.InvestedKnown {
+		t.Fatalf("unknown entry invested = %+v", other)
+	}
 
 	// After a supervisor pass the figures come from its read, still without a call.
 	ae.supervise(t)
@@ -397,6 +415,10 @@ func TestLiveSnapshot(t *testing.T) {
 	}
 	if len(snap.Positions) != 2 {
 		t.Fatalf("positions = %+v", snap.Positions)
+	}
+	if len(snap.Exchanges) != 2 || snap.Exchanges[0] != (domain.ExchangeInvested{Market: domain.MarketLSE, Positions: 1, Open: foreign.Amount}) ||
+		snap.Exchanges[1].Market != domain.MarketNYSE || snap.Exchanges[1].Trades != 1 || snap.Exchanges[1].Positions != 1 || snap.Exchanges[1].Open <= 0 {
+		t.Fatalf("exchanges = %+v", snap.Exchanges)
 	}
 	for _, p := range snap.Positions {
 		switch p.ID {

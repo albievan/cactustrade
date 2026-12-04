@@ -118,4 +118,19 @@ describe("OrderFeed", () => {
     expect(box).toHaveTextContent("in 1 open position (+$0.00)");
     expect(box).not.toHaveTextContent("budget used");
   });
+
+  it("shows what each order invested, or the amount ordered when nothing was (R88)", () => {
+    render(<OrderFeed orders={[
+      order({ requestId: "x1", kind: "close", kindLabel: "Close request for VST (position 1)", stateLabel: "done", amountCents: 0, investedCents: 1609 }),
+      order({ requestId: "x2", kindLabel: "Buy VOD.L", investedCents: 2641 }),
+      order({ requestId: "x3", kindLabel: "Buy DDT", state: "rejected", stateLabel: "rejected", amountCents: 1914 }),
+      order({ requestId: "x4", kind: "cancel", kindLabel: "Cancel request for GOOG (buy order 1)", amountCents: 0 }),
+    ]} />);
+    const lines = within(screen.getByRole("list", { name: "Orders feed" })).getAllByRole("listitem");
+    expect(lines[0]).toHaveTextContent("invested $16.09");
+    expect(lines[1]).toHaveTextContent("invested $26.41");
+    expect(lines[2]).toHaveTextContent("ordered $19.14");
+    expect(lines[2]).not.toHaveTextContent("invested");
+    expect(lines[3]).not.toHaveTextContent("$");
+  });
 });

@@ -84,6 +84,9 @@ type LiveSnapshot struct {
 	KillReason     string
 	DayStopped     bool
 	Lease          LeaseStatus
+	// Exchanges are the invested amounts per exchange (R88): today's filled entries (since
+	// the start of the risk day) and the open positions (when a portfolio is known).
+	Exchanges []domain.ExchangeInvested
 	// Currency of the money figures: USD on eToro, the Trading 212 account's own ("" = not
 	// known yet).
 	Currency string
@@ -122,6 +125,10 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	if err := s.liveOrders(ctx, v.ID, &out); err != nil {
 		return LiveSnapshot{}, err
 	}
+	today, err := s.d.Store.Orders().ListSince(ctx, v.ID, domain.RiskDayStart(now))
+	if err != nil {
+		return LiveSnapshot{}, fmt.Errorf("app.LiveSnapshot: %w", err)
+	}
 	out.RegimeLegend = slices.Clone(domain.RegimeLegend)
 	if out.Regimes, err = s.liveRegimes(ctx, v.Account); err != nil {
 		return LiveSnapshot{}, err
@@ -130,6 +137,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	out.PortfolioKnown, out.PortfolioAt = ok, at.UTC()
 	out.Stale = !ok || now.Sub(at) > liveStaleAfter
 	if !ok {
+		out.Exchanges = domain.InvestedByExchange(today, domain.RiskDayStart(now), nil, s.orderMarkets(ctx, today, nil))
 		return out, nil
 	}
 	l := s.riskLimits(ctx, v.ID)
@@ -142,7 +150,23 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	if out.Positions, err = s.livePositions(ctx, v.ID, pf, sessions, l); err != nil {
 		return LiveSnapshot{}, err
 	}
+	out.Exchanges = domain.InvestedByExchange(today, domain.RiskDayStart(now), pf.Positions, s.orderMarkets(ctx, today, out.Positions))
 	return out, nil
+}
+
+// orderMarkets gives the exchange of every instrument among the orders and positions.
+func (s *Service) orderMarkets(ctx context.Context, orders []domain.Order, ps []LivePosition) map[domain.InstrumentID]domain.Market {
+	out := make(map[domain.InstrumentID]domain.Market, len(orders)+len(ps))
+	for _, p := range ps {
+		out[p.Instrument] = p.Market
+	}
+	tags := s.instrumentTags(ctx)
+	for _, o := range orders {
+		if _, ok := out[o.Instrument]; !ok && o.Instrument > 0 {
+			out[o.Instrument] = tags(o.Instrument).Market
+		}
+	}
+	return out
 }
 
 // WarmLiveView makes sure the view cache holds a recent portfolio of the account (view
@@ -226,6 +250,8 @@ func (s *Service) liveOrders(ctx context.Context, accountID string, out *LiveSna
 		return vs
 	}
 	out.OpenOrders, out.RecentOrders = view(open), view(recent)
+	s.withInvested(ctx, accountID, out.OpenOrders)
+	s.withInvested(ctx, accountID, out.RecentOrders)
 	return nil
 }
 

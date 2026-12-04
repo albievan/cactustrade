@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -5478,6 +5478,9 @@ components:
         market: { type: string, description: "the exchange's calendar market of the order's share (LSE, NYSE, ASX); empty when the instrument is not cached" }
         exchange: { type: string, description: "the exchange named for people, e.g. Sydney (ASX); empty when unknown" }
         amountCents: { $ref: "#/components/schemas/Cents" }
+        investedCents:
+          allOf: [{ $ref: "#/components/schemas/Cents" }]
+          description: "the money the order concerns (R88): what a filled entry invested (a partly filled Trading 212 buy: its filled share), or for a close, sell or sell stop what its entry invested; absent when nothing was invested or the entry is not known"
         entry: { $ref: "#/components/schemas/Decimal" }
         stopLoss: { $ref: "#/components/schemas/Decimal" }
         takeProfit: { $ref: "#/components/schemas/Decimal" }
@@ -5836,6 +5839,21 @@ components:
         killReason: { type: string }
         dayStopped: { type: boolean }
         lease: { $ref: "#/components/schemas/AgentLease" }
+        exchanges:
+          type: array
+          description: the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position
+          items: { $ref: "#/components/schemas/ExchangeInvested" }
+    ExchangeInvested:
+      type: object
+      description: One exchange's invested amounts (R88)
+      required: [market, exchange, trades, tradedCents, positions, openCents]
+      properties:
+        market: { type: string, description: "LSE, NYSE, ASX or empty (not known)" }
+        exchange: { type: string, description: "the exchange named for people, e.g. London (LSE); empty when not known" }
+        trades: { type: integer, description: "entries filled (in full or in part) since the start of the risk day" }
+        tradedCents: { $ref: "#/components/schemas/Cents" }
+        positions: { type: integer, description: "open positions on the exchange now" }
+        openCents: { $ref: "#/components/schemas/Cents" }
     LiveEvent:
       type: object
       description: A new event of the feed (the `event` message)

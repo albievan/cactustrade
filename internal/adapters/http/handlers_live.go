@@ -290,7 +290,7 @@ func (st *liveStream) forward(e ports.Event) (change bool, err error) {
 		if !mine {
 			return false, nil
 		}
-		return false, st.send("order", LiveOrder{AccountId: acct, Order: toOrder(app.OrderView{Order: d, Symbol: st.symbols[int64(d.Instrument)].symbol, Market: st.symbols[int64(d.Instrument)].market})})
+		return false, st.send("order", LiveOrder{AccountId: acct, Order: toOrder(st.s.svc.WithInvested(st.r.Context(), app.OrderView{Order: d, Symbol: st.symbols[int64(d.Instrument)].symbol, Market: st.symbols[int64(d.Instrument)].market}))})
 	case app.TickSummary:
 		if !mine {
 			return false, nil
@@ -494,6 +494,16 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 	}
 	for _, o := range v.RecentOrders {
 		out.RecentOrders = append(out.RecentOrders, toOrder(o))
+	}
+	if len(v.Exchanges) > 0 {
+		xs := make([]ExchangeInvested, 0, len(v.Exchanges))
+		for _, e := range v.Exchanges {
+			xs = append(xs, ExchangeInvested{
+				Market: string(e.Market), Exchange: e.Market.Label(), Trades: e.Trades, TradedCents: Cents(e.Traded),
+				Positions: e.Positions, OpenCents: Cents(e.Open),
+			})
+		}
+		out.Exchanges = &xs
 	}
 	for _, rg := range v.Regimes {
 		x := LiveRegime{InstrumentId: int64(rg.Instrument), Symbol: rg.Symbol, Known: rg.Known}

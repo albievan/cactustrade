@@ -258,7 +258,13 @@ func TestLiveStreamSnapshotEventsAndHeaders(t *testing.T) {
 	// an order of the account is forwarded with its symbol from the snapshot
 	x.bus.Publish(ports.Event{Type: app.BusOrder, Data: domain.Order{RequestID: "req-1", AccountID: x.acct, Kind: domain.OrderOpen, State: domain.OrderSent}})
 	seen = s.until(5*time.Second, isEvent("order"))
-	if o := decodeData[LiveOrder](t, seen[len(seen)-1]); o.AccountId != x.acct || o.Order.RequestId != "req-1" || o.Order.State != "sent" {
+	if o := decodeData[LiveOrder](t, seen[len(seen)-1]); o.AccountId != x.acct || o.Order.RequestId != "req-1" || o.Order.State != "sent" || o.Order.InvestedCents != nil {
+		t.Fatalf("order %+v", o)
+	}
+	// a filled entry carries what it invested (R88)
+	x.bus.Publish(ports.Event{Type: app.BusOrder, Data: domain.Order{RequestID: "req-2", AccountID: x.acct, Kind: domain.OrderOpen, Amount: 2_641, State: domain.OrderFilled, PositionID: 9}})
+	seen = s.until(5*time.Second, isEvent("order"))
+	if o := decodeData[LiveOrder](t, seen[len(seen)-1]); o.Order.RequestId != "req-2" || o.Order.InvestedCents == nil || *o.Order.InvestedCents != 2_641 {
 		t.Fatalf("order %+v", o)
 	}
 }
