@@ -38,6 +38,10 @@ func TestAnalysisEndpoints(t *testing.T) {
 	if !strings.Contains(an.Narrative[0].Paragraphs[0], "cactusTrade closed 1 trade on 1 account") {
 		t.Errorf("narrative %q", an.Narrative[0].Paragraphs)
 	}
+	if l := an.Learnings; l.Observe != 1 || l.Changes == nil || len(l.Learnt) == 0 || len(l.Strategies) == 0 || len(l.Next) == 0 ||
+		!strings.Contains(strings.Join(l.Learnt, " "), "Nothing has been learnt yet") {
+		t.Errorf("learnings %+v", l)
+	}
 
 	// No trades: no win rate, no average, no share (absent, not 0).
 	code, m, _ := x.do("GET", "/api/v1/analysis?preset=last_month&accountId="+x.acct+"&accountId="+x.acct, "")

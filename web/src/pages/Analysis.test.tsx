@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import type { Analysis as AnalysisData, AnalysisGroup, AnalysisTradeRow } from "../lib/api";
@@ -72,6 +72,12 @@ function analysis(over: Partial<AnalysisData> = {}): AnalysisData {
       { heading: "Activity", paragraphs: ["The agent logged 2 decisions.", "Past results say nothing about future results."] },
     ],
     notes: ["Fees eToro did not report are shown as unknown and are never counted as zero."],
+    learnings: {
+      learnt: ["Nothing has been learnt yet: learning runs after the markets close."],
+      strategies: ["cactusTrade considered 2 candidates from 1 playbook: trend_breakout (2 candidates, 2 orders)."],
+      next: ["No track record has enough trades and a clear enough result to change an entry."],
+      changes: [], changesTotal: 0, outcomes: 0, observe: 1, apply: 0, off: 0,
+    },
     trades, tradesCapped: false,
     ...over,
   };
@@ -240,6 +246,49 @@ describe("Analysis", () => {
     panel = screen.getByRole("region", { name: "Details: LLM reviewer cost" });
     expect(within(panel).getByRole("link", { name: "LLM reviewer" })).toHaveAttribute("href", "/llm");
     expect(within(panel).getByRole("link", { name: "Decision log" })).toHaveAttribute("href", "/decisions");
+  });
+
+  it("drills into the Learnings: what was learnt, the strategies and what changes next", async () => {
+    serve(analysis());
+    const tile = await screen.findByTitle(/details behind “Learnings/);
+    expect(tile).toHaveTextContent("nothing yet");
+    expect(tile).toHaveTextContent("0 trades learnt · 1 observe");
+    fireEvent.click(tile);
+    let panel = screen.getByRole("region", { name: "Details: Learnings" });
+    for (const h of ["What was learnt from the trades", "Strategies in this period", "What changes next period"]) {
+      expect(within(panel).getByRole("heading", { name: h })).toBeInTheDocument();
+    }
+    expect(within(panel).getByText(/Nothing has been learnt yet/)).toBeInTheDocument();
+    expect(within(panel).getByText(/trend_breakout \(2 candidates, 2 orders\)/)).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: "Open Knowledge" })).toHaveAttribute("href", "/knowledge");
+    expect(within(panel).queryByRole("table")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTitle("Hide the details"));
+
+    // With records that change an entry: the tile counts them and the panel lists them.
+    vi.restoreAllMocks();
+    cleanup();
+    serve(analysis({
+      learnings: {
+        learnt: ["Learning has turned 70 closed trades cactusTrade opened into outcomes on 1 account."], strategies: ["Learning is apply on Demo main."],
+        next: ["Skip new entries in BARC.L."], changesTotal: 27, outcomes: 70, observe: 0, apply: 1, off: 0,
+        changes: [
+          { account: "Demo main", mode: "apply", scope: "instrument", label: "BARC.L", n: 12, wins: 2, scoreBp: -3000, meanRbp: -8000, action: "skip", factorBp: 0 },
+          { account: "Demo main", mode: "apply", scope: "direction_market", label: "long/NYSE", n: 40, wins: 26, scoreBp: 4000, meanRbp: 6000, action: "enlarge", factorBp: 11000 },
+        ],
+      },
+    }));
+    const tile2 = await screen.findByTitle(/details behind “Learnings/);
+    expect(tile2).toHaveTextContent("27 changes");
+    expect(tile2).toHaveTextContent("70 trades learnt · 1 apply");
+    fireEvent.click(tile2);
+    panel = screen.getByRole("region", { name: "Details: Learnings" });
+    const table = within(panel).getByRole("table", { name: "Track records that change an entry" });
+    const rows = within(table).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows[0]).toContain("BARC.L");
+    expect(rows[0]).toContain("-0.80 R");
+    expect(rows[0]).toContain("skip new entries");
+    expect(rows[1]).toContain("enlarge to 110 %");
+    expect(within(panel).getByText("25 more on the Knowledge page.")).toBeInTheDocument();
   });
 
   it("shows a refused request", async () => {

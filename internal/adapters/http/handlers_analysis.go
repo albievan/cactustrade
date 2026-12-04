@@ -110,6 +110,7 @@ func toAnalysis(an domain.Analysis) Analysis {
 	for _, s := range an.Narrative {
 		out.Narrative = append(out.Narrative, AnalysisSection{Heading: s.Heading, Paragraphs: nonNil(s.Paragraphs)})
 	}
+	out.Learnings = toAnalysisLearnings(an.Learnings)
 	out.TradesCapped = an.TradesCapped
 	out.Trades = make([]AnalysisTradeRow, 0, len(an.Trades))
 	for _, t := range an.Trades {
@@ -159,4 +160,20 @@ func (s *Server) GetAnalysisPdf(w http.ResponseWriter, r *http.Request, params G
 	if _, err := w.Write(f.Data); err != nil {
 		s.log.WarnContext(r.Context(), "analysis PDF not written", "err", err)
 	}
+}
+
+// toAnalysisLearnings maps the Learnings tile (R86).
+func toAnalysisLearnings(l domain.AnalysisLearnings) AnalysisLearnings {
+	out := AnalysisLearnings{
+		Learnt: nonNil(l.Learnt), Strategies: nonNil(l.Strategies), Next: nonNil(l.Next),
+		Changes: make([]AnalysisLearnChange, 0, len(l.Changes)), ChangesTotal: l.ChangesTotal, Outcomes: l.Outcomes,
+		Observe: l.Observe, Apply: l.Apply, Off: l.Off,
+	}
+	for _, c := range l.Changes {
+		out.Changes = append(out.Changes, AnalysisLearnChange{
+			Account: c.Account, Mode: AnalysisLearnChangeMode(c.Mode), Scope: AnalysisLearnChangeScope(c.Scope), Label: c.Label,
+			N: c.N, Wins: c.Wins, ScoreBp: int64(c.Score), MeanRbp: c.MeanRbp, Action: AnalysisLearnChangeAction(c.Action), FactorBp: int64(c.FactorBp),
+		})
+	}
+	return out
 }

@@ -132,6 +132,69 @@ func (e AnalysisDimension) Valid() bool {
 	}
 }
 
+// Defines values for AnalysisLearnChangeAction.
+const (
+	AnalysisLearnChangeActionEnlarge AnalysisLearnChangeAction = "enlarge"
+	AnalysisLearnChangeActionShrink  AnalysisLearnChangeAction = "shrink"
+	AnalysisLearnChangeActionSkip    AnalysisLearnChangeAction = "skip"
+)
+
+// Valid indicates whether the value is a known member of the AnalysisLearnChangeAction enum.
+func (e AnalysisLearnChangeAction) Valid() bool {
+	switch e {
+	case AnalysisLearnChangeActionEnlarge:
+		return true
+	case AnalysisLearnChangeActionShrink:
+		return true
+	case AnalysisLearnChangeActionSkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnalysisLearnChangeMode.
+const (
+	AnalysisLearnChangeModeApply   AnalysisLearnChangeMode = "apply"
+	AnalysisLearnChangeModeObserve AnalysisLearnChangeMode = "observe"
+	AnalysisLearnChangeModeOff     AnalysisLearnChangeMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the AnalysisLearnChangeMode enum.
+func (e AnalysisLearnChangeMode) Valid() bool {
+	switch e {
+	case AnalysisLearnChangeModeApply:
+		return true
+	case AnalysisLearnChangeModeObserve:
+		return true
+	case AnalysisLearnChangeModeOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AnalysisLearnChangeScope.
+const (
+	AnalysisLearnChangeScopeDirectionMarket AnalysisLearnChangeScope = "direction_market"
+	AnalysisLearnChangeScopeInstrument      AnalysisLearnChangeScope = "instrument"
+	AnalysisLearnChangeScopePlaybookRegime  AnalysisLearnChangeScope = "playbook_regime"
+)
+
+// Valid indicates whether the value is a known member of the AnalysisLearnChangeScope enum.
+func (e AnalysisLearnChangeScope) Valid() bool {
+	switch e {
+	case AnalysisLearnChangeScopeDirectionMarket:
+		return true
+	case AnalysisLearnChangeScopeInstrument:
+		return true
+	case AnalysisLearnChangeScopePlaybookRegime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnalysisPreset.
 const (
 	AnalysisPresetAll       AnalysisPreset = "all"
@@ -1725,9 +1788,14 @@ type Analysis struct {
 	GeneratedAt time.Time          `json:"generatedAt"`
 	Groupings   []AnalysisGrouping `json:"groupings"`
 	LastDay     string             `json:"lastDay"`
-	Llm         AnalysisLlm        `json:"llm"`
-	Narrative   []AnalysisSection  `json:"narrative"`
-	Notes       []string           `json:"notes"`
+
+	// Learnings The Learnings tile (R86): what learning learnt from cactusTrade's own closed trades, the
+	// strategies of the period and what learning would change next period. Written by
+	// cactusTrade from stored records (no AI); it reports, it does not predict.
+	Learnings AnalysisLearnings `json:"learnings"`
+	Llm       AnalysisLlm       `json:"llm"`
+	Narrative []AnalysisSection `json:"narrative"`
+	Notes     []string          `json:"notes"`
 
 	// OursShareBp cactusTrade's share of all closed trades in basis points (absent when there were none)
 	OursShareBp *int64 `json:"oursShareBp,omitempty"`
@@ -1867,6 +1935,61 @@ type AnalysisGrouping struct {
 	Dimension AnalysisDimension `json:"dimension"`
 	Groups    []AnalysisGroup   `json:"groups"`
 	Title     string            `json:"title"`
+}
+
+// AnalysisLearnChange a track record that would change an entry on its own (R86)
+type AnalysisLearnChange struct {
+	Account string                    `json:"account"`
+	Action  AnalysisLearnChangeAction `json:"action"`
+
+	// FactorBp the size factor in basis points (0 for a skip)
+	FactorBp int64 `json:"factorBp"`
+
+	// Label the share's symbol for an instrument record, else the key
+	Label string `json:"label"`
+
+	// MeanRbp the average R-multiple in basis points of R
+	MeanRbp int64                    `json:"meanRbp"`
+	Mode    AnalysisLearnChangeMode  `json:"mode"`
+	N       int64                    `json:"n"`
+	Scope   AnalysisLearnChangeScope `json:"scope"`
+
+	// ScoreBp the shrunk score in basis points of R
+	ScoreBp int64 `json:"scoreBp"`
+	Wins    int64 `json:"wins"`
+}
+
+// AnalysisLearnChangeAction defines model for AnalysisLearnChange.Action.
+type AnalysisLearnChangeAction string
+
+// AnalysisLearnChangeMode defines model for AnalysisLearnChange.Mode.
+type AnalysisLearnChangeMode string
+
+// AnalysisLearnChangeScope defines model for AnalysisLearnChange.Scope.
+type AnalysisLearnChangeScope string
+
+// AnalysisLearnings The Learnings tile (R86): what learning learnt from cactusTrade's own closed trades, the
+// strategies of the period and what learning would change next period. Written by
+// cactusTrade from stored records (no AI); it reports, it does not predict.
+type AnalysisLearnings struct {
+	// Apply accounts learning in apply
+	Apply int `json:"apply"`
+
+	// Changes at most 25
+	Changes      []AnalysisLearnChange `json:"changes"`
+	ChangesTotal int                   `json:"changesTotal"`
+	Learnt       []string              `json:"learnt"`
+	Next         []string              `json:"next"`
+
+	// Observe accounts learning in observe
+	Observe int `json:"observe"`
+
+	// Off accounts with learning off
+	Off int `json:"off"`
+
+	// Outcomes closed trades the latest knowledge versions learnt from
+	Outcomes   int64    `json:"outcomes"`
+	Strategies []string `json:"strategies"`
 }
 
 // AnalysisLlm defines model for AnalysisLlm.

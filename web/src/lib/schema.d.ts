@@ -5852,6 +5852,61 @@ export interface components {
             heading: string;
             paragraphs: string[];
         };
+        /** @description a track record that would change an entry on its own (R86) */
+        AnalysisLearnChange: {
+            account: string;
+            /** @enum {string} */
+            mode: "off" | "observe" | "apply";
+            /** @enum {string} */
+            scope: "instrument" | "playbook_regime" | "direction_market";
+            /** @description the share's symbol for an instrument record, else the key */
+            label: string;
+            /** Format: int64 */
+            n: number;
+            /** Format: int64 */
+            wins: number;
+            /**
+             * Format: int64
+             * @description the shrunk score in basis points of R
+             */
+            scoreBp: number;
+            /**
+             * Format: int64
+             * @description the average R-multiple in basis points of R
+             */
+            meanRbp: number;
+            /** @enum {string} */
+            action: "skip" | "shrink" | "enlarge";
+            /**
+             * Format: int64
+             * @description the size factor in basis points (0 for a skip)
+             */
+            factorBp: number;
+        };
+        /**
+         * @description The Learnings tile (R86): what learning learnt from cactusTrade's own closed trades, the
+         *     strategies of the period and what learning would change next period. Written by
+         *     cactusTrade from stored records (no AI); it reports, it does not predict.
+         */
+        AnalysisLearnings: {
+            learnt: string[];
+            strategies: string[];
+            next: string[];
+            /** @description at most 25 */
+            changes: components["schemas"]["AnalysisLearnChange"][];
+            changesTotal: number;
+            /**
+             * Format: int64
+             * @description closed trades the latest knowledge versions learnt from
+             */
+            outcomes: number;
+            /** @description accounts learning in observe */
+            observe: number;
+            /** @description accounts learning in apply */
+            apply: number;
+            /** @description accounts with learning off */
+            off: number;
+        };
         /**
          * @description An analysis of a period (R31). Trade figures are cactusTrade's own closed trades in US
          *     dollars after the fees eToro reported; equity is per currency and never added across
@@ -5902,6 +5957,7 @@ export interface components {
             activityCapped: boolean;
             narrative: components["schemas"]["AnalysisSection"][];
             notes: string[];
+            learnings: components["schemas"]["AnalysisLearnings"];
             /** @description the period's closed trades behind the figures, newest first (at most 2,000): cactusTrade's own and, flagged ours false and never counted, the others (R35) */
             trades: components["schemas"]["AnalysisTradeRow"][];
             /** @description more trades closed in the period than are listed */

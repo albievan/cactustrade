@@ -162,3 +162,36 @@ func TestAnalysisAccess(t *testing.T) {
 		t.Fatalf("default %+v %v", an.Window, err)
 	}
 }
+
+// TestAnalysisLearningsFromStore: the Learnings tile reads each tradable account's mode and
+// latest track records (R86), instrument records named by their cached symbol.
+func TestAnalysisLearningsFromStore(t *testing.T) {
+	s := newStmtEnv(t)
+	s.seedAnalysis(t)
+	an, err := s.svc.Analysis(s.ctx, s.admin, AnalysisRequest{Preset: "week"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := an.Learnings; l.Outcomes != 0 || l.Observe != 1 || l.ChangesTotal != 0 || !strings.Contains(strings.Join(l.Learnt, " "), "Nothing has been learnt yet") {
+		t.Fatalf("before learning %+v", l)
+	}
+	v := domain.KnowledgeVersion{ID: "kv1", AccountID: s.a.ID, CreatedAt: at(27, 22, 0), Outcomes: 12}
+	recs := []domain.TrackRecord{{Scope: domain.ScopeInstrument, Key: "1", N: 12, Wins: 1, SumRbp: -12 * 8_000}}
+	if _, err := s.store.Knowledge().CreateVersion(s.ctx, v, recs); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.Knowledge().PutSettings(s.ctx, domain.KnowledgeSettings{AccountID: s.a.ID, Mode: domain.LearnApply, UpdatedAt: at(27, 22, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	an, err = s.svc.Analysis(s.ctx, s.admin, AnalysisRequest{Preset: "week"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := an.Learnings
+	if l.Outcomes != 12 || l.Apply != 1 || l.ChangesTotal != 1 || l.Changes[0].Action != domain.LearnChangeSkip || l.Changes[0].Label != "AAPL" || l.Changes[0].Account != "Main demo" {
+		t.Fatalf("after learning %+v", l)
+	}
+	if next := strings.Join(l.Next, " "); !strings.Contains(next, "Skip new entries in AAPL") || !strings.Contains(next, "These changes apply to new entries on Main demo.") {
+		t.Errorf("next %s", next)
+	}
+}

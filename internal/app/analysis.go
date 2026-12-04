@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
@@ -173,5 +174,39 @@ func (s *Service) analysisAccount(ctx context.Context, a domain.Account, w domai
 	if in.LLM, err = s.d.Store.LLMCalls().UsageFor(ctx, []string{a.ID}, w.From, w.To); err != nil {
 		return in, fmt.Errorf("app.analysis: %w", err)
 	}
+	if in.Knowledge, err = s.analysisKnowledge(ctx, a.ID); err != nil {
+		return in, fmt.Errorf("app.analysis: %w", err)
+	}
 	return in, nil
+}
+
+// analysisKnowledge reads an account's learning mode and its latest track records (R86), the
+// instrument records labelled with their share's symbol.
+func (s *Service) analysisKnowledge(ctx context.Context, accountID string) (domain.AnalysisKnowledge, error) {
+	set, err := s.d.Store.Knowledge().Settings(ctx, accountID)
+	if err != nil {
+		return domain.AnalysisKnowledge{}, fmt.Errorf("reading the learning setting: %w", err)
+	}
+	k := domain.AnalysisKnowledge{Mode: set.Mode}
+	latest, has, err := s.latestKnowledge(ctx, accountID)
+	if err != nil || !has {
+		return k, err
+	}
+	recs, err := s.d.Store.Knowledge().Records(ctx, accountID, latest.ID)
+	if err != nil {
+		return k, fmt.Errorf("reading the track records: %w", err)
+	}
+	k.Has, k.Version, k.Records, k.Labels = true, latest, recs, map[string]string{}
+	syms := s.symbols(ctx)
+	for _, r := range recs {
+		if r.Scope != domain.ScopeInstrument {
+			continue
+		}
+		if id, err := strconv.ParseInt(r.Key, 10, 64); err == nil {
+			if sym := syms(domain.InstrumentID(id)); sym != "" {
+				k.Labels[r.Key] = sym
+			}
+		}
+	}
+	return k, nil
 }

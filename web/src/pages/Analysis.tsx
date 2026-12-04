@@ -241,8 +241,23 @@ function Kpis({ a, active, onDrill }: { a: AnalysisData; active: Tile | null; on
         sub={a.curves.map((c) => `${c.currency} ${money(c.maxDrawdownMinor, c.currency)}`).join(" · ") || "no equity snapshots"} />
       <Kpi tile="ours" active={active} onDrill={onDrill} label="Opened by cactusTrade" icon="bi-robot" value={bp(a.oursShareBp)} sub="share of all closed trades" />
       <Kpi tile="llm" active={active} onDrill={onDrill} label="LLM reviewer cost" icon="bi-cpu" value={cost} sub={`${a.llm.calls} calls`} />
+      <Kpi tile="learnings" active={active} onDrill={onDrill} label="Learnings" icon="bi-mortarboard" value={learnValue(a)} sub={learnSub(a)} />
     </div>
   );
+}
+
+// learnValue and learnSub describe the Learnings tile (R86): the records that would change an
+// entry, and the learning mode they act in.
+function learnValue(a: AnalysisData): string {
+  const l = a.learnings;
+  if (l.outcomes === 0) return "nothing yet";
+  return l.changesTotal === 0 ? "no changes" : `${l.changesTotal} ${l.changesTotal === 1 ? "change" : "changes"}`;
+}
+
+function learnSub(a: AnalysisData): string {
+  const l = a.learnings;
+  const modes = [l.apply && `${l.apply} apply`, l.observe && `${l.observe} observe`, l.off && `${l.off} off`].filter(Boolean).join(" · ");
+  return `${l.outcomes} ${l.outcomes === 1 ? "trade" : "trades"} learnt${modes ? " · " + modes : ""}`;
 }
 
 // Kpi is one tile; clicking it (or Enter / Space) opens its details below the tiles (R35).

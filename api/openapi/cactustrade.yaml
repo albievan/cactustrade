@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -6123,13 +6123,45 @@ components:
       properties:
         heading: { type: string }
         paragraphs: { type: array, items: { type: string } }
+    AnalysisLearnChange:
+      type: object
+      description: "a track record that would change an entry on its own (R86)"
+      required: [account, mode, scope, label, n, wins, scoreBp, meanRbp, action, factorBp]
+      properties:
+        account: { type: string }
+        mode: { type: string, enum: [off, observe, apply] }
+        scope: { type: string, enum: [instrument, playbook_regime, direction_market] }
+        label: { type: string, description: "the share's symbol for an instrument record, else the key" }
+        n: { type: integer, format: int64 }
+        wins: { type: integer, format: int64 }
+        scoreBp: { type: integer, format: int64, description: "the shrunk score in basis points of R" }
+        meanRbp: { type: integer, format: int64, description: "the average R-multiple in basis points of R" }
+        action: { type: string, enum: [skip, shrink, enlarge] }
+        factorBp: { type: integer, format: int64, description: "the size factor in basis points (0 for a skip)" }
+    AnalysisLearnings:
+      type: object
+      description: |
+        The Learnings tile (R86): what learning learnt from cactusTrade's own closed trades, the
+        strategies of the period and what learning would change next period. Written by
+        cactusTrade from stored records (no AI); it reports, it does not predict.
+      required: [learnt, strategies, next, changes, changesTotal, outcomes, observe, apply, off]
+      properties:
+        learnt: { type: array, items: { type: string } }
+        strategies: { type: array, items: { type: string } }
+        next: { type: array, items: { type: string } }
+        changes: { type: array, items: { $ref: "#/components/schemas/AnalysisLearnChange" }, description: "at most 25" }
+        changesTotal: { type: integer }
+        outcomes: { type: integer, format: int64, description: "closed trades the latest knowledge versions learnt from" }
+        observe: { type: integer, description: "accounts learning in observe" }
+        apply: { type: integer, description: "accounts learning in apply" }
+        off: { type: integer, description: "accounts with learning off" }
     Analysis:
       type: object
       description: |
         An analysis of a period (R31). Trade figures are cactusTrade's own closed trades in US
         dollars after the fees eToro reported; equity is per currency and never added across
         currencies. Figures describe past results only.
-      required: [preset, from, to, firstDay, lastDay, days, bucket, title, generatedAt, allAccounts, scope, accounts, totals, foreignTrades, tradeAccounts, groupings, equity, equityTotals, curves, risk, decisions, decisionsTotal, verdicts, llm, activityCapped, narrative, notes, trades, tradesCapped]
+      required: [preset, from, to, firstDay, lastDay, days, bucket, title, generatedAt, allAccounts, scope, accounts, totals, foreignTrades, tradeAccounts, groupings, equity, equityTotals, curves, risk, decisions, decisionsTotal, verdicts, llm, activityCapped, narrative, notes, learnings, trades, tradesCapped]
       properties:
         preset: { $ref: "#/components/schemas/AnalysisPreset" }
         from: { type: string, format: date-time, description: "the start of the first risk day" }
@@ -6159,6 +6191,7 @@ components:
         activityCapped: { type: boolean, description: "some activity counts are lower bounds" }
         narrative: { type: array, items: { $ref: "#/components/schemas/AnalysisSection" } }
         notes: { type: array, items: { type: string } }
+        learnings: { $ref: "#/components/schemas/AnalysisLearnings" }
         trades:
           type: array
           description: "the period's closed trades behind the figures, newest first (at most 2,000): cactusTrade's own and, flagged ours false and never counted, the others (R35)"

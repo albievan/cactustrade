@@ -67,6 +67,8 @@ type AnalysisAccountInput struct {
 	Events []Event
 	// LLM sums the account's LLM calls in the window.
 	LLM LLMUsage
+	// Knowledge is the account's learning (R86): its mode and latest track records.
+	Knowledge AnalysisKnowledge
 	// ActivityCapped: more decisions or events existed than were read; their counts are lower
 	// bounds.
 	ActivityCapped bool
@@ -171,6 +173,8 @@ type Analysis struct {
 
 	Narrative []AnalysisSection
 	Notes     []string
+	// Learnings is what learning learnt, the period's strategies and what changes next (R86).
+	Learnings AnalysisLearnings
 
 	// Trades are the period's closed trades behind the figures, newest first, at most
 	// AnalysisMaxTradeRows (TradesCapped then): cactusTrade's own (counted) and the others
@@ -342,6 +346,7 @@ func BuildAnalysis(in AnalysisInput) Analysis {
 	}
 	an.Trades, an.TradesCapped = tradeRows(append(slices.Clone(ours), others...))
 	an.Narrative = analysisNarrative(an)
+	an.Learnings = buildLearnings(an, accts)
 	an.Notes = analysisNotes(an)
 	return an
 }

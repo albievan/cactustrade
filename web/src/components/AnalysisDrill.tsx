@@ -7,11 +7,12 @@ import { oneOf, usePref } from "../lib/prefs";
 // The analysis tiles' drill-down (R35): what is behind each figure. Every number comes from
 // the server's analysis (its groups and its list of closed trades); this only arranges it.
 
-export type Tile = "trades" | "winrate" | "pnl" | "average" | "fees" | "drawdown" | "ours" | "llm";
+export type Tile = "trades" | "winrate" | "pnl" | "average" | "fees" | "drawdown" | "ours" | "llm" | "learnings";
 
 export const TILE_TITLES: Record<Tile, string> = {
   trades: "Closed trades", winrate: "Win rate", pnl: "Realised P&L (after fees)", average: "Average per trade",
   fees: "Fees reported by eToro", drawdown: "Largest drawdown", ours: "Opened by cactusTrade", llm: "LLM reviewer cost",
+  learnings: "Learnings",
 };
 
 const DIMENSIONS: AnalysisGrouping["dimension"][] = ["exchange", "account", "theme", "playbook", "direction", "date"];
@@ -84,7 +85,8 @@ export function AnalysisDrill({ a, tile, onClose, equity }: { a: Analysis; tile:
           </>
         )}
         {tile === "llm" && <LlmDetails a={a} />}
-        {a.tradesCapped && tile !== "drawdown" && tile !== "llm" && (
+        {tile === "learnings" && <LearningsDetails a={a} />}
+        {a.tradesCapped && tile !== "drawdown" && tile !== "llm" && tile !== "learnings" && (
           <p className="small text-warning-emphasis mt-2 mb-0">Only the latest {a.trades.length} trades are listed; the figures above count them all.</p>
         )}
       </div>
@@ -311,6 +313,65 @@ function LlmDetails({ a }: { a: Analysis }) {
         </p>
       )}
       <p className="small mb-0">Each call, with its prompt, answer and verdict, is in the <Link to="/decisions">Decision log</Link>.</p>
+    </>
+  );
+}
+
+const LEARN_SECTIONS = [
+  { key: "learnt", title: "What was learnt from the trades", icon: "bi-mortarboard" },
+  { key: "strategies", title: "Strategies in this period", icon: "bi-diagram-3" },
+  { key: "next", title: "What changes next period", icon: "bi-arrow-repeat" },
+] as const;
+
+const SCOPE_LABELS: Record<Analysis["learnings"]["changes"][number]["scope"], string> = {
+  instrument: "Share", playbook_regime: "Playbook / regime", direction_market: "Direction / exchange",
+};
+
+const r = (bp: number) => `${bp < 0 ? "-" : "+"}${(Math.abs(bp) / 10_000).toFixed(2)} R`;
+
+// LearningsDetails is the Learnings tile (R86): what learning learnt from cactusTrade's own
+// closed trades, the period's strategies and what learning would change next period, written
+// by the server from stored records (no AI), with the records that change an entry.
+function LearningsDetails({ a }: { a: Analysis }) {
+  const l = a.learnings;
+  return (
+    <>
+      <p className="small text-secondary">
+        Written by cactusTrade from the closed trades, the decision log and the latest track records (no AI). Track records cover every
+        trade learnt so far, not only this period. It reports; it does not predict. <Link to="/knowledge">Open Knowledge</Link> for every
+        record and the learning mode.
+      </p>
+      <div className="row g-3 mb-3">
+        {LEARN_SECTIONS.map((sec) => (
+          <section key={sec.key} className="col-lg-4" aria-label={sec.title}>
+            <h3 className="h6"><i className={"bi me-1 " + sec.icon} aria-hidden="true" />{sec.title}</h3>
+            <ul className="small mb-0 ps-3">{l[sec.key].map((p, i) => <li key={i} className="mb-1">{p}</li>)}</ul>
+          </section>
+        ))}
+      </div>
+      {l.changes.length > 0 && (
+        <div className="table-responsive">
+          <table className="table table-sm align-middle mb-0" aria-label="Track records that change an entry">
+            <thead><tr>
+              <th>Account</th><th>Mode</th><th>Record</th><th>Of</th><th className="text-end">Trades</th><th className="text-end">Won</th>
+              <th className="text-end">Avg per trade</th><th className="text-end">Score</th><th>Change</th>
+            </tr></thead>
+            <tbody>
+              {l.changes.map((c) => (
+                <tr key={`${c.account}|${c.scope}|${c.label}`}>
+                  <td>{c.account}</td>
+                  <td><span className={"badge " + (c.mode === "apply" ? "text-bg-primary" : "text-bg-secondary")}>{c.mode}</span></td>
+                  <td>{c.label}</td><td className="small text-secondary">{SCOPE_LABELS[c.scope]}</td>
+                  <td className="text-end">{c.n}</td><td className="text-end">{c.wins}</td>
+                  <td className={"text-end " + tone(c.meanRbp)}>{r(c.meanRbp)}</td><td className={"text-end " + tone(c.scoreBp)}>{r(c.scoreBp)}</td>
+                  <td>{c.action === "skip" ? "skip new entries" : `${c.action} to ${(c.factorBp / 100).toFixed(0)} %`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {l.changesTotal > l.changes.length && <p className="small text-secondary mt-1 mb-0">{l.changesTotal - l.changes.length} more on the Knowledge page.</p>}
+        </div>
+      )}
     </>
   );
 }
