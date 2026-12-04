@@ -17,6 +17,14 @@ func newLimiter(now func() time.Time) *limiter {
 	return &limiter{now: now, next: map[Op]time.Time{}}
 }
 
+// Spacing adds a safety margin to every documented interval: Trading 212 counts in its own
+// windows (reset times in whole seconds) and requests spaced exactly at the documented rate
+// were refused with 429 now and then (account_summary, 2026-12-04), which stopped new
+// entries for a supervisor pass. The margin is a fifth of the interval, at least 250 ms.
+func spacing(every time.Duration) time.Duration {
+	return every + max(every/5, 250*time.Millisecond)
+}
+
 // Reserve books the next slot for op and returns how long to wait for it. When that wait
 // would exceed maxWait nothing is booked and ok is false.
 func (l *limiter) Reserve(op Op, every, maxWait time.Duration) (wait time.Duration, ok bool) {
@@ -30,7 +38,7 @@ func (l *limiter) Reserve(op Op, every, maxWait time.Duration) (wait time.Durati
 	if at.Sub(now) > maxWait {
 		return at.Sub(now), false
 	}
-	l.next[op] = at.Add(every)
+	l.next[op] = at.Add(spacing(every))
 	return at.Sub(now), true
 }
 

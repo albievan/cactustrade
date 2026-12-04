@@ -39,7 +39,9 @@ needs account, portfolio, metadata, orders:read, history:orders **and orders:exe
 ## Errors and rate limits
 
 401, 403, 408 and 429 have no documented body. Headers `x-ratelimit-remaining` and
-`x-ratelimit-reset` (Unix seconds). On a 429 cactusTrade holds the endpoint until the reset (at
+`x-ratelimit-reset` (Unix seconds). cactusTrade spaces each endpoint at its documented rate plus a
+margin of a fifth (at least 250 ms): spaced exactly at 1 / 5 s, `account_summary` was refused with
+429 now and then (2026-12-04, R87); a 429 logs the rate-limit headers. On a 429 cactusTrade holds the endpoint until the reset (at
 most a minute) and retries a GET once if the wait is ≤ 15 s; it never retries anything else
 (there is nothing else).
 

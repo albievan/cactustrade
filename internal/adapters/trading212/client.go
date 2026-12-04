@@ -350,7 +350,10 @@ func (c *Client) send(ctx context.Context, lim *limiter, op Op, ep Endpoint, tar
 	if resp.StatusCode == http.StatusTooManyRequests {
 		until := resetAt(resp.Header.Get("x-ratelimit-reset"), c.cfg.Now())
 		lim.Block(op, until)
-		c.cfg.Log.WarnContext(ctx, "Trading 212 rate limit hit", "op", string(op), "reset_in_s", until.Sub(c.cfg.Now()).Seconds())
+		h := resp.Header
+		c.cfg.Log.WarnContext(ctx, "Trading 212 rate limit hit", "op", string(op), "reset_in_s", until.Sub(c.cfg.Now()).Seconds(),
+			"limit", h.Get("x-ratelimit-limit"), "period", h.Get("x-ratelimit-period"), "remaining", h.Get("x-ratelimit-remaining"),
+			"reset", h.Get("x-ratelimit-reset"), "used", h.Get("x-ratelimit-used"))
 	}
 	switch {
 	case err != nil:

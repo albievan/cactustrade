@@ -250,6 +250,17 @@ func TestServerErrorRetriedOnce(t *testing.T) {
 	}
 }
 
+func TestSpacingMargin(t *testing.T) {
+	for every, want := range map[time.Duration]time.Duration{
+		time.Second: 1250 * time.Millisecond, 1200 * time.Millisecond: 1450 * time.Millisecond, 2 * time.Second: 2400 * time.Millisecond,
+		5 * time.Second: 6 * time.Second, 50 * time.Second: time.Minute,
+	} {
+		if got := spacing(every); got != want {
+			t.Errorf("spacing(%s) = %s, want %s", every, got, want)
+		}
+	}
+}
+
 func TestLimiterSpacesRequests(t *testing.T) {
 	e := newEnv(t)
 	for range 2 {
@@ -257,8 +268,9 @@ func TestLimiterSpacesRequests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// the second summary waits for the 5 s window; positions (1 s) are then free again
-	if len(e.slept) != 1 || e.slept[0] != 5*time.Second {
+	// the second summary waits for the 5 s window plus the margin (6 s); positions (1 s) are
+	// then free again
+	if len(e.slept) != 1 || e.slept[0] != 6*time.Second {
 		t.Fatalf("slept %v", e.slept)
 	}
 	if a1, a2 := e.c.limiter("a"), e.c.limiter("a"); a1 != a2 || a1 == e.c.limiter("b") {

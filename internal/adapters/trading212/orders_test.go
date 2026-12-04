@@ -284,7 +284,7 @@ func TestRateWaitNotSent(t *testing.T) {
 	if !ok || !na.RateLimited || posts(e.demo) != 0 {
 		t.Fatalf("%v (%d posts)", err, posts(e.demo))
 	}
-	// A short wait is waited for (one cancel every 1.2 s).
+	// A short wait is waited for (one cancel every 1.2 s, plus the margin).
 	e = newEnv(t)
 	orderFixtures(t, e)
 	for range 2 {
@@ -292,7 +292,7 @@ func TestRateWaitNotSent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if posts(e.demo) != 2 || !slices.Equal(e.slept, []time.Duration{1200 * time.Millisecond}) {
+	if posts(e.demo) != 2 || !slices.Equal(e.slept, []time.Duration{1450 * time.Millisecond}) {
 		t.Fatalf("posts %d slept %v", posts(e.demo), e.slept)
 	}
 }
