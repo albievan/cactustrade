@@ -175,7 +175,8 @@ export function RiskLimits() {
       {t212 ? (
         <p className="text-secondary">
           Enforced by the risk engine on every order, in {cur} (the Trading 212 account's currency). Long only: the real share at
-          leverage 1, protected by a sell stop at Trading 212, and nothing is held overnight — fixed in the code. Practice accounts only.
+          leverage 1, protected by a sell stop at Trading 212 — fixed in the code. A buy at no loss is sold before the close; one at a
+          loss is kept with its sell stop until it is back to no loss, or sold anyway — your choice below (D84, D85). Practice accounts only.
         </p>
       ) : (
         <p className="text-secondary">
@@ -187,7 +188,7 @@ export function RiskLimits() {
       )}
       {agents}
       <AgentStylePanel reloadKey={`${accountId}-${agentState}`} />
-      {!t212 && <LongExitLever reloadKey={accountId ?? ""} />}
+      <LongExitLever reloadKey={accountId ?? ""} />
       <h2 className="h5">Limits</h2>
       {status?.account && <p className="small">Account: <strong>{status.account.name}</strong> ({status.account.mode}).</p>}
       <InfoCard id="risk-states" title="When the limits can change">
@@ -260,7 +261,7 @@ export function RiskLimits() {
         {field("maxPositionBp", "Largest position", "As a share of equity; 0 = no cap.", "bp")}
         {field("maxOpenPositions", "Open positions", "Positions plus pending orders (at most 15, so the kill switch can close them all within eToro's limit).", "max")}
         {field("noEntryBeforeCloseMinutes", "No entries before the close", "Minutes before the session ends.", "min")}
-        {field("flattenBeforeCloseMinutes", "Close before the close", "Minutes before the session ends: every short, and every eToro long at no loss (a long at a loss is kept with its stop, D84).", "min")}
+        {field("flattenBeforeCloseMinutes", "Close before the close", "Minutes before the session ends: every short, and every long at no loss (a long at a loss is kept with its stop unless set below, D84).", "min")}
         {field("maxPortfolioAgeSeconds", "Freshest cash figure", "The available cash must be at most this old when an order is sized.", "s")}
         {field("maxQuoteAgeSeconds", "Freshest price", "The entry price must be at most this old.", "s")}
         {!t212 && field("maxShortBp", "Short selling", "All shorts together (CFDs at leverage 1, each with a stop above the entry) as a share of the trading budget. 0 = no shorts; at most 2500 bp = 25 %.", "bp")}

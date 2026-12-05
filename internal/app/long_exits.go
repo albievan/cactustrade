@@ -62,8 +62,6 @@ func longExitBlocked(p Principal, v domain.AccountView) string {
 		return "Only the account's owner can change this"
 	case p.Via != ViaSession:
 		return "This can only be changed in the web UI, not with an API key"
-	case v.T212Trading():
-		return "Trading 212 positions are always closed before the close"
 	}
 	return ""
 }

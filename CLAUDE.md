@@ -83,7 +83,9 @@ a long (the real share, x1, with a sound stop) only when its unrealised P&L as e
 ≥ 0 (unknown = held; the close is a market order, so the fill can still be lower): a long at a
 loss at the flatten time is kept open with its stop past the close and closed as soon as it is
 back to no loss while its market trades (`ExitRecovered`); no long close is sent while its
-market is shut. Shorts and Trading 212 positions are still closed before every close. The kill
+market is shut. The same applies to Trading 212 practice buys (R94, D86: kept with their
+GOOD_TILL_CANCEL sell stop; a stop found gone is sold at once). Shorts are still closed before
+every close. The kill
 switch, a force close, a missing or wrong-side stop, a non-conforming position and an unknown
 session still close every long at once. **Lever (D85):** per eToro account the owner may set
 "close even at a loss" (the rule before D84) at any time in the web UI; holding is the default.
@@ -161,7 +163,7 @@ commit.
 - Log secrets, API keys, session tokens or passwords — log IDs. Secrets are write-only.
 - Put secrets in `.env` (non-secret defaults only), the image, fixtures or commits.
 - Edit a committed migration — add a new one (to both dialects).
-- Use `float64` for money; hold a short or a Trading 212 position overnight; send an order without a persisted
+- Use `float64` for money; hold a short overnight; send an order without a persisted
   request id; let the LLM originate or enlarge a trade.
 - Claim profitability anywhere — code comments, UI or docs.
 

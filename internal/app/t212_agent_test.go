@@ -364,6 +364,9 @@ func TestT212Supervisor(t *testing.T) {
 	t.Run("account unreadable: the session rule from our records; sold once readable", func(t *testing.T) {
 		ag := newT212Agent(t)
 		ap := ag.enterOne(t)
+		if _, err := ag.svc.SetLongExits(ag.ctx, ag.owner, true); err != nil { // D85: close at a loss too
+			t.Fatal(err)
+		}
 		ag.clock.T = time.Date(2026, 11, 23, 16, 21, 0, 0, time.UTC)
 		ag.sim.ReadErr = domain.ErrUnavailable
 		rep, err := ag.svc.Supervise(ag.ctx, ag.a.ID)
@@ -665,4 +668,52 @@ func TestT212AgentUSDShareOnGBPAccount(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestT212HoldsLosingLongs (D84/D85, R94): on a Trading 212 practice account a buy at a loss
+// at the flatten time is kept with its sell stop past the close (announced), nothing is sold
+// while the LSE is shut, and it is sold as recovered once back to no loss in a later session.
+// With the lever on close it is sold at the flatten time at a loss.
+func TestT212HoldsLosingLongs(t *testing.T) {
+	t.Run("held at a loss, sold once recovered", func(t *testing.T) {
+		ag := newT212Agent(t)
+		ap := ag.enterOne(t)
+		ag.sim.Prices[barc] = 195_000_000 // below the fill: a loss
+		ag.clock.T = time.Date(2026, 11, 23, 16, 20, 0, 0, time.UTC)
+		rep, err := ag.svc.Supervise(ag.ctx, ag.a.ID)
+		if err != nil || len(rep.Exits) != 0 || !ag.position(t, ap.PositionID).Open() || len(ag.activeStops(t)) != 1 {
+			t.Fatalf("flatten at a loss: rep %+v %v", rep, err)
+		}
+		if !slices.Contains(ag.events(t), "position.held") {
+			t.Fatalf("not announced: %v", ag.events(t))
+		}
+		ag.sim.Prices[barc] = 205_000_000
+		ag.clock.T = time.Date(2026, 11, 23, 18, 0, 0, 0, time.UTC) // LSE shut
+		if rep, err := ag.svc.Supervise(ag.ctx, ag.a.ID); err != nil || len(rep.Exits) != 0 {
+			t.Fatalf("shut: rep %+v %v", rep, err)
+		}
+		ag.clock.T = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC) // the next session, at a gain
+		rep, err = ag.svc.Supervise(ag.ctx, ag.a.ID)
+		if err != nil || len(rep.Exits) != 1 || rep.Exits[0].Reason != domain.ExitRecovered {
+			t.Fatalf("recovered: rep %+v %v", rep, err)
+		}
+		if ag.position(t, ap.PositionID).Open() || len(ag.sim.Held) != 0 || len(ag.activeStops(t)) != 0 {
+			t.Fatal("not sold once recovered")
+		}
+		ag.sound(t)
+	})
+	t.Run("lever on close: sold at a loss at the flatten time", func(t *testing.T) {
+		ag := newT212Agent(t)
+		ap := ag.enterOne(t)
+		if _, err := ag.svc.SetLongExits(ag.ctx, ag.owner, true); err != nil {
+			t.Fatal(err)
+		}
+		ag.sim.Prices[barc] = 195_000_000
+		ag.clock.T = time.Date(2026, 11, 23, 16, 20, 0, 0, time.UTC)
+		rep, err := ag.svc.Supervise(ag.ctx, ag.a.ID)
+		if err != nil || len(rep.Exits) != 1 || rep.Exits[0].Reason != domain.ExitFlatten || ag.position(t, ap.PositionID).Open() {
+			t.Fatalf("rep %+v %v", rep, err)
+		}
+		ag.sound(t)
+	})
 }

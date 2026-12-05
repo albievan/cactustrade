@@ -134,6 +134,11 @@ func runT212Scenario(t *testing.T, seed uint64, ticks int) t212PropStats {
 func runT212ScenarioWith(t *testing.T, seed uint64, ticks int, learn *propLearn) t212PropStats {
 	t.Helper()
 	ag := newT212Agent(t)
+	// The scenarios pin the flat-at-close rule: the lever on "close it anyway" (D85). Holding
+	// at a loss (D84, R94) is pinned by TestT212HoldsLosingLongs.
+	if _, err := ag.svc.SetLongExits(ag.ctx, ag.owner, true); err != nil {
+		t.Fatal(err)
+	}
 	s := &t212Scenario{
 		t: t, seed: seed, r: rand.New(rand.NewPCG(seed, seed*104_729+3)), ag: ag,
 		tick2: map[domain.InstrumentID]string{1: barc}, price: map[domain.InstrumentID]domain.Micros{}, cands: map[domain.InstrumentID]*domain.Candidate{},

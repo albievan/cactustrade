@@ -23,8 +23,9 @@ import (
 
 const (
 	// t212LearnBefore is how far before the first close the positions and their orders are
-	// read: a position is never held overnight, so it opened less than this before its close.
-	t212LearnBefore = 36 * time.Hour
+	// read: a position at a loss may be held for days (D84, R94), so it opened less than this
+	// before its close.
+	t212LearnBefore = 30 * 24 * time.Hour
 	// t212LearnPages bounds the order-history pages read per ticker (50 orders each, 20 per
 	// minute): a position whose fills are not found within them is skipped (no_fill) and
 	// tried again by the next run within the look-back.

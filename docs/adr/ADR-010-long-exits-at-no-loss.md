@@ -19,8 +19,13 @@ overnight — written consent to amend the no-overnight rule for eToro longs.
   while its market trades; at its flatten time the same test applies again.
 - Without a portfolio read (`SessionExitsDue`) the P&L is not known: eToro longs wait for the
   next read; only an unknown session closes them.
-- Unchanged: every short is flattened before the close; Trading 212 positions are unchanged
-  (the overnight validity of its sell stop is not verified); the kill switch, a force close, a
+- **Trading 212 practice accounts (D86, R94).** The same rule and lever: a buy at a loss at the
+  flatten time is kept with its sell stop (GOOD_TILL_CANCEL; whether it lasts across sessions,
+  T12, is verified by this practice use: a stop found gone is sold at once, as before). The P&L
+  is Trading 212's position `ppl` in the account currency; a position Trading 212 does not list,
+  or every position when the account cannot be read, waits for a read that knows its P&L
+  (only an unknown session sells it).
+- Unchanged: every short is flattened before the close; the kill switch, a force close, a
   missing or wrong-side stop, a non-conforming position and an unknown session close every long
   at once; the stop stays on every long.
 - A once-a-day `position.held` event says which long is kept open and why.

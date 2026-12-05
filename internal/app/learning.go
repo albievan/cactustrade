@@ -319,7 +319,7 @@ func (s *Service) learnDue(ctx context.Context, a domain.Account, now time.Time,
 	if err != nil {
 		return "", fmt.Errorf("reading our positions: %w", err)
 	}
-	hold := !a.T212Trading() && s.holdLosingLongs(ctx, a.ID) // the lever (D85)
+	hold := s.holdLosingLongs(ctx, a.ID) // the lever (D85; Trading 212 too, R94)
 	blocking := 0
 	for _, p := range ours {
 		if p.Direction == domain.Long && hold {

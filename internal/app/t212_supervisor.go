@@ -44,12 +44,15 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 		rep.Killed = k
 	}
 	acct, aerr := s.d.T212.Account(ports.WithAccount(ctx, a))
+	var pfOK bool
+	var pf domain.Portfolio
 	if aerr != nil {
 		rep.LocalPositions = true
 		rep.fail("reading the Trading 212 account: %v", aerr)
-	} else if pf, err := s.t212Portfolio(ctx, a, acct); err != nil {
+	} else if p, err := s.t212Portfolio(ctx, a, acct); err != nil {
 		rep.fail("reading our positions: %v", err)
 	} else {
+		pf, pfOK = p, true
 		// The views use this read (no extra Trading 212 call); nothing here reads them back.
 		s.rt.views.put(a.ID, pf, s.d.Clock.Now())
 		s.rt.views.setCurrency(a.ID, acct.Currency)
@@ -78,8 +81,9 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 		}
 	} else {
 		// The session rule (flatten before the close, no unknown session). The stop rule is
-		// Trading 212's own: checked below against its open orders.
-		rep.Exits = domain.SessionExitsDue(ours, s.sessionsFor(ctx, ours, now), now, l, false)
+		// Trading 212's own: checked below against its open orders. With the lever on hold
+		// (D84/D85, R94) a buy at a loss is kept with its sell stop past the close.
+		rep.Exits = s.t212SessionExits(ctx, a, ours, pf, pfOK, now, l)
 	}
 	due := map[int64]bool{}
 	for _, ex := range rep.Exits {
@@ -317,4 +321,45 @@ func (s *Service) t212Flatten(ctx context.Context, a domain.Account, exit domain
 		}
 		rep.Closing++
 	}
+}
+
+// t212SessionExits is the session rule on a Trading 212 practice account. With the account's
+// lever on hold (D84/D85) a position Trading 212 lists is closed by it only at no loss
+// (domain.LongSessionExit: at the flatten time at P&L ≥ 0, or once back to no loss in a later
+// session; never while its market is shut), and the longs kept are announced once a day. A
+// position not listed, or every position when the account cannot be read, follows the
+// session rule (without a P&L, longs wait for the next read when holding). An unknown session
+// always closes. The lever on close keeps the rule before D84.
+func (s *Service) t212SessionExits(ctx context.Context, a domain.Account, ours []domain.AgentPosition, pf domain.Portfolio, pfOK bool, now time.Time, l domain.RiskLimits) []domain.Exit {
+	sessions := s.sessionsFor(ctx, ours, now)
+	hold := s.holdLosingLongs(ctx, a.ID)
+	if !hold || !pfOK {
+		return domain.SessionExitsDue(ours, sessions, now, l, hold)
+	}
+	listed := map[int64]domain.Position{}
+	for _, p := range pf.Positions {
+		if p.ID > 0 {
+			listed[p.ID] = p
+		}
+	}
+	var out []domain.Exit
+	var held []domain.LongHeld
+	for _, ap := range ours {
+		if !ap.Open() {
+			continue
+		}
+		p, ok := listed[ap.PositionID]
+		ses := sessions[ap.Instrument]
+		if !ok || !ses.Known {
+			out = append(out, domain.SessionExitsDue([]domain.AgentPosition{ap}, sessions, now, l, false)...)
+			continue
+		}
+		if r, why := domain.LongSessionExit(p, ses, now, l); r != "" {
+			out = append(out, domain.Exit{PositionID: ap.PositionID, Instrument: ap.Instrument, Reason: r, Detail: why})
+		} else if why, ok := domain.HeldWhy(p, ses, now, l); ok {
+			held = append(held, domain.LongHeld{PositionID: ap.PositionID, Instrument: ap.Instrument, Why: why})
+		}
+	}
+	s.announceHeld(ctx, a, held, now)
+	return out
 }

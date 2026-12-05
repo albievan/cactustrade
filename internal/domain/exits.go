@@ -96,6 +96,17 @@ func exitReason(p Position, s MarketSession, now time.Time, l RiskLimits, holdLo
 	return "", ""
 }
 
+// LongSessionExit is the session rule for a long held under D84 on a known session: due at
+// the flatten time at no loss, or as recovered when carried and back to no loss in session;
+// never at a loss, with an unknown P&L, or while its market is shut. Trading 212 calls it
+// directly (its stop is an order, checked apart); eToro through ExitsDue.
+func LongSessionExit(p Position, s MarketSession, now time.Time, l RiskLimits) (ExitReason, string) {
+	if l.FlattenBeforeClose < minFlatten {
+		l.FlattenBeforeClose = DefaultRiskLimits.FlattenBeforeClose
+	}
+	return longExit(p, s, now, l)
+}
+
 // longExit is the session rule for a sound long (D84): see ExitsDue.
 func longExit(p Position, s MarketSession, now time.Time, l RiskLimits) (ExitReason, string) {
 	inSession := s.Trading && !now.Before(s.Open) && now.Before(s.Close)
@@ -143,17 +154,40 @@ func LongsHeld(positions []Position, sessions map[InstrumentID]MarketSession, no
 		if r, _ := exitReason(p, s, now, l, true); r != "" {
 			continue
 		}
-		inSession := s.Trading && !now.Before(s.Open) && now.Before(s.Close)
-		switch {
-		case inSession && FlattenDue(now, s.Close, s.Trading, l) && p.PnLUnknown:
-			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("eToro reported no P&L at the flatten time: kept open with its stop at %s until a read shows it at no loss", p.StopLossRate)})
-		case inSession && FlattenDue(now, s.Close, s.Trading, l):
-			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("at a loss (P&L $%s) at the flatten time: kept open past the close with its stop at %s, and closed once it is back to no loss", p.UnrealisedPnL, p.StopLossRate)})
-		case !inSession:
-			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("its market is shut: kept open with its stop at %s until the market trades again", p.StopLossRate)})
+		if why, ok := HeldWhy(p, s, now, l); ok {
+			out = append(out, LongHeld{p.ID, p.Instrument, why})
 		}
 	}
 	return out
+}
+
+// HeldWhy says why LongSessionExit keeps a long open that the session rule would have closed
+// before D84 (at or after its flatten time, or while its market is shut); ok is false when it
+// is not such a case. The stop is named when the position carries one (eToro).
+func HeldWhy(p Position, s MarketSession, now time.Time, l RiskLimits) (string, bool) {
+	if l.FlattenBeforeClose < minFlatten {
+		l.FlattenBeforeClose = DefaultRiskLimits.FlattenBeforeClose
+	}
+	if !p.Long || !s.Known {
+		return "", false
+	}
+	if r, _ := longExit(p, s, now, l); r != "" {
+		return "", false
+	}
+	stop := "its stop"
+	if p.StopLossRate > 0 {
+		stop = "its stop at " + p.StopLossRate.String()
+	}
+	inSession := s.Trading && !now.Before(s.Open) && now.Before(s.Close)
+	switch {
+	case inSession && FlattenDue(now, s.Close, s.Trading, l) && p.PnLUnknown:
+		return fmt.Sprintf("no P&L reported at the flatten time: kept open with %s until a read shows it at no loss", stop), true
+	case inSession && FlattenDue(now, s.Close, s.Trading, l):
+		return fmt.Sprintf("at a loss (P&L %s) at the flatten time: kept open past the close with %s, and closed once it is back to no loss", p.UnrealisedPnL, stop), true
+	case !inSession:
+		return fmt.Sprintf("its market is shut: kept open with %s until the market trades again", stop), true
+	}
+	return "", false
 }
 
 // SessionExitsDue is ExitsDue for when the portfolio cannot be read: only the locally
