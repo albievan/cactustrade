@@ -84,6 +84,9 @@ type LiveSnapshot struct {
 	KillReason     string
 	DayStopped     bool
 	Lease          LeaseStatus
+	// ExchangesDay is the risk day whose entries Exchanges show (domain.InvestedDay: today's,
+	// or the latest with an entry when today has none yet).
+	ExchangesDay domain.RiskDate
 	// Exchanges are the invested amounts per exchange (R88): today's filled entries (since
 	// the start of the risk day) and the open positions (when a portfolio is known).
 	Exchanges []domain.ExchangeInvested
@@ -125,10 +128,12 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	if err := s.liveOrders(ctx, v.ID, &out); err != nil {
 		return LiveSnapshot{}, err
 	}
-	today, err := s.d.Store.Orders().ListSince(ctx, v.ID, domain.RiskDayStart(now))
+	today, err := s.d.Store.Orders().ListSince(ctx, v.ID, domain.RiskDayStart(now).AddDate(0, 0, -domain.InvestedLookbackDays))
 	if err != nil {
 		return LiveSnapshot{}, fmt.Errorf("app.LiveSnapshot: %w", err)
 	}
+	day := domain.InvestedDay(today, now)
+	out.ExchangesDay = domain.RiskDay(day)
 	out.RegimeLegend = slices.Clone(domain.RegimeLegend)
 	if out.Regimes, err = s.liveRegimes(ctx, v.Account); err != nil {
 		return LiveSnapshot{}, err
@@ -137,7 +142,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	out.PortfolioKnown, out.PortfolioAt = ok, at.UTC()
 	out.Stale = !ok || now.Sub(at) > liveStaleAfter
 	if !ok {
-		out.Exchanges = domain.InvestedByExchange(today, domain.RiskDayStart(now), nil, s.orderMarkets(ctx, today, nil))
+		out.Exchanges = domain.InvestedByExchange(today, day, nil, s.orderMarkets(ctx, today, nil))
 		return out, nil
 	}
 	l := s.riskLimits(ctx, v.ID)
@@ -150,7 +155,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	if out.Positions, err = s.livePositions(ctx, v.ID, pf, sessions, l); err != nil {
 		return LiveSnapshot{}, err
 	}
-	out.Exchanges = domain.InvestedByExchange(today, domain.RiskDayStart(now), pf.Positions, s.orderMarkets(ctx, today, out.Positions))
+	out.Exchanges = domain.InvestedByExchange(today, day, pf.Positions, s.orderMarkets(ctx, today, out.Positions))
 	return out, nil
 }
 

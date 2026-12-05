@@ -442,6 +442,16 @@ func TestLiveSnapshot(t *testing.T) {
 	if cb.count() != reads {
 		t.Fatal("a stale snapshot read the portfolio")
 	}
+
+	// The next risk day, before it trades: the exchanges still show the latest day with trades.
+	day := snap.ExchangesDay
+	ae.clock.Advance(24 * time.Hour)
+	if snap, err = ae.svc.LiveSnapshot(ae.ctx, ae.admin, ""); err != nil || snap.ExchangesDay != day || domain.RiskDay(ae.clock.Now()) == day {
+		t.Fatalf("next day = %v %v", snap.ExchangesDay, err)
+	}
+	if nyse := snap.Exchanges[len(snap.Exchanges)-1]; nyse.Market != domain.MarketNYSE || nyse.Trades != 1 {
+		t.Fatalf("next day exchanges = %+v", snap.Exchanges)
+	}
 }
 
 func TestLiveSnapshotAccess(t *testing.T) {

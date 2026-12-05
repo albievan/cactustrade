@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/albievan/cactustrade/internal/app"
@@ -504,6 +505,11 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 			})
 		}
 		out.Exchanges = &xs
+	}
+	if v.ExchangesDay != "" {
+		if d, err := time.Parse(time.DateOnly, string(v.ExchangesDay)); err == nil {
+			out.ExchangesDay = &openapi_types.Date{Time: d}
+		}
 	}
 	for _, rg := range v.Regimes {
 		x := LiveRegime{InstrumentId: int64(rg.Instrument), Symbol: rg.Symbol, Known: rg.Known}

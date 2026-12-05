@@ -289,3 +289,5 @@ body[data-mode] .app-head .brand-version { color: rgba(255, 255, 255, .8); }
 .log-attrs dt { flex: 0 0 auto; font-weight: 500; color: var(--bs-secondary-color); }
 .log-attrs dd { margin: 0; min-width: 0; white-space: pre-wrap; }
 .log-attrs .log-err dd { color: var(--bs-danger-text-emphasis); }
+/* R88: each order line's invested value, at the line's end */
+.order-value { white-space: nowrap; }

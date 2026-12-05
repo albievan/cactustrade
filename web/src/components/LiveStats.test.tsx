@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { LiveSnapshot } from "../lib/live";
-import { LiveStats } from "./LiveCards";
+import { LiveStats, tradeDay } from "./LiveCards";
 
 const snap = (over: Partial<LiveSnapshot>) => ({ currency: "USD", ...over }) as LiveSnapshot;
 
@@ -25,5 +25,11 @@ describe("LiveStats: invested by exchange (R88)", () => {
     unmount();
     render(<LiveStats snapshot={null} />);
     expect(screen.getAllByText("waiting for the live view").length).toBeGreaterThan(0);
+  });
+
+  it("names the day the trades were on when it is not today", () => {
+    expect(tradeDay("2026-12-04", "2026-12-04T21:00:00Z")).toBe("today");
+    expect(tradeDay("2026-12-04", "2026-12-04T23:58:00Z")).toMatch(/^on .*4.*Dec/);
+    expect(tradeDay(undefined, undefined)).toBe("today");
   });
 });

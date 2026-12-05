@@ -127,10 +127,10 @@ describe("OrderFeed", () => {
       order({ requestId: "x4", kind: "cancel", kindLabel: "Cancel request for GOOG (buy order 1)", amountCents: 0 }),
     ]} />);
     const lines = within(screen.getByRole("list", { name: "Orders feed" })).getAllByRole("listitem");
-    expect(lines[0]).toHaveTextContent("invested $16.09");
-    expect(lines[1]).toHaveTextContent("invested $26.41");
-    expect(lines[2]).toHaveTextContent("ordered $19.14");
-    expect(lines[2]).not.toHaveTextContent("invested");
+    expect(lines[0]).toHaveTextContent("Invested $16.09");
+    expect(lines[1]).toHaveTextContent("Invested $26.41");
+    expect(lines[2]).toHaveTextContent("Ordered $19.14 · not invested");
+    expect(lines[2]).not.toHaveTextContent("Invested");
     expect(lines[3]).not.toHaveTextContent("$");
   });
 });

@@ -112,3 +112,24 @@ func InvestedByExchange(orders []Order, since time.Time, positions []Position, m
 	})
 	return out
 }
+
+// InvestedLookbackDays is how many risk days InvestedDay looks back for entries.
+const InvestedLookbackDays = 7
+
+// InvestedDay is the start of the risk day whose entries the invested-by-exchange figures
+// show at now: today's when an entry filled today, else the latest risk day with a filled
+// entry among orders (so the figures do not empty at the start of a new risk day before it
+// trades), else today's.
+func InvestedDay(orders []Order, now time.Time) time.Time {
+	today := RiskDayStart(now)
+	var latest time.Time
+	for _, o := range orders {
+		if _, ok := entryInvested(o); ok && o.CreatedAt.After(latest) {
+			latest = o.CreatedAt
+		}
+	}
+	if latest.IsZero() || !latest.Before(today) {
+		return today
+	}
+	return RiskDayStart(latest)
+}

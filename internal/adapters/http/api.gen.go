@@ -3636,6 +3636,9 @@ type LiveSnapshot struct {
 	// Exchanges the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position
 	Exchanges *[]ExchangeInvested `json:"exchanges,omitempty"`
 
+	// ExchangesDay the risk day whose filled entries `exchanges` count: today's, or the latest with an entry in the last 7 days when today has none yet
+	ExchangesDay *openapi_types.Date `json:"exchangesDay,omitempty"`
+
 	// Figures The account's figures and its distance to every limit the risk engine applies, from
 	// the cached portfolio (`asOf`). Distances are the amounts left before a limit refuses
 	// an entry; a distance at or below 0 means no new entry.

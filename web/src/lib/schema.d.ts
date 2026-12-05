@@ -5556,6 +5556,11 @@ export interface components {
             killReason?: string;
             dayStopped: boolean;
             lease: components["schemas"]["AgentLease"];
+            /**
+             * Format: date
+             * @description the risk day whose filled entries `exchanges` count: today's, or the latest with an entry in the last 7 days when today has none yet
+             */
+            exchangesDay?: string;
             /** @description the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position */
             exchanges?: components["schemas"]["ExchangeInvested"][];
         };

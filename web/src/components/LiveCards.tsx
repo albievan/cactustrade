@@ -79,6 +79,7 @@ export function LiveStats({ snapshot }: { snapshot: LiveSnapshot | null }) {
 function ExchangeStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
   const xs = snapshot?.exchanges ?? [];
   const cur = snapshot?.currency;
+  const when = tradeDay(snapshot?.exchangesDay, snapshot?.at);
   return (
     <div className="col-12">
       <div className="card stat h-100">
@@ -91,9 +92,9 @@ function ExchangeStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
               {xs.map((x) => (
                 <li key={x.market || "unknown"} className="d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 py-1 border-bottom">
                   <span className="fw-semibold flex-grow-1">{x.exchange || "Exchange not known"}</span>
-                  <span title="What the entries filled since the start of the risk day invested">
+                  <span title="What the entries filled on the risk day invested (today's, or the latest day with trades when today has none yet)">
                     <span className="fs-5 fw-semibold">{amount(x.tradedCents, cur)}</span>
-                    <span className="small text-secondary"> in {x.trades} {x.trades === 1 ? "trade" : "trades"} today</span>
+                    <span className="small text-secondary"> in {x.trades} {x.trades === 1 ? "trade" : "trades"} {when}</span>
                   </span>
                   <span className="small" title="What was paid for the open positions on this exchange">
                     <span className="text-secondary">open now </span>{amount(x.openCents, cur)}
@@ -286,9 +287,9 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
               {o.platform === "trading212" && <span className={"badge " + platformBadge.trading212}>{platformLabel.trading212}</span>}
               <span className="fw-semibold">{o.kindLabel}</span>
               {o.quantity && <span title="Share quantity">{o.quantity} {o.quantity === "1" ? "share" : "shares"}</span>}
-              <OrderValue order={o} cur={cur} />
               <span className={"badge " + (orderBadge[o.state] ?? "text-bg-secondary")}>{o.stateLabel}</span>
               {times > 1 && <span className="badge text-bg-light" title={`${times} identical requests in a row`}>×{times}</span>}
+              <OrderValue order={o} cur={cur} />
             </li>
           ))}
         </ul>
@@ -297,21 +298,31 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
   );
 }
 
+// tradeDay words the risk day the exchange figures count: "today", else e.g. "on Fri 4 Dec".
+export function tradeDay(day: string | undefined, at: string | undefined): string {
+  if (!day || !at) return "today";
+  const d = new Date(day + "T12:00:00Z");
+  const today = new Date(new Date(at).getTime() + 2 * 3600_000).toISOString().slice(0, 10); // the risk day starts 22:00 UTC
+  if (day === today) return "today";
+  return "on " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 // OrderValue is the money an order line concerns (R88): "invested" when the server knows what
 // was invested (a filled entry, or the entry of a close, sell or sell stop), else for an entry
 // the amount ordered.
 function OrderValue({ order: o, cur }: { order: Order; cur?: string }) {
   if (o.investedCents !== undefined) {
     return (
-      <span title={o.kind === "open" ? "Invested by this entry" : "Invested by the entry of this position"}>
-        <span className="text-secondary">invested </span><span className="fw-semibold">{amount(o.investedCents, cur)}</span>
+      <span className="order-value ms-auto" title={o.kind === "open" ? "Invested by this entry" : "Invested by the entry of this position"}>
+        <span className="text-secondary">Invested </span><span className="fw-bold fs-6">{amount(o.investedCents, cur)}</span>
       </span>
     );
   }
   if (o.kind !== "open") return null;
   return (
-    <span title="The amount ordered; nothing invested">
-      <span className="text-secondary">ordered </span><span>{amount(o.amountCents, cur)}</span>
+    <span className="order-value ms-auto" title="The amount ordered; nothing invested">
+      <span className="text-secondary">Ordered </span><span className="fw-semibold">{amount(o.amountCents, cur)}</span>
+      <span className="text-secondary"> · not invested</span>
     </span>
   );
 }

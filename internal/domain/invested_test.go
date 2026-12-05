@@ -77,3 +77,21 @@ func TestInvestedByExchange(t *testing.T) {
 		t.Errorf("saturation: %+v", huge)
 	}
 }
+
+func TestInvestedDay(t *testing.T) {
+	now := time.Date(2026, 12, 4, 23, 58, 0, 0, time.UTC) // after 22:00 UTC: a new risk day
+	today := RiskDayStart(now)
+	fri := Order{Kind: OrderOpen, Amount: 2_641, State: OrderFilled, CreatedAt: time.Date(2026, 12, 4, 15, 16, 0, 0, time.UTC)}
+	thu := Order{Kind: OrderOpen, Amount: 100, State: OrderFilled, CreatedAt: time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)}
+	rejected := Order{Kind: OrderOpen, Amount: 100, State: OrderRejected, CreatedAt: now.Add(-time.Minute)}
+	if got := InvestedDay([]Order{thu, fri, rejected}, now); !got.Equal(RiskDayStart(fri.CreatedAt)) {
+		t.Errorf("latest day = %s", got)
+	}
+	if got := InvestedDay(nil, now); !got.Equal(today) {
+		t.Errorf("nothing = %s", got)
+	}
+	todays := Order{Kind: OrderOpen, Amount: 5, State: OrderFilled, CreatedAt: now.Add(-time.Minute)}
+	if got := InvestedDay([]Order{fri, todays}, now); !got.Equal(today) {
+		t.Errorf("today = %s", got)
+	}
+}
