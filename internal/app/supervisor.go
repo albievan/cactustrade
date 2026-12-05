@@ -449,7 +449,8 @@ func (s *Service) cancelBlocked(ctx context.Context, a domain.Account, target do
 }
 
 // sessionsFor returns, per instrument of the positions, the calendar session of its own
-// market now. An instrument that is not cached, has no supported market, or whose calendar
+// market now (a coin's is CRYPTO, 01:00–22:00 UTC every day: its longs follow the same D84/D85
+// rules, flattened from 21:50 UTC; R96 96.12). An instrument that is not cached, has no supported market, or whose calendar
 // answer fails is left out: ExitsDue treats it as unknown (fail closed, D25). No market data
 // is read.
 func (s *Service) sessionsFor(ctx context.Context, ours []domain.AgentPosition, now time.Time) map[domain.InstrumentID]domain.MarketSession {

@@ -103,6 +103,9 @@ var modeSites = map[string][]string{
 	"internal/app/crypto_control.go": {
 		`case a.Mode == domain.ModeReal:`, // R96 96.8 cryptoStartable: a real crypto agent is refused until 96.19
 	},
+	"internal/app/crypto_agent.go": {
+		`case a.Mode != domain.ModeDemo:`, // R96 96.11 cryptoTickGate: the crypto pass enters on demo accounts only (real refused until 96.19)
+	},
 	"internal/app/agent.go": {
 		`case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                       // S9 agentTickAll: eToro accounts, and Trading 212 practice accounts (R45.7: Agentable adds demo only)
 		`case a.Mode == domain.ModeReal && (!s.rt.realStartedHere(a.ID) || s.realEntryBlocked(ctx, a) != ""):`, // S9 agentTickAll: real only when started by a person here and entries may be made

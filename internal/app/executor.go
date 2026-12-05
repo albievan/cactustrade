@@ -99,6 +99,9 @@ type runtimeState struct {
 	// learning marks accounts whose learning after the close runs (R85: one at a time per
 	// account), created on first use.
 	learning map[string]bool
+	// cryptoATR is each coin's daily ATR for the crypto stop (R96 96.11), computed once per
+	// risk day; created on first use.
+	cryptoATR map[domain.InstrumentID]atrMemo
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other

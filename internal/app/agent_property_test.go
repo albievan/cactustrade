@@ -54,6 +54,10 @@ type propStats struct {
 	refNotFound int
 	// heldLongs counts longs of ours seen open at a loss past their flatten time (D84).
 	heldLongs int
+	// The crypto scenarios (R96 96.11): crypto entries sent, crypto shorts the strategy
+	// proposed (each must be skipped), crypto kills, crypto kill resets and crypto entries
+	// sent in the same tick as a share entry.
+	cryptoEntries, cryptoShortsProposed, cryptoKills, cryptoResets, mixedTicks int
 }
 
 func (p *propStats) add(o propStats) {
@@ -75,6 +79,11 @@ func (p *propStats) add(o propStats) {
 	p.duplicateArmed += o.duplicateArmed
 	p.refNotFound += o.refNotFound
 	p.heldLongs += o.heldLongs
+	p.cryptoEntries += o.cryptoEntries
+	p.cryptoShortsProposed += o.cryptoShortsProposed
+	p.cryptoKills += o.cryptoKills
+	p.cryptoResets += o.cryptoResets
+	p.mixedTicks += o.mixedTicks
 }
 
 // unexercised names the behaviours no scenario exercised.
@@ -120,6 +129,46 @@ func TestAgentSequenceProperties(t *testing.T) {
 	}
 }
 
+// propCryptoScenarios and propMinCryptoEntries size the crypto run (R96 96.11).
+const (
+	propCryptoScenarios  = 150
+	propMinCryptoEntries = 200
+)
+
+// TestAgentSequencePropertiesWithCrypto (R96 96.11) plays the sequence scenarios with the
+// crypto agent running beside the share agent on two coins: mixed share and crypto ticks under
+// one entry lock, crypto kills, resets, pauses and stops, short signals for coins. On top of
+// every share invariant: never more than the cash or the budget across both agents, crypto
+// never above MaxCrypto × the budget, the loss to a crypto stop within the per-trade risk, the
+// crypto stop within eToro's bounds, every order persisted before it is sent, no crypto short
+// ever, and no crypto position left open while the crypto agent is killed.
+func TestAgentSequencePropertiesWithCrypto(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		total propStats
+	)
+	t.Run("scenarios", func(t *testing.T) {
+		for seed := range uint64(propCryptoScenarios) {
+			t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) {
+				t.Parallel()
+				st := runPropScenarioFull(t, 70_000+seed, propTicks, nil, nil, true)
+				mu.Lock()
+				total.add(st)
+				mu.Unlock()
+			})
+		}
+	})
+	t.Logf("exercised: %+v", total)
+	switch {
+	case total.cryptoEntries < propMinCryptoEntries:
+		t.Fatalf("only %d crypto entries exercised, want at least %d (%+v)", total.cryptoEntries, propMinCryptoEntries, total)
+	case total.entries <= total.cryptoEntries:
+		t.Fatalf("no share entries beside the crypto ones (%+v)", total)
+	case total.cryptoShortsProposed == 0 || total.cryptoKills == 0 || total.cryptoResets == 0 || total.mixedTicks == 0:
+		t.Fatalf("crypto behaviour not exercised (%+v)", total)
+	}
+}
+
 // propScenario is one seeded scenario.
 type propScenario struct {
 	t     *testing.T
@@ -148,6 +197,10 @@ type propScenario struct {
 	style *propStyle
 	// learn, when set, plays the scenario with a learning mode and track records (R85).
 	learn *propLearn
+	// crypto: the scenario also runs the crypto agent (R96 96.11) on coins, whose ids are
+	// coins (each also in ids).
+	crypto bool
+	coins  []domain.InstrumentID
 }
 
 // propStyle is a scenario's risk preset, aggressiveness and autonomy (R28).
@@ -185,11 +238,38 @@ func runPropScenarioStyled(t *testing.T, seed uint64, ticks int, style *propStyl
 // limits; the default learning mode with no records).
 func runPropScenarioWith(t *testing.T, seed uint64, ticks int, style *propStyle, learn *propLearn) propStats {
 	t.Helper()
+	return runPropScenarioFull(t, seed, ticks, style, learn, false)
+}
+
+// propCoins are the coins of the crypto scenarios (R96).
+var propCoins = []struct {
+	id        domain.InstrumentID
+	sym, name string
+}{
+	{instBTC, "BTC", "Bitcoin"}, {instETH, "ETH", "Ethereum"},
+}
+
+// runPropScenarioFull is runPropScenarioWith, with the crypto agent running too when crypto
+// (R96 96.11: mixed share and crypto ticks).
+func runPropScenarioFull(t *testing.T, seed uint64, ticks int, style *propStyle, learn *propLearn, crypto bool) propStats {
+	t.Helper()
 	ae := newAgentEnv(t, instNYSE, instLSE, instASX)
 	s := &propScenario{
 		t: t, seed: seed, r: rand.New(rand.NewPCG(seed, seed*7919+17)), ae: ae,
 		price: map[domain.InstrumentID]domain.Micros{}, cands: map[domain.InstrumentID]*domain.Candidate{}, sent: map[string][]error{},
-		style: style, learn: learn,
+		style: style, learn: learn, crypto: crypto,
+	}
+	if crypto {
+		for _, c := range propCoins {
+			ae.coin(t, c.id, c.sym, c.name)
+			if err := ae.store.CryptoWatchlist().Add(ae.ctx, ae.a.ID, c.id, "test", ae.clock.Now()); err != nil {
+				t.Fatal(err)
+			}
+			s.coins = append(s.coins, c.id)
+		}
+		if _, err := ae.svc.SetCryptoLever(ae.ctx, ae.admin, ae.a.ID, true); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, in := range propInstruments[3:] {
 		m, _ := domain.MarketForSymbol(in.sym)
@@ -208,6 +288,7 @@ func runPropScenarioWith(t *testing.T, seed uint64, ticks int, style *propStyle,
 	for _, in := range propInstruments {
 		s.ids = append(s.ids, in.id)
 	}
+	s.ids = append(s.ids, s.coins...)
 	s.ids = append(s.ids, propForeignIn)
 	slices.Sort(s.ids)
 	for _, id := range s.ids {
@@ -287,6 +368,11 @@ func runPropScenarioWith(t *testing.T, seed uint64, ticks int, style *propStyle,
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, ae.a.ID); err != nil {
 		t.Fatal(err)
 	}
+	if crypto {
+		if _, err := ae.svc.StartAgentKind(ae.ctx, ae.admin, ae.a.ID, domain.AgentCrypto); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for range ticks {
 		s.step()
 	}
@@ -336,6 +422,9 @@ func (s *propScenario) setLimits() {
 	if s.r.IntN(5) == 0 {
 		l.MaxShort = 0
 	}
+	if s.crypto {
+		l.MaxCrypto = domain.BasisPoints(100 + s.r.IntN(3_000)) // above 0: the crypto agent may start
+	}
 	if _, err := s.ae.svc.SetRiskLimits(s.ae.ctx, s.ae.admin, l); err != nil {
 		s.fail("limits %+v: %v", l, err)
 	}
@@ -369,6 +458,7 @@ func (s *propScenario) step() {
 	now := ae.clock.Now()
 	ae.clock.Advance(domain.NextDecision(now, AgentBarInterval, AgentDecisionDelay).Sub(now))
 	s.control()
+	s.controlCrypto()
 	s.movePrices()
 	s.scriptFaults()
 	s.propose()
@@ -394,6 +484,17 @@ func (s *propScenario) step() {
 	if err != nil {
 		s.fail("agent tick: %v", err)
 	}
+	if s.crypto {
+		kinds := map[domain.AgentKind]bool{}
+		for _, it := range tr.Instruments {
+			if it.Entered {
+				kinds[it.Kind] = true
+			}
+		}
+		if kinds[domain.AgentShares] && kinds[domain.AgentCrypto] {
+			s.stats.mixedTicks++
+		}
+	}
 	if tr.Killed {
 		s.stats.trips++
 	}
@@ -415,6 +516,7 @@ func (s *propScenario) control() {
 		if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, ae.a.ID); err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, domain.ErrInvalid) {
 			s.fail("start: %v", err)
 		}
+		s.startCrypto()
 	}
 	switch {
 	case killed:
@@ -433,8 +535,18 @@ func (s *propScenario) control() {
 	case st == domain.AgentRunning:
 		switch s.r.IntN(80) {
 		case 0:
+			if s.crypto {
+				if ck, err := ae.svc.cryptoKilled(ae.ctx, ae.a.ID); err != nil || ck {
+					break // the limits are locked until the crypto kill is reset
+				}
+			}
 			if _, err := ae.svc.StopAgent(ae.ctx, ae.admin, ae.a.ID); err != nil {
 				s.fail("stop: %v", err)
+			}
+			if s.crypto { // the limits change only with both agents stopped
+				if _, err := ae.svc.StopAgentKind(ae.ctx, ae.admin, ae.a.ID, domain.AgentCrypto); err != nil {
+					s.fail("stop crypto: %v", err)
+				}
 			}
 			s.setLimits()
 			s.stats.limitChanges++
@@ -448,6 +560,62 @@ func (s *propScenario) control() {
 		start()
 	}
 }
+
+// startCrypto starts the crypto agent of a crypto scenario (refused while a kill is on).
+func (s *propScenario) startCrypto() {
+	if !s.crypto {
+		return
+	}
+	ae := s.ae
+	if _, err := ae.svc.StartAgentKind(ae.ctx, ae.admin, ae.a.ID, domain.AgentCrypto); err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, domain.ErrInvalid) {
+		s.fail("start crypto: %v", err)
+	}
+}
+
+// controlCrypto is the owner acting on the crypto agent alone (D94): a crypto kill now and
+// then, its reset and restart, a pause, a stop and a start.
+func (s *propScenario) controlCrypto() {
+	if !s.crypto {
+		return
+	}
+	ae := s.ae
+	killed, err := ae.svc.cryptoKilled(ae.ctx, ae.a.ID)
+	if err != nil {
+		s.fail("crypto kill: %v", err)
+	}
+	st := ae.svc.agentStateOf(ae.ctx, ae.a.ID, domain.AgentCrypto)
+	switch {
+	case killed:
+		if s.r.IntN(15) == 0 {
+			if _, err := ae.svc.ResetCryptoKill(ae.ctx, ae.admin, ae.a.ID, CryptoResetPhrase(ae.a.Name)); err != nil {
+				s.fail("crypto reset: %v", err)
+			}
+			s.stats.cryptoResets++
+			s.startCrypto()
+		}
+	case s.r.IntN(200) == 0:
+		if _, err := ae.svc.KillCrypto(ae.ctx, ae.admin, ae.a.ID, "scenario"); err != nil {
+			s.fail("crypto kill: %v", err)
+		}
+		s.stats.cryptoKills++
+	case st == domain.AgentRunning:
+		switch s.r.IntN(120) {
+		case 0:
+			if _, err := ae.svc.PauseAgentKind(ae.ctx, ae.admin, ae.a.ID, domain.AgentCrypto); err != nil {
+				s.fail("pause crypto: %v", err)
+			}
+		case 1:
+			if _, err := ae.svc.StopAgentKind(ae.ctx, ae.admin, ae.a.ID, domain.AgentCrypto); err != nil {
+				s.fail("stop crypto: %v", err)
+			}
+		}
+	case s.r.IntN(6) == 0:
+		s.startCrypto()
+	}
+}
+
+// isCoin reports whether id is one of the scenario's coins.
+func (s *propScenario) isCoin(id domain.InstrumentID) bool { return slices.Contains(s.coins, id) }
 
 // pnl is a position's unrealised result at price px (cents).
 func pnl(p domain.Position, px domain.Micros) domain.Cents {
@@ -517,6 +685,10 @@ func (s *propScenario) Candles(_ context.Context, id domain.InstrumentID, iv tim
 	out := make([]domain.Candle, 31)
 	for i := range out {
 		out[i] = domain.Candle{Start: last.Add(-time.Duration(30-i) * iv), Open: p, High: p, Low: p, Close: p, Volume: 100}
+		if iv == cryptoDay { // the crypto stop's daily ATR (R96): ranges of 2–8 %
+			r := p * domain.Micros(200+int(id)%7*100) / 10_000
+			out[i].High, out[i].Low = p+r/2, p-r/2
+		}
 	}
 	return out, nil
 }
@@ -589,6 +761,9 @@ func (s *propScenario) propose() {
 		c := &domain.Candidate{Instrument: id, Direction: domain.Long, Playbook: "scenario", Reason: "random", Entry: mid}
 		if s.r.IntN(3) == 0 {
 			c.Direction = domain.Short
+			if s.isCoin(id) {
+				s.stats.cryptoShortsProposed++ // the crypto pass must skip it (D87)
+			}
 		}
 		sign := domain.Micros(1)
 		if c.Direction == domain.Short {
@@ -620,6 +795,17 @@ func (s *propScenario) propose() {
 type propBroker struct {
 	*fakes.SimBroker
 	s *propScenario
+}
+
+// Costs adds eToro's transaction fee to a coin's costs (CU7): 0.5–2.5 % of the size, so the
+// crypto cost gate passes some entries and refuses others.
+func (b *propBroker) Costs(ctx context.Context, id domain.InstrumentID, d domain.Direction, size domain.Cents) ([]domain.CostItem, error) {
+	items, err := b.SimBroker.Costs(ctx, id, d, size)
+	if err != nil || !b.s.isCoin(id) {
+		return items, err
+	}
+	fee := int64(50 + b.s.r.IntN(201)) // bp of the size
+	return append(items, domain.CostItem{Type: domain.CostTransactionFee, Value: domain.Micros(int64(size) * fee), Currency: "USD"}), nil
 }
 
 // Open checks the order against the invariants, then lets the simulated account answer.
@@ -665,6 +851,15 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 	if in.Direction == domain.Short {
 		s.stats.shorts++
 	}
+	coin := s.isCoin(in.Instrument)
+	switch {
+	case coin && (in.Direction != domain.Long || o.Asset != domain.AssetCrypto || in.Asset != domain.AssetCrypto):
+		s.fail("crypto open %s: %s, order asset %q, intent asset %q (a coin is long only and carries its class)", in.RequestID, in.Direction, o.Asset, in.Asset)
+	case !coin && (o.Asset.Crypto() || in.Asset.Crypto()):
+		s.fail("share open %s carries the crypto asset class", in.RequestID)
+	case coin:
+		s.stats.cryptoEntries++
+	}
 	// Shape: long stop < entry < short stop, the entry being the ask (long) or bid (short).
 	q, _ := s.Quotes(ctx, []domain.InstrumentID{in.Instrument})
 	want := q[0].Ask
@@ -682,7 +877,20 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 	// The reviewer and the engine only shrink; learning in apply mode scales by at most
 	// 150 % and never sends a candidate its record skips (R85, D77).
 	c := s.cands[in.Instrument]
-	if c == nil || in.Direction != c.Direction || in.StopLossRate != c.StopLossRate {
+	switch {
+	case c == nil || in.Direction != c.Direction:
+		s.fail("open %s: %+v is not a copy of the candidate %+v", in.RequestID, in, c)
+	case coin:
+		// The crypto stop (D90) replaces the strategy's: at least eToro's minimum below the
+		// entry, within its bounds.
+		_, el, err := ae.store.Instruments().Get(ae.ctx, in.Instrument)
+		if err != nil {
+			s.fail("coin %d: %v", in.Instrument, err)
+		}
+		if ok, why := domain.StopWithinBounds(o.Entry, in.StopLossRate, domain.Long, el); !ok || el.LongStop.Min < 1_000 {
+			s.fail("crypto open %s: stop %s for entry %s: %s (bounds %+v)", in.RequestID, in.StopLossRate, o.Entry, why, el.LongStop)
+		}
+	case in.StopLossRate != c.StopLossRate:
 		s.fail("open %s: %+v is not a copy of the candidate %+v", in.RequestID, in, c)
 	}
 	ci, _, cerr := ae.store.Instruments().Get(ae.ctx, in.Instrument)
@@ -699,8 +907,18 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 	s.learn.count(in.Amount, c.SuggestedSize)
 	// The agent's state and the risk state.
 	l := ae.svc.riskLimits(ae.ctx, ae.a.ID)
-	if st := ae.svc.agentState(ae.ctx, ae.a.ID); st != domain.AgentRunning {
-		s.fail("open %s while the agent is %s", in.RequestID, st)
+	kind := domain.AgentShares
+	if coin {
+		kind = domain.AgentCrypto
+		if killed, err := ae.svc.cryptoKilled(ae.ctx, ae.a.ID); err != nil || killed {
+			s.fail("crypto open %s while the crypto agent is killed (%v)", in.RequestID, err)
+		}
+		if on, err := ae.svc.readCryptoLever(ae.ctx, ae.a.ID); err != nil || !on {
+			s.fail("crypto open %s with the lever off (%v)", in.RequestID, err)
+		}
+	}
+	if st := ae.svc.agentStateOf(ae.ctx, ae.a.ID, kind); st != domain.AgentRunning {
+		s.fail("open %s while the %s is %s", in.RequestID, agentNoun(kind), st)
 	}
 	rs, err := ae.store.RiskStates().Get(ae.ctx, ae.a.ID)
 	if err != nil {
@@ -746,11 +964,14 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 		s.fail("orders: %v", err)
 	}
 	others := domain.Reservations(slices.DeleteFunc(orders, func(x domain.Order) bool { return x.RequestID == in.RequestID }))
-	var invested, shorts domain.Cents
+	var invested, shorts, crypto domain.Cents
 	for _, p := range pf.Positions {
 		invested += p.Amount
 		if !p.Long {
 			shorts += p.Amount
+		}
+		if s.isCoin(p.Instrument) {
+			crypto += p.Amount
 		}
 	}
 	budget := min(l.TradingBudget, equity)
@@ -769,6 +990,18 @@ func (s *propScenario) checkOpen(ctx context.Context, in domain.OrderIntent) {
 		}
 		if sum := shorts + others.Short + in.Amount; sum*10_000 > budget*domain.Cents(l.MaxShort) {
 			s.fail("short %s: shorts $%s + reserved $%s + $%s exceed %d bp of $%s", in.RequestID, shorts, others.Short, in.Amount, l.MaxShort, budget)
+		}
+	}
+	if coin {
+		if l.MaxCrypto <= 0 || l.MaxCrypto > domain.HardMaxCrypto {
+			s.fail("crypto open %s with a crypto cap of %d bp", in.RequestID, l.MaxCrypto)
+		}
+		if sum := crypto + others.Crypto + in.Amount; sum*10_000 > budget*domain.Cents(l.MaxCrypto) {
+			s.fail("crypto %s: crypto $%s + reserved $%s + $%s exceed %d bp of $%s", in.RequestID, crypto, others.Crypto, in.Amount, l.MaxCrypto, budget)
+		}
+		risk := ae.svc.riskPerTrade(ae.ctx, ae.a)
+		if loss := domain.Cents(int64(in.Amount) * int64(o.Entry-in.StopLossRate) / int64(o.Entry)); loss*10_000 > budget*domain.Cents(risk) {
+			s.fail("crypto %s: $%s lost at the stop, above %d bp of $%s", in.RequestID, loss, risk, budget)
 		}
 	}
 	if n := len(pf.Positions) + others.Count; n >= l.MaxOpenPositions {
@@ -811,6 +1044,10 @@ func (s *propScenario) checkAfterSupervisor() {
 	now := ae.clock.Now()
 	l := ae.svc.riskLimits(ae.ctx, ae.a.ID)
 	killed, _ := ae.svc.isKilled(ae.ctx, ae.a.ID)
+	cryptoKilled := false
+	if s.crypto {
+		cryptoKilled, _ = ae.svc.cryptoKilled(ae.ctx, ae.a.ID)
+	}
 	pf, perr := ae.b.Portfolio(ports.WithAccount(ae.ctx, ae.a))
 	pnl := map[int64]domain.Cents{}
 	if perr == nil {
@@ -827,6 +1064,8 @@ func (s *propScenario) checkAfterSupervisor() {
 		switch {
 		case killed:
 			s.fail("position %d (%s) still open while the kill switch is on", p.ID, inst.Symbol)
+		case cryptoKilled && s.isCoin(p.Instrument):
+			s.fail("crypto position %d (%s) still open while the crypto agent is killed", p.ID, inst.Symbol)
 		case p.Long && p.Conforms() && err == nil && pastFlatten && inSession && !loss:
 			s.fail("long %d (%s) at no loss still open at %s, past %s's close − flatten (%s)", p.ID, inst.Symbol, now, inst.Market, closeAt)
 		case p.Long && p.Conforms() && err == nil && inSession && !loss && !p.OpenedAt.IsZero() && p.OpenedAt.Before(open):
@@ -860,6 +1099,9 @@ func (s *propScenario) checkAfterTick() {
 		}
 		if _, err := ae.store.AgentPositions().Get(ae.ctx, ae.a.ID, p.ID); err != nil {
 			s.fail("position %d at the broker is not recorded as ours: %v", p.ID, err)
+		}
+		if s.isCoin(p.Instrument) && (!p.Long || p.CFD) {
+			s.fail("crypto position %d is not the coin itself, long: %+v", p.ID, p)
 		}
 	}
 	if s.foreign && !foreign {

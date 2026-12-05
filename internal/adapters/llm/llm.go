@@ -84,6 +84,9 @@ func UserPrompt(in ports.ReviewInput) string {
 		dir = domain.Long
 	}
 	fmt.Fprintf(&b, "Proposed trade: %s\n- instrument id: %d\n- playbook: %s\n- reason: %s\n", strings.ToUpper(string(dir)), c.Instrument, c.Playbook, c.Reason)
+	if in.Asset.Crypto() {
+		b.WriteString("- asset class: crypto (the coin itself, long only, leverage 1; the stop is sized from the coin's daily volatility)\n")
+	}
 	fmt.Fprintf(&b, "- entry: %s, stop loss: %s, take profit: %s\n- size: $%s\n", c.Entry, c.StopLossRate, c.TakeProfitRate, c.SuggestedSize)
 	if len(c.RegimeProbs) > 0 {
 		keys := make([]string, 0, len(c.RegimeProbs))

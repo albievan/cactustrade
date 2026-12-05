@@ -808,6 +808,9 @@ type ReviewInput struct {
 	// domain.MaxReviewNotes recent notes. The adapter renders it only inside the delimited
 	// block (domain.RenderReviewContext); an empty one adds no block.
 	Context domain.ReviewContext
+	// Asset is the candidate's asset class (R96): a crypto candidate is named so in the
+	// prompt; the zero value is a share (nothing is added).
+	Asset domain.AssetClass
 }
 
 // Reviewer is the LLM. It has no tools and no broker access; it only returns a verdict,
