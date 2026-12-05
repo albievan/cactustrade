@@ -3165,7 +3165,7 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 
 | ID | Step | Acceptance | Files | Status |
 |---|---|---|---|---|
-| 96.1 | Read-only probe: CU9 (a field that tells a coin from a pair such as BTCEUR), CU10 (fee on close) | facts in `docs/etoro-api.md` | probe, docs | todo |
+| 96.1 | Read-only probe: CU9 (a field that tells a coin from a pair such as BTCEUR), CU10 (fee on close) | facts in `docs/etoro-api.md` | probe, docs | CU9 done (2026-12-05: a "/" in the name marks a pair); CU10 waits for 96.18 (the costs endpoint only prices an open) |
 | 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | todo |
 | 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | todo |
 | 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | todo |
