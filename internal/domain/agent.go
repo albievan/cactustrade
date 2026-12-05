@@ -9,12 +9,16 @@ import (
 
 // EntriesAllowed reports whether the agent may open positions on market m: London (LSE),
 // New York (NYSE/NASDAQ) and Sydney (ASX). LSE was off until its units were verified
-// (owner's decision OD9, settled 2026-11-27). Exits are never affected.
+// (owner's decision OD9, settled 2026-11-27), and crypto coins in the daily crypto session
+// (MarketCrypto, D87/D88; whether an account trades crypto at all is its lever and cap).
+// Exits are never affected.
 func EntriesAllowed(m Market) (bool, string) {
 	switch m {
 	case MarketNYSE, MarketASX, MarketLSE:
 		// LSE back on 2026-11-27 (OD9 settled): prices, candles and stops are all in pence
 		// (GBX), so stops are in the same unit as the prices they come from (PLAN step 2.7).
+		return true, ""
+	case MarketCrypto:
 		return true, ""
 	}
 	return false, fmt.Sprintf("market %q is not supported", m)

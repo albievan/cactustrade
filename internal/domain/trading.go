@@ -96,6 +96,8 @@ func (m Market) Label() string {
 		return "New York (NYSE/NASDAQ)"
 	case MarketASX:
 		return "Sydney (ASX)"
+	case MarketCrypto:
+		return "Crypto (01:00–22:00 UTC daily)"
 	}
 	return ""
 }
@@ -174,7 +176,23 @@ type Eligibility struct {
 	ShortCFD       bool
 	ShortReason    string
 	MinShortAmount Cents
-	CheckedAt      time.Time
+	// LongStop and ShortStop are eToro's bounds on the stop's distance from the entry for a
+	// long (the real x1 config) and a short (the CFD x1 config); the zero value bounds nothing
+	// (CU6: shares 0 %, crypto at least 10 %).
+	LongStop  StopRange
+	ShortStop StopRange
+	CheckedAt time.Time
+}
+
+// StopFor is eToro's stop bounds for direction d (the zero value for an unknown direction).
+func (e Eligibility) StopFor(d Direction) StopRange {
+	switch d {
+	case Long:
+		return e.LongStop
+	case Short:
+		return e.ShortStop
+	}
+	return StopRange{}
 }
 
 // Allows reports whether the instrument may be opened in direction d, and why not.
@@ -279,6 +297,10 @@ type Position struct {
 	CFD            bool // settlementTypeID == 0
 	Long           bool // isBuy
 	Leverage       int
+	// Asset is the position's asset class as cactusTrade recorded it (AgentPosition.Asset;
+	// eToro's portfolio does not say): set by the caller before an entry decision, so crypto
+	// positions count against the crypto cap. The zero value reads as a share.
+	Asset AssetClass
 }
 
 // Direction of the position.

@@ -3166,9 +3166,9 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | ID | Step | Acceptance | Files | Status |
 |---|---|---|---|---|
 | 96.1 | Read-only probe: CU9 (a field that tells a coin from a pair such as BTCEUR), CU10 (fee on close) | facts in `docs/etoro-api.md` | probe, docs | todo |
-| 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | todo |
-| 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | todo |
-| 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | todo |
+| 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | done |
+| 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | done |
+| 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | done |
 | 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | todo |
 | 96.6 | Migration 00033 both dialects; port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | todo |
 | 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | todo |
@@ -3184,6 +3184,40 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
 | 96.19 | Real crypto (D92) after 96.18: lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (owner-gated) |
+
+### Decisions while building 96.2–96.4 (coder, 2026-12-05)
+
+- **Coin or pair (CU9).** `IsCryptoCoin(type, exchangeID, symbol, displayName)` takes the
+  display name: eToro has no field that marks a pair, but every pair's name contains "/"
+  ("Bitcoin/Euro", "Bitcoin / Stellar "). A coin is type Crypto on exchange 8, a non-empty name
+  without "/", a 1–10 character letters-and-digits symbol, and (second check) a symbol that does
+  not end in a fiat code (USD, EUR, GBP, JPY, AUD, CAD, CHF, NZD, SGD, HKD, ZAR) or a quote coin
+  (BTC, ETH, XLM, LTC, XRP, BNB, ADA, EOS, TRX, USDT, USDC) after a base of its own. This
+  refuses some real coins (PYUSD, WBTC); accepted (when unsure, refuse). `MarketFor` therefore
+  also takes the display name; a crypto pair gets no market (never the NYSE symbol rule).
+- **Zero values are shares.** `AssetClass` "" reads as `share` on `Order.Asset`,
+  `AgentPosition.Asset`, `Position.Asset` and `RiskInput.Asset`. `Position.Asset` is set by the
+  caller from cactusTrade's own records (eToro's portfolio does not say); open crypto positions
+  count against the crypto cap only through it (96.10/96.11 must set it). `NewOrder` refuses a
+  crypto open that is not long and an unknown asset class.
+- **Per-trade risk.** There was no per-trade risk in the risk engine (only the strategy's
+  `AggressivenessParams.RiskPerTrade`), so `RiskInput.RiskPerTrade` was added; it is read for
+  crypto only (shares unchanged) and a crypto entry without it is refused. The loss to the stop is
+  capped at `RiskPerTrade × min(trading budget, equity)`.
+- **Stop bounds for every entry.** `AssessEntry` refuses a stop outside
+  `Eligibility.LongStop/ShortStop` (zero = no bound, so shares are unchanged until the adapter
+  reads eToro's bounds in 96.5). A crypto entry with a zero minimum is refused (bounds not read:
+  every coin probed has a 10 % minimum). `CryptoStop` rounds the distance up; its result always
+  passes `StopWithinBounds`. `ATR` is Wilder's, integer micros, rounded up.
+- **Crypto cap.** `RiskLimits.MaxCrypto` (default 0 on demo and real), `HardMaxCrypto` 10 000,
+  `RealCeilings.MaxCrypto` = `RealMaxCrypto` 2 000, in `RaisesAny`, refused (≠ 0) on Trading 212.
+  Presets low/low–medium/medium/medium–high/high = 0/0/10/15/20 %. `MatchPreset` accepts a crypto
+  cap at most the preset's (lower is never bolder): the contract has no `maxCryptoBp` yet, so
+  limits set through the web keep 0 and must still read as their preset. The app does not store
+  `MaxCrypto` yet (`limitsJSON`): it stays 0 until 96.8/96.15 add it to the stored limits and the
+  contract, so crypto is off everywhere until then.
+- **Costs.** `CryptoCostCheck` counts every `transactionFee` line twice (open and close; CU10 is
+  still open) and refuses when there is none.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

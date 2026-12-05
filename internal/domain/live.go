@@ -91,7 +91,7 @@ type LiveFigures struct {
 // per market. It is pure: the caller reads everything first.
 func LimitDistances(pf Portfolio, st AccountRiskState, l RiskLimits, r Reservation, now time.Time, sessions map[Market]MarketSession) LiveFigures {
 	rs := st.State
-	rs.Reserved, rs.ReservedOrders, rs.ReservedShort = r.Amount, r.Count, r.Short
+	rs.Reserved, rs.ReservedOrders, rs.ReservedShort, rs.ReservedCrypto = r.Amount, r.Count, r.Short, r.Crypto
 	f := LiveFigures{
 		AsOf: pf.AsOf, Cash: pf.AvailableCash, Reserved: rs.Reserved, Day: RiskDay(now),
 		HighWaterMark: rs.HighWaterMark, Killed: rs.Killed, DayStopped: rs.DayStopped && rs.Day == RiskDay(now),

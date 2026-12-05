@@ -42,6 +42,10 @@ type RiskLimits struct {
 	// MaxShort caps all short exposure (open shorts and short orders) as a share of the
 	// trading budget: at most HardMaxShort (owner's decision D19); 0 = no shorts.
 	MaxShort BasisPoints
+	// MaxCrypto caps all crypto exposure (open crypto positions and crypto orders) as a share
+	// of the trading budget (owner's decision D93): 0 = no crypto (the default), at most
+	// HardMaxCrypto; on a real-money account at most RealCeilings.MaxCrypto.
+	MaxCrypto BasisPoints
 	// MinOrderValue is the smallest entry the agent sends, in the account's minor units (D41 f,
 	// T212-m). Trading 212 documents no minimum, so on a Trading 212 account the owner sets
 	// one (required); on eToro it is 0 (eToro states its own minimum per instrument).
@@ -61,6 +65,10 @@ var DefaultRiskLimits = RiskLimits{
 
 // HardMaxShort is the owner's ceiling on short exposure: 25 % of the trading budget (D19).
 const HardMaxShort BasisPoints = 2_500
+
+// HardMaxCrypto is the most MaxCrypto may be: all of the trading budget (D93; a real-money
+// account is held to RealCeilings.MaxCrypto).
+const HardMaxCrypto BasisPoints = 10_000
 
 // HardMaxOpenPositions is the ceiling for MaxOpenPositions: with eToro's execution quota of
 // 20 per minute shared by opens, closes and cancels, more could not be flattened at once.
@@ -90,6 +98,8 @@ func (l RiskLimits) Validate() error {
 		return Invalid("maxQuoteAge", "must be 1-300 seconds")
 	case l.MaxShort < 0 || l.MaxShort > HardMaxShort:
 		return Invalid("maxShortBp", "must be 0 (no shorts) to 2500 (25 % of the budget)")
+	case l.MaxCrypto < 0 || l.MaxCrypto > HardMaxCrypto:
+		return Invalid("maxCryptoBp", "must be 0 (no crypto) to 10000 (all of the budget)")
 	case l.MinOrderValue < 0:
 		return Invalid("minOrderValueCents", "must not be negative")
 	}
@@ -116,6 +126,8 @@ func (l RiskLimits) ValidateForPlatform(p Platform) error {
 		switch {
 		case l.MaxShort != 0:
 			return Invalid("maxShortBp", "must be 0 on a Trading 212 account (long only)")
+		case l.MaxCrypto != 0:
+			return Invalid("maxCryptoBp", "must be 0 on a Trading 212 account (no crypto)")
 		case l.T212Fractional && !T212FractionsVerified:
 			// Before the budget-0 case: the switch stays locked whatever the budget (review e).
 			return Invalid("t212Fractional", "stays off until Trading 212's fraction and stop rules are verified on a practice account")
@@ -157,12 +169,17 @@ type LimitCeilings struct {
 	MaxPosition      BasisPoints // a real account must also have one (0 = off is refused)
 	MaxOpenPositions int
 	MaxShort         BasisPoints
+	MaxCrypto        BasisPoints
 }
 
 // RealCeilings are the ceilings of a real-money account (OD25): daily loss 2 %, drawdown
 // 10 %, one position at most 20 % of equity, at most 8 positions, shorts at most 25 % of
-// the budget (D19). No budget cap unless the deployment sets one (WithBudgetCap).
-var RealCeilings = LimitCeilings{DailyLoss: 200, Drawdown: 1000, MaxPosition: 2000, MaxOpenPositions: 8, MaxShort: HardMaxShort}
+// the budget (D19), crypto at most 20 % of the budget (R96). No budget cap unless the
+// deployment sets one (WithBudgetCap).
+var RealCeilings = LimitCeilings{DailyLoss: 200, Drawdown: 1000, MaxPosition: 2000, MaxOpenPositions: 8, MaxShort: HardMaxShort, MaxCrypto: RealMaxCrypto}
+
+// RealMaxCrypto is the ceiling on MaxCrypto on a real-money account: 20 % of the budget (R96).
+const RealMaxCrypto BasisPoints = 2_000
 
 // WithBudgetCap returns c with the trading budget capped at budget (0 = no cap): the
 // optional deployment cap on a real account's budget (OD25).
@@ -199,13 +216,15 @@ func (l RiskLimits) ValidateWithin(c LimitCeilings) error {
 		return Invalid("maxOpenPositions", fmt.Sprintf("must be at most %d on a real-money account", c.MaxOpenPositions))
 	case l.MaxShort > c.MaxShort:
 		return Invalid("maxShortBp", fmt.Sprintf("must be at most %d on a real-money account", c.MaxShort))
+	case l.MaxCrypto > c.MaxCrypto:
+		return Invalid("maxCryptoBp", fmt.Sprintf("must be at most %d on a real-money account", c.MaxCrypto))
 	}
 	return nil
 }
 
 // RaisesAny reports whether next is more permissive than old in any field: a larger budget,
 // daily loss, drawdown, position cap (or the cap switched off), position count, short
-// share, portfolio or quote age, or a shorter no-entry or flatten window. On an armed
+// share, crypto share, portfolio or quote age, or a shorter no-entry or flatten window. On an armed
 // real-money account any such change disarms the gate (OD24, PLAN 7.11).
 func RaisesAny(old, next RiskLimits) bool {
 	posCap := func(bp BasisPoints) BasisPoints { // 0 = off = no cap at all
@@ -220,6 +239,7 @@ func RaisesAny(old, next RiskLimits) bool {
 		posCap(next.MaxPosition) > posCap(old.MaxPosition) ||
 		next.MaxOpenPositions > old.MaxOpenPositions ||
 		next.MaxShort > old.MaxShort ||
+		next.MaxCrypto > old.MaxCrypto ||
 		next.MaxPortfolioAge > old.MaxPortfolioAge ||
 		next.MaxQuoteAge > old.MaxQuoteAge ||
 		next.NoEntryBeforeClose < old.NoEntryBeforeClose ||
@@ -258,6 +278,7 @@ type RiskState struct {
 	Reserved       Cents // cash reserved for orders sent but not yet in the portfolio
 	ReservedOrders int   // how many such orders
 	ReservedShort  Cents // the part of Reserved that is for short orders
+	ReservedCrypto Cents // the part of Reserved that is for crypto orders
 }
 
 // DailyFloor is the equity at or below which no entry is allowed for the rest of the risk day.
@@ -313,6 +334,14 @@ type RiskInput struct {
 	QuoteAt      time.Time
 	StopLoss     Micros
 	Requested    Cents // the playbook's (or the reviewer's, never larger) size
+	// Asset is the asset class of the entry (the zero value reads as a share). A crypto entry
+	// is long only, needs MaxCrypto > 0, RiskPerTrade > 0 and eToro's stop bounds, and is cut
+	// to the crypto cap and the per-trade risk (R96). Open crypto positions are those in the
+	// portfolio with Position.Asset crypto.
+	Asset AssetClass
+	// RiskPerTrade is the share of min(trading budget, equity) a crypto entry may lose if its
+	// stop is hit (the strategy's AggressivenessParams.RiskPerTrade; D90). Not read for shares.
+	RiskPerTrade BasisPoints
 	Limits       RiskLimits
 	State        RiskState
 	Reconciled   bool // start-up / periodic reconciliation passed (4.8)
@@ -426,6 +455,12 @@ func AssessEntry(in RiskInput) RiskDecision {
 	case in.Direction == Short && in.StopLoss <= in.Entry:
 		return deny("a short entry needs a stop above the entry price")
 	}
+	if ok, why := StopWithinBounds(in.Entry, in.StopLoss, in.Direction, in.Eligibility); !ok {
+		return deny("the stop is outside eToro's bounds: %s", why)
+	}
+	if d, refused := cryptoGate(in); refused {
+		return d
+	}
 	if in.Requested <= 0 {
 		return deny("nothing requested")
 	}
@@ -453,6 +488,14 @@ func AssessEntry(in RiskInput) RiskDecision {
 			size = left
 		}
 	}
+	if in.Asset.Crypto() {
+		if room := cryptoRoom(in, budget); room < size {
+			if room <= 0 {
+				return deny("no crypto allowance left (crypto cap or per-trade risk used up)")
+			}
+			size = room
+		}
+	}
 	// A stop-out must not take equity below the daily floor: loss ≈ size × |stop−entry|/entry.
 	allowance := equity - dayFloor
 	stopDist := int64(in.Entry - in.StopLoss)
@@ -478,4 +521,43 @@ func AssessEntry(in RiskInput) RiskDecision {
 // FlattenBeforeClose, or the market is not trading).
 func FlattenDue(now, sessionClose time.Time, trading bool, l RiskLimits) bool {
 	return !trading || !now.Before(sessionClose.Add(-l.FlattenBeforeClose))
+}
+
+// cryptoGate refuses a crypto entry (or one of an unknown asset class) that may never be
+// sent, whatever its size (R96, D87, D90, D93): not long, no crypto cap, no per-trade risk,
+// or eToro's stop bounds for the coin unknown (CU6: a coin's minimum is 10 %, so a zero
+// minimum means the bounds were never read). A share entry is never refused here.
+func cryptoGate(in RiskInput) (RiskDecision, bool) {
+	switch {
+	case !in.Asset.Known():
+		return deny("unknown asset class %q", in.Asset), true
+	case !in.Asset.Crypto():
+		return RiskDecision{}, false
+	case in.Direction != Long:
+		return deny("crypto is long only (the coin itself): no crypto short"), true
+	case in.Limits.MaxCrypto <= 0:
+		return deny("crypto is off for this account (crypto cap 0)"), true
+	case in.RiskPerTrade <= 0:
+		return deny("no per-trade risk for a crypto entry"), true
+	case in.Eligibility.LongStop.Min <= 0:
+		return deny("eToro's stop bounds for this coin are not known: check its eligibility again"), true
+	}
+	return RiskDecision{}, false
+}
+
+// cryptoRoom is the most a crypto entry may be on top of the other limits: what is left of
+// the crypto cap (MaxCrypto of budget, less open crypto positions and reserved crypto orders),
+// and the size whose loss at the stop is at most RiskPerTrade of budget (budget is already
+// min(trading budget, equity)). It may be ≤ 0 (then the entry is refused).
+func cryptoRoom(in RiskInput, budget Cents) Cents {
+	used := in.State.ReservedCrypto
+	for _, p := range in.Portfolio.Positions {
+		if p.Asset.Crypto() {
+			used += p.Amount
+		}
+	}
+	room := in.Limits.MaxCrypto.of(budget) - used
+	dist := int64(in.Entry - in.StopLoss) // a crypto entry is long: the stop is below
+	byRisk := Cents(mulDiv(int64(in.RiskPerTrade.of(budget)), int64(in.Entry), dist))
+	return min(room, byRisk)
 }
