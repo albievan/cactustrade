@@ -251,7 +251,15 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 	}
 	tr.CryptoPass = true
 	n := len(tr.Errors)
-	killWhy := s.cryptoPass(ctx, a, tr)
+	// The crypto pass has its own child context: the crypto kill cancels it alone (review
+	// 2026-12-05), the account's kill the whole tick.
+	cctx, ccancel := context.WithCancel(ctx)
+	s.rt.setCryptoCancel(a.ID, ccancel)
+	defer func() {
+		s.rt.setCryptoCancel(a.ID, nil)
+		ccancel()
+	}()
+	killWhy := s.cryptoPass(cctx, a, tr)
 	tr.CryptoErrors = len(tr.Errors) - n
 	return killWhy
 }
@@ -388,6 +396,12 @@ func (s *Service) agentGateKind(ctx context.Context, a domain.Account, k domain.
 func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, lt learnTick, in domain.Instrument, el domain.Eligibility, pf domain.Portfolio, sizing domain.Cents, it *InstrumentTrace) string {
 	bctx := ports.WithAccount(ctx, a)
 	now := s.d.Clock.Now()
+	// (0) Never a coin: crypto is the crypto agent's alone (D94; review 2026-12-05), even when
+	// one is found on the share watchlist (domain.EntriesAllowed allows the CRYPTO market).
+	if in.Market == domain.MarketCrypto || in.Asset() == domain.AssetCrypto {
+		it.fail(StepSession, "%s is crypto: only the crypto agent trades it", in.Symbol)
+		return ""
+	}
 	// (1) The instrument's own market is in session, and not too close to its end.
 	if _, ok := s.entrySession(in, now, l, it); !ok {
 		return ""
@@ -556,9 +570,10 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 		return ""
 	}
-	// Open crypto positions count against the crypto cap only through the asset class
-	// cactusTrade stored with them (eToro's portfolio does not say; R96 96.10).
-	if fresh, err = s.withOwnAssets(ctx, a.ID, fresh); err != nil {
+	// Open crypto positions count against the crypto cap through the asset class cactusTrade
+	// stored with them, or for positions held by hand their instrument's (eToro's portfolio
+	// does not say; R96 96.10, review 2026-12-05).
+	if fresh, err = s.withOwnAssets(ctx, a, fresh, ep.crypto()); err != nil {
 		it.fail(StepReservations, "%v", err)
 		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 		return ""

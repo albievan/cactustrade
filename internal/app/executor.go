@@ -65,6 +65,9 @@ type runtimeState struct {
 	// the account's running agent tick (nil when none).
 	agents      map[string]*agentLocks
 	entryCancel map[string]context.CancelFunc
+	// cryptoCancel is the context cancel of the account's running crypto pass (nil when
+	// none): the crypto kill cancels only it, never the share pass (review 2026-12-05).
+	cryptoCancel map[string]context.CancelFunc
 	// ticking marks accounts whose agent tick was started by AgentLoop and still runs.
 	ticking map[string]bool
 	// killed latches every kill in this process (review m3): even when neither kill write
@@ -118,7 +121,7 @@ type agentLocks struct {
 func newRuntimeState() *runtimeState {
 	return &runtimeState{
 		reconciled: map[string]Reconciliation{}, supervising: map[string]bool{},
-		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
+		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, cryptoCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
 		killed: map[string]bool{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
 	}
 }
@@ -187,6 +190,29 @@ func (r *runtimeState) cancelEntries(accountID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if c := r.entryCancel[accountID]; c != nil {
+		c()
+	}
+}
+
+// setCryptoCancel records (or, with nil, forgets) the cancel function of the account's
+// running crypto pass.
+func (r *runtimeState) setCryptoCancel(accountID string, cancel context.CancelFunc) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if cancel == nil {
+		delete(r.cryptoCancel, accountID)
+		return
+	}
+	r.cryptoCancel[accountID] = cancel
+}
+
+// cancelCrypto cancels the account's running crypto pass, if any (the crypto kill): the
+// share pass of the same tick goes on. cancelEntries ends a crypto pass too (its context is
+// the tick's child).
+func (r *runtimeState) cancelCrypto(accountID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c := r.cryptoCancel[accountID]; c != nil {
 		c()
 	}
 }

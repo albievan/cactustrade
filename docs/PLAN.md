@@ -3529,6 +3529,39 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   the merge brings it (the 96.1 row may conflict with this branch's status edits nearby: keep
   main's text for 96.1).
 
+### Review fixes (coder, 2026-12-05)
+
+The reviewer's pass on the branch (1 major, 4 minor), all fixed:
+
+- **M1 the crypto agent is always stopped.** `stopCryptoAgent` reads the state with
+  `readAgentStateOf`; on a read error it writes `stopped` all the same (unless the crypto kill is
+  latched in this process: a killed agent stays killed) and returns the read error, which the
+  account kill/trip, force close and real disarm already join into their own. `ResetKill` stops a
+  running or paused crypto agent too, under the same control lock, before the kill is cleared;
+  when the crypto state cannot be confirmed nothing is reset (503, fail closed). Decision: a
+  stored crypto kill that cannot be read and is not latched here may be overwritten with
+  `stopped` (its positions were flattened when it was killed; a stopped crypto agent still needs
+  a person to start it) — the alternative, leaving `running`, is what the review found unsafe.
+  Tests `TestCryptoStoppedWhenItsStateIsUnreadable`, `TestResetKillStopsTheCryptoAgent`.
+- **m2 the crypto kill leaves the share pass alone.** The crypto pass runs under its own child
+  context (`runtimeState.cryptoCancel`); `KillCrypto` cancels only it, then waits for the entry
+  lock as before. The account kill still cancels the whole tick. Test
+  `TestKillCryptoLeavesTheSharePassAlone`.
+- **m3 hand-held crypto counts against the cap.** `withOwnAssets(ctx, a, pf, crypto)`: for a
+  crypto entry a position cactusTrade did not open is classified by its instrument
+  (`assetClassOf`: cache, else eToro's metadata); unclassifiable refuses the crypto entry. Share
+  entries are unchanged (the cap does not bear on them). Test
+  `TestHandHeldCryptoCountsAgainstTheCap`; the two existing direct calls in
+  `crypto_control_test.go` take the new signature.
+- **m4 the share pass refuses coins.** `consider` step (0): market CRYPTO or asset class crypto →
+  refused ("only the crypto agent trades it"). Test `TestSharePassRefusesCoins`.
+- **m5 ErrInvalid mapping.** The global bare-`ErrInvalid` → 400 case is gone (a bare one is an
+  internal invariant again: logged 500). Crypto on Trading 212 returns the new
+  `domain.PlatformError` (matches `ErrInvalid`), mapped to 400 last before the default, so a
+  sentinel it wraps keeps its status, and on the agent routes too (a `ValidationError` would be
+  422 there, and the kill route's contract says 400). Test `TestFailInvalidMapping`;
+  `TestCryptoOnTrading212` unchanged.
+
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend
   open-to-open. The stop sells at market, so the fill can be well below the stop rate.

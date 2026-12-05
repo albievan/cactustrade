@@ -434,8 +434,8 @@ func ResetPhrase(accountName string) string { return "RESET " + accountName }
 
 // ResetKill turns the kill switch off (OD10): admin only, in a web session, with the typed
 // phrase "RESET <account name>". The high-water mark becomes the current equity (read from
-// eToro now; without it nothing is reset), and the agent comes back stopped. Audited, with
-// an event.
+// eToro now; without it nothing is reset), and the agent comes back stopped (on eToro a
+// running or paused crypto agent too). Audited, with an event.
 func (s *Service) ResetKill(ctx context.Context, p Principal, accountID, confirm string) (AgentStatus, error) {
 	v, err := s.controlled(ctx, p, accountID, domain.PermKillSwitch, true, "resetting the kill switch")
 	if err != nil {
@@ -463,6 +463,14 @@ func (s *Service) ResetKill(ctx context.Context, p Principal, accountID, confirm
 	// Checked again under the lock: a concurrent reset may have finished meanwhile.
 	if err := s.resetKillable(ctx, v.ID); err != nil {
 		return AgentStatus{}, err
+	}
+	// The crypto agent comes back stopped too (D94; review 2026-12-05, major 1): a crypto state
+	// left running by a kill that could not read it never trades again after the reset. When
+	// it cannot be confirmed, nothing is reset (fail closed); a killed crypto agent stays killed.
+	if v.OnPlatform() != domain.PlatformTrading212 {
+		if err := s.stopCryptoAgent(ctx, v.Account, p, "the kill switch was reset"); err != nil {
+			return AgentStatus{}, fmt.Errorf("app.ResetKill: stopping the crypto agent: %w: %w", err, domain.ErrUnavailable)
+		}
 	}
 	old, err := s.clearKill(ctx, v.ID, eq)
 	if err != nil {

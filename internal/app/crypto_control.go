@@ -33,6 +33,12 @@ const (
 	msgCryptoRealWait = "real crypto waits for the owner's demo review (96.19)"
 )
 
+// cryptoT212Refusal is the refusal of any crypto action on a Trading 212 account: a
+// domain.PlatformError (400 on every route), never a bare ErrInvalid (review 2026-12-05).
+func cryptoT212Refusal(accountName string) error {
+	return &domain.PlatformError{Msg: accountName + ": " + msgCryptoT212}
+}
+
 // cryptoStartable says why the account's crypto agent may not run (nil = it may): an eToro
 // account, not real money (until 96.19), everything the share agent needs (startable: keys,
 // no account kill, valid limits with a budget, reconciled), no crypto kill, the lever on, at
@@ -41,7 +47,7 @@ const (
 func (s *Service) cryptoStartable(ctx context.Context, a domain.Account) error {
 	switch {
 	case a.OnPlatform() == domain.PlatformTrading212:
-		return fmt.Errorf("%s: %s: %w", a.Name, msgCryptoT212, domain.ErrInvalid)
+		return cryptoT212Refusal(a.Name)
 	case a.Mode == domain.ModeReal:
 		return fmt.Errorf("%s: %s: %w", a.Name, msgCryptoRealWait, domain.ErrRealModeGated)
 	}
@@ -150,7 +156,7 @@ func (s *Service) SetCryptoLever(ctx context.Context, p Principal, accountID str
 	}
 	if why := cryptoLeverBlocked(p, v); why != "" {
 		if v.OnPlatform() == domain.PlatformTrading212 {
-			return CryptoLeverView{}, fmt.Errorf("%s: %w", why, domain.ErrInvalid)
+			return CryptoLeverView{}, cryptoT212Refusal(v.Name)
 		}
 		return CryptoLeverView{}, fmt.Errorf("%s: %w", why, domain.ErrForbidden)
 	}
@@ -181,19 +187,30 @@ func (s *Service) SetCryptoLever(ctx context.Context, p Principal, accountID str
 
 // stopCryptoAgent moves a running or paused crypto agent to stopped (a stopped or killed one
 // is left as it is), audited with why; the caller holds the account's control lock. The
-// account's kill switch, its drawdown trip, a force close, a real-trading disarm and the
-// crypto lever switched off use it.
+// account's kill switch, its drawdown trip, a force close, a real-trading disarm, the account
+// kill's reset and the crypto lever switched off use it. When the crypto state cannot be read
+// it is written stopped all the same (unless the crypto kill is latched in this process: a
+// killed agent stays killed) and the read error is returned, so an unreadable state never
+// leaves a running crypto agent behind (review 2026-12-05, major 1).
 func (s *Service) stopCryptoAgent(ctx context.Context, a domain.Account, p Principal, why string) error {
-	st := s.agentStateOf(ctx, a.ID, domain.AgentCrypto)
-	if st != domain.AgentRunning && st != domain.AgentPaused {
+	st, rerr := s.readAgentStateOf(ctx, a.ID, domain.AgentCrypto)
+	if rerr != nil {
+		if s.rt.killLatched(cryptoLatchKey(a.ID)) {
+			return fmt.Errorf("reading the crypto agent's state: %w", rerr)
+		}
+		st = "unknown"
+	} else if st != domain.AgentRunning && st != domain.AgentPaused {
 		return nil
 	}
 	if err := s.setAgentStateOf(ctx, a.ID, domain.AgentCrypto, domain.AgentStopped); err != nil {
-		return err
+		return errors.Join(rerr, err)
 	}
 	s.audit(ctx, p, agentAction(domain.AgentCrypto, "stop"), a.ID, "from "+string(st)+": "+why)
 	s.emitFor(ctx, a.ID, p.Username, agentAction(domain.AgentCrypto, string(domain.AgentStopped)), domain.SeverityInfo,
 		"Crypto agent stopped on "+a.Name, why+"; crypto positions due are still closed by the supervisor")
+	if rerr != nil {
+		return fmt.Errorf("reading the crypto agent's state (it was written stopped all the same): %w", rerr)
+	}
 	return nil
 }
 
@@ -203,7 +220,8 @@ const cryptoKillEffect = "New crypto entries are stopped. Only the crypto positi
 
 // KillCrypto kills the account's crypto agent (D94; agent.kill, trade access, a web session or
 // an API key, like Kill). The crypto kill is stored first (crypto agent state killed, latched
-// in memory), then the account's running tick is cancelled and waited for, then only the
+// in memory), then the account's running crypto pass (never the share pass) is cancelled and
+// the tick waited for, then only the
 // pending crypto open orders of ours are cancelled and only cactusTrade's crypto positions
 // closed (the asset class as stored with each, never guessed). The account's risk state and
 // the share agent are untouched. While it is killed the supervisor keeps closing crypto
@@ -214,7 +232,7 @@ func (s *Service) KillCrypto(ctx context.Context, p Principal, accountID, reason
 		return KillReport{}, err
 	}
 	if v.OnPlatform() == domain.PlatformTrading212 {
-		return KillReport{}, fmt.Errorf("app.KillCrypto: %s: %w", msgCryptoT212, domain.ErrInvalid)
+		return KillReport{}, fmt.Errorf("app.KillCrypto: %w", cryptoT212Refusal(v.Name))
 	}
 	locks := s.rt.agent(v.ID)
 	locks.ctl.Lock()
@@ -234,9 +252,9 @@ func (s *Service) KillCrypto(ctx context.Context, p Principal, accountID, reason
 		rep.Errors = append(rep.Errors, "persisting the crypto kill: "+serr.Error())
 		s.publishAgentStateOf(v.ID, domain.AgentCrypto, domain.AgentKilled) // latched in memory all the same
 	}
-	// The account's tick runs both passes: cancelling it ends the crypto pass (the share pass
-	// is simply run again by the next tick).
-	s.rt.cancelEntries(v.ID)
+	// Only the crypto pass is cancelled (its own child context): an in-flight share entry of
+	// the same tick goes on. A crypto pass not started yet finds the agent killed.
+	s.rt.cancelCrypto(v.ID)
 	if !rep.Already {
 		s.audit(ctx, p, agentAction(domain.AgentCrypto, "kill"), v.ID, why)
 		s.emitFor(ctx, v.ID, p.Username, agentAction(domain.AgentCrypto, "killed"), domain.SeverityDanger, "Crypto agent killed on "+v.Name, why+". "+cryptoKillEffect)

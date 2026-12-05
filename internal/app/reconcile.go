@@ -353,13 +353,18 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 	return adopted, strings.Join(problems, "; ")
 }
 
-// withOwnAssets returns pf with each position's asset class as cactusTrade stored it with
-// its agent position (R96 96.10): eToro's portfolio does not say, and the crypto cap counts
-// open crypto only through it. Positions not ours stay shares (the zero value). An agent
-// position with an unknown class, or a failed read, is an error: no entry is assessed on it
+// withOwnAssets returns pf with each position's asset class (R96 96.10): eToro's portfolio
+// does not say, and the crypto cap (D93: open + pending crypto) counts open crypto only
+// through it. A position cactusTrade opened carries the class stored with its agent position;
+// any other position (held on the account by hand) is classified by its instrument
+// (assetClassOf: the instrument cache, else eToro's metadata), so a coin bought by hand counts
+// against the cap too (review 2026-12-05); it is classified only for a crypto entry (crypto
+// true), the only one the cap bears on, and a class that cannot be read then is an error.
+// For a share entry such positions stay shares (the zero value). An agent position with an
+// unknown class, or a failed read of ours, is an error: no entry is assessed on it
 // (CLAUDE.md §2.6).
-func (s *Service) withOwnAssets(ctx context.Context, accountID string, pf domain.Portfolio) (domain.Portfolio, error) {
-	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, accountID)
+func (s *Service) withOwnAssets(ctx context.Context, a domain.Account, pf domain.Portfolio, crypto bool) (domain.Portfolio, error) {
+	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, a.ID)
 	if err != nil {
 		return pf, fmt.Errorf("reading our positions failed: %w", err)
 	}
@@ -373,7 +378,17 @@ func (s *Service) withOwnAssets(ctx context.Context, accountID string, pf domain
 	out := pf
 	out.Positions = make([]domain.Position, len(pf.Positions))
 	for i, p := range pf.Positions {
-		p.Asset = asset[p.ID]
+		cls, ours := asset[p.ID]
+		switch {
+		case ours:
+			p.Asset = cls
+		case crypto:
+			held, ok := s.assetClassOf(ctx, a, p.Instrument)
+			if !ok {
+				return pf, fmt.Errorf("the asset class of position %d (instrument %d, not opened by cactusTrade) cannot be read: no crypto entries until it can: %w", p.ID, p.Instrument, domain.ErrUnavailable)
+			}
+			p.Asset = held
+		}
 		out.Positions[i] = p
 	}
 	return out, nil

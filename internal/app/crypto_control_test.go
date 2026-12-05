@@ -728,7 +728,7 @@ func TestPlaceEntryPersistsAssetBeforeSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pf, err = x.svc.withOwnAssets(x.ctx, x.a.ID, pf)
+	pf, err = x.svc.withOwnAssets(x.ctx, x.a, pf, true)
 	if err != nil || len(pf.Positions) != 1 || pf.Positions[0].Asset != domain.AssetCrypto {
 		t.Fatalf("portfolio = %+v %v", pf, err)
 	}
@@ -764,7 +764,7 @@ func TestWithOwnAssetsUnknownClassRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := x.svc.withOwnAssets(x.ctx, x.a.ID, pf); !errors.Is(err, domain.ErrUnavailable) {
+	if _, err := x.svc.withOwnAssets(x.ctx, x.a, pf, true); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatalf("err = %v", err)
 	}
 	if r, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || r.OK || !strings.Contains(r.Reason, "unknown asset class") {

@@ -28,7 +28,7 @@ func (s *Service) cryptoAccount(ctx context.Context, p Principal, accountID stri
 		return domain.AccountView{}, err
 	}
 	if v.OnPlatform() == domain.PlatformTrading212 {
-		return domain.AccountView{}, fmt.Errorf("%s: %s: %w", v.Name, msgCryptoT212, domain.ErrInvalid)
+		return domain.AccountView{}, cryptoT212Refusal(v.Name)
 	}
 	return v, nil
 }
