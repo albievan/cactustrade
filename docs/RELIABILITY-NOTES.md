@@ -144,6 +144,12 @@ Rules for this work (CLAUDE.md applies in full):
   search (200). Looks like manual poking; no order or agent start went through (401s). Nothing
   to fix or deploy. Next 6-hour summary due after 21:07.
 
+### 2026-12-05 17:12 UTC — hourly pass
+- The app was upgraded to 0.19.0 (build 207, R98 dashboard) at 17:11; healthy, not trading,
+  4 accounts reconciled, T212 instrument list refreshed, no errors. Only TLS handshake noise
+  (candidate 2) and the expected REAL_TRADING=on warning. Nothing to fix or deploy. Next
+  6-hour summary due after 21:07.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
