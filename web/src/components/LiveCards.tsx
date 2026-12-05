@@ -14,7 +14,7 @@ const isSide = oneOf(["", "long", "short"]);
 // (GET /api/v1/live); these components only format it. The only arithmetic here is the
 // width of a bar (a part of a whole, clamped to 0–100 %) and the time since the last update.
 
-const marketName: Record<string, string> = { LSE: "London", NYSE: "New York", ASX: "Sydney" };
+const marketName: Record<string, string> = { LSE: "London", NYSE: "New York", ASX: "Sydney", CRYPTO: "Crypto" };
 
 const orderBadge: Record<string, string> = {
   created: "text-bg-light", sent: "text-bg-info", pending: "text-bg-info", filled: "text-bg-success",
@@ -221,7 +221,10 @@ export function LivePositions({ snapshot }: { snapshot: LiveSnapshot | null }) {
             <tbody>
               {ps.map((p) => (
                 <tr key={p.positionId}>
-                  <td className="fw-semibold" title={`position ${p.positionId}`}>{p.symbol || p.instrumentId}</td>
+                  <td className="fw-semibold" title={`position ${p.positionId}`}>
+                    {p.symbol || p.instrumentId}
+                    {p.asset === "crypto" && <span className="badge text-bg-warning ms-1" title="a crypto coin (the coin itself, long, leverage 1)">crypto</span>}
+                  </td>
                   <td>{p.ours
                     ? <span className="badge text-bg-success">cactusTrade</span>
                     : <span className="badge text-bg-secondary" title="cactusTrade leaves this position alone">not opened by cactusTrade</span>}</td>
@@ -290,6 +293,7 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
               {o.exchange && <span className="badge text-bg-light border" title={`Exchange: ${o.exchange}`}>{o.exchange}</span>}
               {o.platform === "trading212" && <span className={"badge " + platformBadge.trading212}>{platformLabel.trading212}</span>}
               <span className="fw-semibold">{o.kindLabel}</span>
+              {o.asset === "crypto" && <span className="badge text-bg-warning" title="a crypto order (R96)">crypto</span>}
               {o.quantity && <span title="Share quantity">{o.quantity} {o.quantity === "1" ? "share" : "shares"}</span>}
               <span className={"badge " + (orderBadge[o.state] ?? "text-bg-secondary")}>{o.stateLabel}</span>
               {times > 1 && <span className="badge text-bg-light" title={`${times} identical requests in a row`}>×{times}</span>}

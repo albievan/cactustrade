@@ -1722,6 +1722,192 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/crypto/watchlist:
+    get:
+      tags: [market]
+      operationId: listCryptoWatchlist
+      summary: The coins an eToro account's crypto agent may trade (viewer; R96, D91)
+      description: >-
+        The crypto watchlist is its own list per eToro account (no share code path sees it).
+        Each coin's `eligibility.longStopMinBp` is eToro's smallest stop distance below the
+        entry for it (about 10 % for every coin probed). 400 on a Trading 212 account (no
+        crypto there).
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200":
+          description: The coins, by symbol
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WatchItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [market]
+      operationId: addToCryptoWatchlist
+      summary: Add a coin after eToro confirms it can be bought as the coin itself, long, leverage 1 (trade access; R96, D91)
+      description: >-
+        Only crypto coins: shares, ETFs, indices and pairs (e.g. Bitcoin/Euro) are refused (400).
+        Nothing is traded; the crypto agent trades a coin only with the crypto lever on.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddWatchRequest" }
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchItem" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/crypto/watchlist/{instrumentId}:
+    parameters:
+      - { name: instrumentId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    delete:
+      tags: [market]
+      operationId: removeFromCryptoWatchlist
+      summary: Remove a coin from the crypto watchlist (trade access; R96)
+      description: >-
+        The share watchlist's rule (R69): refused (409) while cactusTrade holds a position in the
+        coin or an order of it is in flight; 503 when that cannot be read (fail closed).
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/crypto/search:
+    get:
+      tags: [market]
+      operationId: searchCrypto
+      summary: Search eToro for crypto coins by name or symbol (trade access; R96, D91)
+      description: The share search on the text as typed, keeping coins only (no pairs, ETFs, indices or shares).
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
+      responses:
+        "200":
+          description: The coins found; `market` is CRYPTO
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Instrument" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/crypto/ask:
+    get:
+      tags: [market]
+      operationId: listCryptoAskJobs
+      summary: An eToro account's latest crypto questions, newest first (trade access; R96)
+      description: At most 5, kept by this process apart from the share watchlist's; a running one has no answer yet.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200":
+          description: Questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AskJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [market]
+      operationId: askCrypto
+      summary: Start answering a plain-language question with crypto coins (trade access; R96, D91)
+      description: >-
+        As POST /api/v1/instruments/ask, limited to coins: the web research profile names coins,
+        each is checked and looked up on eToro and kept only when it is a coin. Runs in the
+        background (202 with the running job); the answer appears in GET /api/v1/crypto/ask and
+        as an event (ask.crypto_done or ask.crypto_failed). Nothing is added or traded. Shares
+        the account's limits with the share Ask (one at a time, at most 50 in 24 hours).
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AskRequest" }
+      responses:
+        "202":
+          description: The question is being answered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskJob" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/crypto/lever:
+    get:
+      tags: [risk]
+      operationId: getCryptoLever
+      summary: An eToro account's crypto lever (viewer; R96, D92)
+      description: |
+        Owner's decision D92: crypto is traded on the account only when the lever is on AND its
+        crypto watchlist has at least one coin (and the crypto cap of the risk limits is above
+        0). Off by default; unreadable reads as off.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200":
+          description: The lever
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CryptoLever" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [risk]
+      operationId: setCryptoLever
+      summary: Switch crypto trading on or off (the account's owner, web UI only — never an API key; eToro only)
+      description: |
+        Any agent state. Switching it off stops a running or paused crypto agent (a killed one
+        stays killed); its positions are still closed by the supervisor. 400 on Trading 212.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CryptoLeverChange" }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CryptoLever" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/system/logs:
     get:
       tags: [system]
@@ -2349,6 +2535,110 @@ paths:
             schema: { $ref: "#/components/schemas/ResetKillRequest" }
       responses:
         "200": { $ref: "#/components/responses/AgentStatus" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/agent/crypto/start:
+    post:
+      tags: [agent]
+      operationId: startCryptoAgent
+      summary: Start the crypto agent (operator with trade access, web session only — never an API key; R96, D94)
+      description: |
+        eToro demo accounts only for now (real crypto waits for the owner's demo review: 403).
+        Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
+        kill, the crypto lever on, at least one coin on the crypto watchlist and a crypto cap
+        above 0 (`maxCryptoBp`). 400 on Trading 212; 409 for the kill switch, the crypto kill,
+        the lever off, no coin or no reconciliation; 422 without a budget or a crypto cap; 503
+        without the account's eToro keys. The crypto agent's `missing` (GET /api/v1/agent)
+        lists what is missing.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/AgentStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/agent/crypto/pause:
+    post:
+      tags: [agent]
+      operationId: pauseCryptoAgent
+      summary: Pause the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96)
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/AgentStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/agent/crypto/stop:
+    post:
+      tags: [agent]
+      operationId: stopCryptoAgent
+      summary: Stop the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96)
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200": { $ref: "#/components/responses/AgentStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/agent/crypto/kill:
+    post:
+      tags: [agent]
+      operationId: killCryptoAgent
+      summary: Kill the crypto agent (operator with trade access; session or API key; R96, D94)
+      description: |
+        Stores the crypto kill first, then cancels cactusTrade's pending crypto orders and closes
+        only the crypto positions cactusTrade opened. The share agent, its positions and the
+        account's kill switch are left alone. Only an admin can reset it (typed phrase "RESET
+        CRYPTO <account name>"). Killing again flattens again. 400 on Trading 212.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KillRequest" }
+      responses:
+        "200":
+          description: Killed; what was sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KillReport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+  /api/v1/agent/crypto/reset:
+    post:
+      tags: [agent]
+      operationId: resetCryptoKill
+      summary: Reset the crypto kill (admin, web session only, typed phrase "RESET CRYPTO <account name>"; R96)
+      description: |
+        The crypto agent comes back stopped; the account's kill switch and risk state are
+        untouched. 422 when the phrase is wrong, 409 when the crypto agent is not killed.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetKillRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/AgentStatus" }
+        "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -3202,7 +3492,7 @@ paths:
         - { name: from, in: query, description: "a risk day in the period, YYYY-MM-DD (absent = the last complete period)", schema: { type: string, maxLength: 10 } }
         - { name: scope, in: query, schema: { $ref: "#/components/schemas/StatementScope" } }
         - { name: accountId, in: query, schema: { type: string, maxLength: 64 } }
-        - { name: exchange, in: query, schema: { type: string, enum: [LSE, NYSE, ASX, Other] } }
+        - { name: exchange, in: query, schema: { type: string, enum: [LSE, NYSE, ASX, CRYPTO, Other] } }
         - { name: scheduleId, in: query, description: "only that schedule's accounts (its owner or an admin)", schema: { type: string, maxLength: 64 } }
       responses:
         "200":
@@ -3593,6 +3883,81 @@ components:
         has no usable default profile or key; email_server: no mail server (E-mail); public_url: the deployment
         setting CACTUSTRADE_PUBLIC_URL is not set.
       enum: [trading_budget, account_keys, account, watchlist, reconcile, kill_reset, llm_profile, email_server, public_url]
+    AgentKind:
+      type: string
+      enum: [shares, crypto]
+      description: "the share agent or the crypto agent of an eToro account (R96, D94)"
+    AssetClass:
+      type: string
+      enum: [share, crypto]
+      description: "what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)"
+    CryptoMissing:
+      type: string
+      description: >-
+        What keeps an account's crypto agent from starting (R96), in the order the start checks it.
+        crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money
+        account (real crypto waits for the owner's demo review); account_keys, kill_reset,
+        trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto
+        agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin:
+        no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+      enum: [crypto_platform, crypto_real, account_keys, kill_reset, trading_budget, reconcile, crypto_killed, crypto_lever, crypto_coin, crypto_cap]
+    CryptoMissingItem:
+      type: object
+      required: [what, text, canFix]
+      properties:
+        what: { $ref: "#/components/schemas/CryptoMissing" }
+        text: { type: string, description: "what is missing, for people" }
+        canFix: { type: boolean, description: "the caller may fix it" }
+    CryptoControls:
+      type: object
+      required: [start, pause, stop, kill, reset]
+      description: The crypto agent actions the caller may take on this account (decided by the server)
+      properties:
+        start: { type: boolean, description: "web session, trade access, an eToro demo account, the agent loop running" }
+        pause: { type: boolean }
+        stop: { type: boolean }
+        kill: { type: boolean, description: "session or API key, trade access" }
+        reset: { type: boolean, description: "an admin in a web session" }
+        startBlockedReason: { type: string, description: "why start is false although the caller could otherwise start it (real money, the agent loop); absent when nothing blocks it" }
+    CryptoAgent:
+      type: object
+      description: |
+        An account's crypto agent (R96, D94), separate from its share agent: started, stopped and
+        killed on its own; its kill closes only crypto positions. `available` is false on
+        Trading 212 (no crypto there): `missing` then says so and nothing else is set. Learning
+        is off for crypto (`learning` says so).
+      required: [available, state, killed, lever, capBp, coins, openPositions, pendingOrders, controls, resetPhrase, missing, learning]
+      properties:
+        available: { type: boolean, description: "the account can have a crypto agent (an eToro account)" }
+        state: { $ref: "#/components/schemas/AgentState" }
+        stateSince: { type: string, format: date-time, description: "when the crypto agent entered this state; absent when unknown" }
+        killed: { type: boolean, description: "the crypto kill is on (unreadable reads as killed)" }
+        lever: { type: boolean, description: "the account's crypto lever (D92; unreadable reads as off)" }
+        capBp: { type: integer, description: "the crypto cap of the risk limits: open + pending crypto as a share of the trading budget (bp; 0 = no crypto)" }
+        coins: { type: integer, description: "coins on the crypto watchlist (-1 when it cannot be read)" }
+        openPositions: { type: integer, description: "crypto positions cactusTrade opened that are open" }
+        pendingOrders: { type: integer, description: "crypto orders of ours that are not final" }
+        controls: { $ref: "#/components/schemas/CryptoControls" }
+        resetPhrase: { type: string, description: "what an admin types to reset the crypto kill (empty on Trading 212)" }
+        missing:
+          type: array
+          description: what keeps the crypto agent from starting (empty while it runs)
+          items: { $ref: "#/components/schemas/CryptoMissingItem" }
+        lastRound: { $ref: "#/components/schemas/AgentRound" }
+        learning: { type: string, description: "how the crypto agent learns: it does not (yet)" }
+    CryptoLever:
+      type: object
+      required: [accountId, on, canEdit]
+      properties:
+        accountId: { type: string }
+        on: { type: boolean, description: "crypto may be traded on the account (with at least one coin on its crypto watchlist and a crypto cap above 0)" }
+        canEdit: { type: boolean, description: "the caller may switch it (the account's owner, in a web session, on eToro)" }
+        editBlockedReason: { type: string, description: "why not, for people (absent when canEdit)" }
+    CryptoLeverChange:
+      type: object
+      required: ["on"]
+      properties:
+        "on": { type: boolean }
     MissingItem:
       type: object
       required: [what, canFix]
@@ -3797,6 +4162,9 @@ components:
         mode: { $ref: "#/components/schemas/TradingMode" }
         supervised: { type: boolean, description: "the supervisor is expected to pass over it" }
         agentState: { $ref: "#/components/schemas/AgentState" }
+        cryptoAgentState:
+          allOf: [{ $ref: "#/components/schemas/AgentState" }]
+          description: "the account's crypto agent (R96; stopped on Trading 212)"
         killed: { type: boolean }
         reconciled: { type: boolean }
         lastSupervisorPass: { type: string, format: date-time, description: "absent = none in this process" }
@@ -3931,8 +4299,8 @@ components:
       description: An exact decimal (prices and units, up to 6 places)
     Market:
       type: string
-      enum: ["", LSE, NYSE, ASX]
-      description: LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+      enum: ["", LSE, NYSE, ASX, CRYPTO]
+      description: LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
     BrokerCheck:
       type: object
       required: [mode, ok, latencyMs, checkedAt, configuredKeys]
@@ -4056,6 +4424,8 @@ components:
         reason: { type: string }
         minPositionCents: { $ref: "#/components/schemas/Cents" }
         checkedAt: { type: string, format: date-time }
+        longStopMinBp: { type: integer, description: "eToro's smallest stop distance below the entry for a long (bp; R96: about 1000 = 10 % for a coin); absent = no bound or not read" }
+        longStopMaxBp: { type: integer, description: "eToro's largest stop distance below the entry for a long (bp); absent = no bound or not read" }
     WatchItem:
       type: object
       required: [instrument, eligibility, addedBy, addedAt, origin]
@@ -4321,6 +4691,7 @@ components:
         maxPortfolioAgeSeconds: { type: integer }
         maxQuoteAgeSeconds: { type: integer }
         maxShortBp: { type: integer, description: "all short exposure as a share of the trading budget (bp; 0 = no shorts; at most 2500 = 25 %)" }
+        maxCryptoBp: { type: integer, description: "R96, D93: open + pending crypto as a share of the trading budget (bp; 0 or absent = no crypto; at most 10000 on demo, 2000 on real; always 0 on Trading 212)" }
         minOrderValueCents:
           type: integer
           format: int64
@@ -4376,6 +4747,7 @@ components:
         maxPortfolioAgeSeconds: { type: integer }
         maxQuoteAgeSeconds: { type: integer }
         maxShortBp: { type: integer }
+        maxCryptoBp: { type: integer, description: "the crypto cap (bp; absent = 0, no crypto)" }
         minOrderValueCents: { type: integer, format: int64, description: "Trading 212 (required there); absent or 0 on eToro" }
         t212Fractional: { type: boolean, description: "Trading 212 fractional quantities (refused while unverified); absent = off" }
     RiskPreset:
@@ -4390,6 +4762,7 @@ components:
         maxPositionBp: { type: integer }
         maxOpenPositions: { type: integer }
         maxShortBp: { type: integer }
+        maxCryptoBp: { type: integer, description: "the preset's crypto cap (bp; R96)" }
     RiskPresetList:
       type: object
       required: [presets, current, clamped]
@@ -5066,6 +5439,7 @@ components:
       properties:
         accountId: { type: string }
         state: { $ref: "#/components/schemas/AgentState" }
+        kind: { $ref: "#/components/schemas/AgentKind" }
     KillRequest:
       type: object
       properties:
@@ -5401,6 +5775,7 @@ components:
         pendingOrders: { type: integer }
         lastRound: { $ref: "#/components/schemas/AgentRound" }
         lastOrderAt: { type: string, format: date-time, description: "when cactusTrade created its newest order on the account (absent: none)" }
+        crypto: { $ref: "#/components/schemas/CryptoAgent" }
     AgentRound:
       type: object
       description: The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56)
@@ -5504,6 +5879,7 @@ components:
           type: array
           description: "what must be set up before the agent can start (empty while it runs and on a real-money account)"
           items: { $ref: "#/components/schemas/MissingItem" }
+        crypto: { $ref: "#/components/schemas/CryptoAgent" }
     Order:
       type: object
       required: [requestId, mode, platform, kind, kindLabel, direction, instrumentId, symbol, market, exchange, amountCents, state, stateLabel, reason, sends, createdAt, updatedAt, resolvable]
@@ -5521,7 +5897,7 @@ components:
         direction: { type: string, description: "long, short or empty (cancel)" }
         instrumentId: { type: integer, format: int64 }
         symbol: { type: string }
-        market: { type: string, description: "the exchange's calendar market of the order's share (LSE, NYSE, ASX); empty when the instrument is not cached" }
+        market: { type: string, description: "the exchange's calendar market of the order's instrument (LSE, NYSE, ASX, CRYPTO); empty when the instrument is not cached" }
         exchange: { type: string, description: "the exchange named for people, e.g. Sydney (ASX); empty when unknown" }
         amountCents: { $ref: "#/components/schemas/Cents" }
         investedCents:
@@ -5539,6 +5915,7 @@ components:
         createdAt: { type: string, format: date-time }
         sentAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        asset: { $ref: "#/components/schemas/AssetClass" }
     UsdCost:
       type: string
       pattern: '^[0-9]+(\.[0-9]{1,6})?$'
@@ -5822,6 +6199,7 @@ components:
         openRequestId: { type: string, description: "the x-request-id of our open order" }
         flattenAt: { type: string, format: date-time, description: "when cactusTrade closes it today (ours only)" }
         held: { type: boolean, description: "ours, a long open past a close of its market (D84: kept at a loss until back to no loss); absent = no" }
+        asset: { $ref: "#/components/schemas/AssetClass" }
     LiveRegime:
       type: object
       required: [instrumentId, symbol, known]
@@ -5881,6 +6259,9 @@ components:
           description: the market moods explained (R28)
           items: { $ref: "#/components/schemas/RegimeText" }
         state: { $ref: "#/components/schemas/AgentState" }
+        cryptoState:
+          allOf: [{ $ref: "#/components/schemas/AgentState" }]
+          description: "the account's crypto agent (R96, D94; stopped on Trading 212)"
         reconciliation: { $ref: "#/components/schemas/Reconciliation" }
         killed: { type: boolean }
         killReason: { type: string }
@@ -5896,7 +6277,7 @@ components:
       description: One exchange's invested amounts (R88)
       required: [market, exchange, trades, tradedCents, positions, openCents]
       properties:
-        market: { type: string, description: "LSE, NYSE, ASX or empty (not known)" }
+        market: { type: string, description: "LSE, NYSE, ASX, CRYPTO (R96) or empty (not known)" }
         exchange: { type: string, description: "the exchange named for people, e.g. London (LSE); empty when not known" }
         trades: { type: integer, description: "entries filled (in full or in part) since the start of the risk day" }
         tradedCents: { $ref: "#/components/schemas/Cents" }
@@ -5920,6 +6301,7 @@ components:
         ideas: { type: integer, description: "candidates the strategy proposed (one decision each)" }
         orders: { type: integer, description: "orders sent" }
         skipped: { type: string, description: "why the round did nothing (empty = it ran)" }
+        cryptoSkipped: { type: string, description: "why the round's crypto pass did nothing (R96; absent = it ran or the crypto agent is not running)" }
         reasons:
           type: object
           description: "shares that led to no order, by the step that stopped them (session, candles, signal, costs, review, prices, reservations, risk, order)"
@@ -5939,6 +6321,7 @@ components:
         entered: { type: boolean, description: "an order was sent" }
         step: { type: string, description: "the step that stopped it (empty when entered)" }
         detail: { type: string, description: "the last step's answer (at most 200 characters)" }
+        kind: { $ref: "#/components/schemas/AgentKind" }
     LiveDecision:
       type: object
       description: A decision of the agent with its outcome (the `decision` message)

@@ -37,7 +37,7 @@ func (s *Server) failAgent(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func toAgentStatus(st app.AgentStatus) AgentStatusResult {
-	return AgentStatusResult{AccountId: st.AccountID, State: AgentState(st.State)}
+	return AgentStatusResult{AccountId: st.AccountID, State: AgentState(st.State), Kind: optKind(st.Kind)}
 }
 
 func toReconciliation(rc app.Reconciliation) Reconciliation {
@@ -72,7 +72,7 @@ func toAgentPanel(v app.AgentView) AgentPanel {
 		Lease:       AgentLease{Mine: v.Lease.Mine, Other: v.Lease.Other},
 		Controls:    toControls(v.Controls, v.StartBlocked),
 		ResetPhrase: v.ResetPhrase, OpenPositions: v.OpenPositions, PendingOrders: v.Pending,
-		Missing: make([]MissingItem, 0, len(v.Missing)), Currency: v.Currency,
+		Missing: make([]MissingItem, 0, len(v.Missing)), Currency: v.Currency, Crypto: toCryptoAgent(v.Crypto),
 	}
 	for _, m := range v.Missing {
 		out.Missing = append(out.Missing, MissingItem{What: Missing(m.What), CanFix: m.CanFix})
@@ -167,11 +167,16 @@ func (s *Server) KillAgent(w http.ResponseWriter, r *http.Request, params KillAg
 		s.failAgent(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, toKillReport(rep))
+}
+
+// toKillReport is what a kill (the account's or the crypto agent's) sent, on the wire.
+func toKillReport(rep app.KillReport) KillReport {
 	out := KillReport{AccountId: rep.AccountID, Already: rep.Already, Cancelled: rep.Cancelled, Closing: rep.Closing, Errors: rep.Errors}
 	if out.Errors == nil {
 		out.Errors = []string{}
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // ResetKill resets the kill switch (admin, web session, typed phrase).
@@ -224,6 +229,7 @@ func toOrder(o app.OrderView) Order {
 		InstrumentId: int64(o.Instrument), Symbol: o.Symbol, AmountCents: Cents(o.Amount), State: string(o.State), StateLabel: o.StateLabel(),
 		Reason: o.ReasonLabel(), Sends: o.Sends, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
 		Market: string(o.Market), Exchange: o.Market.Label(), Platform: Platform(o.OnPlatform()), Resolvable: o.Resolvable(),
+		Asset: optAsset(o.Asset),
 	}
 	if o.Settleable {
 		x.Settleable = ptr(true)

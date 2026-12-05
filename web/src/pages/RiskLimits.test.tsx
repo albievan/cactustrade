@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import { SessionProvider } from "../lib/session";
 import { ModeProvider } from "../lib/mode";
 import { RiskLimits } from "./RiskLimits";
@@ -256,5 +257,85 @@ describe("RiskLimits on a Trading 212 practice account (R45.11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ tradingBudgetCents: 100000, minOrderValueCents: 2550, maxShortBp: 0, t212Fractional: false });
+  });
+});
+
+describe("RiskLimits crypto cap and lever (R96, D92, D93)", () => {
+  // serveCrypto answers the limits with a crypto cap and the crypto lever; PUTs change them as the server would.
+  function serveCrypto(lever: { on: boolean; canEdit: boolean; editBlockedReason?: string }, acct = account) {
+    const puts: { url: string; body: Record<string, unknown> }[] = [];
+    let cur = { ...limits, maxCryptoBp: 1000 };
+    let lv = { accountId: acct.id, ...lever };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      const t212 = acct.platform === "trading212";
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json({ version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "", now: "", account: acct });
+      if (init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        puts.push({ url, body });
+        if (url.endsWith("/api/v1/crypto/lever")) { lv = { ...lv, on: body.on }; return json(lv); }
+        cur = { ...cur, ...body };
+        return json({ ...cur, canEdit: true, preset: "custom" });
+      }
+      if (url.endsWith("/api/v1/risk/limits")) {
+        return json(t212 ? { ...limits, maxShortBp: 0, maxCryptoBp: 0, minOrderValueCents: 1000, canEdit: true, preset: "custom", platform: "trading212", currency: "GBP" }
+          : { ...cur, canEdit: true, preset: "custom", platform: "etoro", currency: "USD" });
+      }
+      if (url.endsWith("/api/v1/crypto/lever")) return json(lv);
+      if (url.endsWith("/api/v1/crypto/watchlist")) return json([{ instrument: { instrumentId: 100000, symbol: "BTC", name: "Bitcoin", type: "Crypto", market: "CRYPTO" }, eligibility: { realLong: true }, addedBy: "admin", addedAt: "", origin: "user" }]);
+      if (url.endsWith("/api/v1/agents")) return json([]);
+      return new Response("{}", { status: 404 });
+    });
+    render(<MemoryRouter><SessionProvider><ModeProvider><RiskLimits /></ModeProvider></SessionProvider></MemoryRouter>);
+    return puts;
+  }
+
+  it("shows the crypto cap in % of the trading budget and saves it in bp", async () => {
+    const puts = serveCrypto({ on: false, canEdit: true });
+    const cap = await screen.findByLabelText("Crypto cap");
+    expect(cap).toHaveValue(10);
+    expect(screen.getByText(/0 = no crypto/)).toBeInTheDocument();
+    fireEvent.change(cap, { target: { value: "12.5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toEqual({ url: "/api/v1/risk/limits", body: { ...limits, maxCryptoBp: 1250 } });
+    fireEvent.change(screen.getByLabelText("Crypto cap"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1].body.maxCryptoBp).toBe(0);
+  });
+
+  it("switches crypto trading on with the lever and explains its two conditions", async () => {
+    const puts = serveCrypto({ on: false, canEdit: true });
+    const group = await screen.findByRole("radiogroup", { name: "Crypto trading" });
+    const on = within(group).getByRole("radio", { name: /On/ });
+    const off = within(group).getByRole("radio", { name: /Off/ });
+    expect(off).toBeChecked();
+    expect(screen.getByText(/only when/)).toHaveTextContent(/this lever is on, and the crypto watchlist has at least one coin \(it has 1 now\)/);
+    expect(screen.getByText(/Demo accounts only until the owner's review/)).toBeInTheDocument();
+    fireEvent.click(on);
+    await waitFor(() => expect(on).toBeChecked());
+    expect(puts).toEqual([{ url: "/api/v1/crypto/lever", body: { on: true } }]);
+  });
+
+  it("shows the lever read-only with the server's reason", async () => {
+    serveCrypto({ on: true, canEdit: false, editBlockedReason: "This can only be changed in the web UI, not with an API key" });
+    const group = await screen.findByRole("radiogroup", { name: "Crypto trading" });
+    expect(within(group).getByRole("radio", { name: /On/ })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: /Off/ })).toBeDisabled();
+    expect(screen.getByText("This can only be changed in the web UI, not with an API key")).toBeInTheDocument();
+  });
+
+  it("has no crypto cap or lever on a Trading 212 practice account", async () => {
+    const puts = serveCrypto({ on: false, canEdit: false }, { ...account, id: "t1", name: "Practice", platform: "trading212" });
+    const min = await screen.findByLabelText("Minimum order value");
+    expect(screen.queryByLabelText("Crypto cap")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Crypto trading" })).toBeNull();
+    fireEvent.change(min, { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save limits" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0].body).not.toHaveProperty("maxCryptoBp");
   });
 });

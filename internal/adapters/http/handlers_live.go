@@ -459,7 +459,7 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 		Account: toAccount(v.Account), At: v.At, PortfolioKnown: v.PortfolioKnown, Stale: v.Stale,
 		Positions: make([]LivePosition, 0, len(v.Positions)), OpenOrders: make([]Order, 0, len(v.OpenOrders)),
 		RecentOrders: make([]Order, 0, len(v.RecentOrders)), Regimes: make([]LiveRegime, 0, len(v.Regimes)),
-		State: AgentState(v.State), Reconciliation: toReconciliation(v.Reconciliation), Killed: v.Killed,
+		State: AgentState(v.State), CryptoState: ptr(AgentState(v.CryptoState)), Reconciliation: toReconciliation(v.Reconciliation), Killed: v.Killed,
 		DayStopped: v.DayStopped, Lease: AgentLease{Mine: v.Lease.Mine, Other: v.Lease.Other},
 	}
 	if v.PortfolioKnown {
@@ -480,7 +480,7 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 			PositionId: p.ID, InstrumentId: int64(p.Instrument), Symbol: p.Symbol, Market: Market(p.Market),
 			OpenedAt: p.OpenedAt, OpenRate: dec(p.OpenRate), Units: dec(p.Units), AmountCents: Cents(p.Amount),
 			UnrealisedPnlCents: Cents(p.UnrealisedPnL), StopLossRate: optDec(p.StopLossRate), TakeProfitRate: optDec(p.TakeProfitRate),
-			RealAsset: p.RealAsset, Long: p.Long, Leverage: p.Leverage, Ours: p.Ours,
+			RealAsset: p.RealAsset, Long: p.Long, Leverage: p.Leverage, Ours: p.Ours, Asset: optAsset(p.Asset),
 		}
 		if p.OpenRequestID != "" {
 			x.OpenRequestId = ptr(p.OpenRequestID)
@@ -546,12 +546,15 @@ func toLiveTick(t app.TickSummary) LiveTick {
 		AccountId: t.AccountID, At: t.At, Checked: t.Checked, Ideas: t.Ideas, Orders: t.Orders, Skipped: t.Skipped,
 		Reasons: make(map[string]int, len(t.Reasons)), Shares: make([]LiveTickShare, 0, len(t.Shares)), Killed: t.Killed, Errors: t.Errors,
 	}
+	if t.CryptoSkipped != "" {
+		out.CryptoSkipped = ptr(t.CryptoSkipped)
+	}
 	for k, n := range t.Reasons {
 		out.Reasons[string(k)] = n
 	}
 	for _, sh := range t.Shares {
 		out.Shares = append(out.Shares, LiveTickShare{
-			InstrumentId: int64(sh.Instrument), Symbol: sh.Symbol, Entered: sh.Entered, Step: string(sh.Step), Detail: sh.Detail,
+			InstrumentId: int64(sh.Instrument), Symbol: sh.Symbol, Entered: sh.Entered, Step: string(sh.Step), Detail: sh.Detail, Kind: optKind(sh.Kind),
 		})
 	}
 	return out

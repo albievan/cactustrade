@@ -51,6 +51,7 @@ export function RiskPresets({ canEdit, edited, current: stored, reloadKey, onApp
             <span className="fw-semibold d-block">{p.label}</span>
             <span className="small d-block">
               day loss {pct(p.dailyLossBp)} · kill at −{pct(p.drawdownBp)} · ≤ {pct(p.maxPositionBp)} a share · ≤ {p.maxOpenPositions} positions · {p.maxShortBp > 0 ? `shorts ≤ ${pct(p.maxShortBp)}` : "no shorts"}
+              {" · "}{(p.maxCryptoBp ?? 0) > 0 ? `crypto ≤ ${pct(p.maxCryptoBp ?? 0)}` : "no crypto"}
             </span>
           </button>
         ))}

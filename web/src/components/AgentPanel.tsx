@@ -7,12 +7,13 @@ import { StateSince } from "./StateSince";
 import { FixButton, fixes } from "./FixButton";
 import { ForceCloseDialog, forceCloseNote } from "./ForceCloseDialog";
 import { ProblemAlert } from "./ProblemAlert";
+import { CryptoAgentCard } from "./CryptoAgentCard";
 
 const stateBadge: Record<Panel["state"], string> = {
   running: "text-bg-success", paused: "text-bg-warning", stopped: "text-bg-secondary", killed: "text-bg-danger",
 };
 
-const marketName: Record<string, string> = { LSE: "London", NYSE: "New York", ASX: "Sydney" };
+const marketName: Record<string, string> = { LSE: "London", NYSE: "New York", ASX: "Sydney", CRYPTO: "Crypto (01:00–22:00 UTC)" };
 
 // AgentPanel shows the current account's agent and its controls. Which control is enabled is
 // decided by the server (panel.controls: role, access, web session or API key, real account);
@@ -50,7 +51,7 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
   }, [load, streamed]);
   // What the stream says about the agent: a change refetches the panel.
   const s = live?.snapshot;
-  const agentKey = s ? [s.state, s.killed, s.killReason ?? "", s.dayStopped, s.reconciliation.ok, s.reconciliation.at ?? "", s.lease.other].join("|") : "";
+  const agentKey = s ? [s.state, s.cryptoState ?? "", s.killed, s.killReason ?? "", s.dayStopped, s.reconciliation.ok, s.reconciliation.at ?? "", s.lease.other].join("|") : "";
   const refresh = live?.refresh ?? 0;
   const first = useRef(true);
   useEffect(() => {
@@ -90,6 +91,7 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
     kill_reset: () => setDialog("reset"),
   };
   return (
+    <>
     <div className="card mb-4 agent-panel">
       <div className="card-body">
         <div className="d-flex align-items-start gap-3">
@@ -235,6 +237,14 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
           }} />
       )}
     </div>
+    {/* R96 (D94): the crypto agent, its own controls (absent from a server before R96; hidden on Trading 212) */}
+    {p.crypto && (
+      <CryptoAgentCard crypto={p.crypto} accountId={p.account.id} currency={p.currency} budgetCents={p.limits.tradingBudgetCents}
+        cryptoOpenCents={s?.exchanges?.find((e) => e.market === "CRYPTO")?.openCents}
+        onChanged={async () => { await load(); await refreshMode(); }}
+        onReconcile={() => void act("reconcile", api.reconcileAgent, "Reconciliation ran.")} onResetKill={() => setDialog("reset")} />
+    )}
+    </>
   );
 }
 

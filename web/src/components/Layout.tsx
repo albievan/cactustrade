@@ -17,6 +17,8 @@ const sections: { title: string; items: Item[] }[] = [
     { to: "/overview", icon: "bi-grid-1x2", label: "Overview" },
     { to: "/", icon: "bi-speedometer2", label: "Dashboard", end: true },
     { to: "/watchlist", icon: "bi-binoculars", label: "Watchlist" },
+    // R96 (D91): the coins the crypto agent may trade, next to the share watchlist.
+    { to: "/crypto-watchlist", icon: "bi-currency-bitcoin", label: "Crypto watchlist" },
     { to: "/orders", icon: "bi-receipt", label: "Orders" },
     { to: "/decisions", icon: "bi-journal-check", label: "Decision log" },
     { to: "/history", icon: "bi-clock-history", label: "History" },

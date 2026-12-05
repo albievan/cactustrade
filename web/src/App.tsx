@@ -9,6 +9,7 @@ import { ApiKeys } from "./pages/ApiKeys";
 import { Audit } from "./pages/Audit";
 import { Logs } from "./pages/Logs";
 import { Watchlist } from "./pages/Watchlist";
+import { CryptoWatchlist } from "./pages/CryptoWatchlist";
 import { Accounts } from "./pages/Accounts";
 import { Themes } from "./pages/Themes";
 import { System } from "./pages/System";
@@ -54,6 +55,7 @@ export function App() {
         <Route index element={<Dashboard />} />
         <Route path="overview" element={<Overview />} />
         <Route path="watchlist" element={<Watchlist />} />
+        <Route path="crypto-watchlist" element={<CryptoWatchlist />} />
         <Route path="orders" element={<Orders />} />
         <Route path="decisions" element={<DecisionLog />} />
         <Route path="history" element={<History />} />

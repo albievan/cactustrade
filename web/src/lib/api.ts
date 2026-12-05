@@ -161,6 +161,11 @@ export type KnowledgeFeed = components["schemas"]["KnowledgeFeed"];
 export type NoteSource = components["schemas"]["NoteSource"];
 export type TrackRecord = components["schemas"]["TrackRecord"];
 export type LearnMode = components["schemas"]["LearnMode"];
+// R96: crypto (the crypto watchlist, its lever and the crypto agent, D91–D94).
+export type CryptoAgent = components["schemas"]["CryptoAgent"];
+export type CryptoMissing = components["schemas"]["CryptoMissing"];
+export type CryptoMissingItem = components["schemas"]["CryptoMissingItem"];
+export type CryptoLever = components["schemas"]["CryptoLever"];
 
 // AnalysisQuery chooses an analysis (R31): a preset or a custom range of risk days, and the
 // accounts (none = every account you can see).
@@ -420,6 +425,25 @@ export const api = {
   startAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/start" + forAccount(accountId)),
   pauseAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/pause" + forAccount(accountId)),
   stopAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/stop" + forAccount(accountId)),
+  // R96: the crypto agent of an eToro account (D94), started, stopped and killed on its own.
+  // The server decides who may do what (AgentPanel.crypto.controls); start and reset work only
+  // in a web session.
+  startCryptoAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/crypto/start" + forAccount(accountId)),
+  pauseCryptoAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/crypto/pause" + forAccount(accountId)),
+  stopCryptoAgent: (accountId?: string) => request<AgentStatusResult>("POST", "/api/v1/agent/crypto/stop" + forAccount(accountId)),
+  killCryptoAgent: (reason: string, accountId?: string) =>
+    request<KillReport>("POST", "/api/v1/agent/crypto/kill" + forAccount(accountId), { reason }),
+  resetCryptoKill: (confirm: string, accountId?: string) =>
+    request<AgentStatusResult>("POST", "/api/v1/agent/crypto/reset" + forAccount(accountId), { confirm }),
+  // R96: the crypto watchlist (coins only), its search and Ask, and the crypto lever (D91, D92).
+  cryptoWatchlist: (accountId?: string) => request<WatchItem[]>("GET", "/api/v1/crypto/watchlist" + forAccount(accountId)),
+  addToCryptoWatchlist: (instrumentId: number) => request<WatchItem>("POST", "/api/v1/crypto/watchlist", { instrumentId }),
+  removeFromCryptoWatchlist: (instrumentId: number) => request<void>("DELETE", `/api/v1/crypto/watchlist/${instrumentId}`),
+  searchCrypto: (q: string) => request<Instrument[]>("GET", `/api/v1/crypto/search?q=${encodeURIComponent(q)}`),
+  askCrypto: (question: string) => request<AskJob>("POST", "/api/v1/crypto/ask", { question }),
+  cryptoAskJobs: () => request<AskJob[]>("GET", "/api/v1/crypto/ask"),
+  cryptoLever: () => request<CryptoLever>("GET", "/api/v1/crypto/lever"),
+  setCryptoLever: (on: boolean) => request<CryptoLever>("PUT", "/api/v1/crypto/lever", { on }),
   // The agent of every eToro account the caller can see (R23).
   agents: () => request<AgentCard[]>("GET", "/api/v1/agents"),
   // Force close (R24): admin, web session, password. The previews only read cactusTrade's records.

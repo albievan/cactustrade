@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/albievan/cactustrade/internal/app"
 	"github.com/albievan/cactustrade/internal/domain"
@@ -32,12 +31,8 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request) {
 		if c.LimitsBlocked != "" {
 			x.LimitsBlockedReason = ptr(c.LimitsBlocked)
 		}
-		if r := c.LastRound; r != nil {
-			x.LastRound = &AgentRound{At: r.At, AgeSeconds: int64(r.Age / time.Second), Checked: r.Checked, InSession: r.InSession, Entries: r.Entries, Errors: r.Errors}
-			if r.Skipped != "" {
-				x.LastRound.Skipped = ptr(r.Skipped)
-			}
-		}
+		x.LastRound = toAgentRound(c.LastRound)
+		x.Crypto = toCryptoAgent(c.Crypto)
 		x.LastOrderAt = optTime(c.LastOrderAt)
 		out = append(out, x)
 	}

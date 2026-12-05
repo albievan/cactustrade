@@ -3180,8 +3180,8 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | done (2026-12-05) |
 | 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | done (2026-12-05) |
 | 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | done (2026-12-05) |
-| 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | todo |
-| 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | todo |
+| 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | done (2026-12-05) |
+| 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | done (2026-12-05) |
 | 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
 | 96.19 | Real crypto (D92) after 96.18: lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (owner-gated) |
@@ -3459,6 +3459,62 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   No existing test changed; `TestRealRefusalModeReferences`' `modeSites` lists the two new
   `ModeDemo` references in `crypto_view.go` (both reviewed: they only hide the crypto Start and
   list `crypto_real` in a view).
+
+### Decisions while building 96.15–96.16 (coder, 2026-12-05)
+
+- **Routes (96.15).** `GET/POST /api/v1/crypto/watchlist`, `DELETE /api/v1/crypto/watchlist/{instrumentId}`,
+  `GET /api/v1/crypto/search?q=`, `GET/POST /api/v1/crypto/ask`, `GET/PUT /api/v1/crypto/lever`,
+  `POST /api/v1/agent/crypto/start|pause|stop|kill|reset`. Every one takes the optional `accountId` query
+  (`AccountIdQuery`, "" = the current account) like the agent routes, because the use cases name the
+  account; the web app uses the current account. `handlers_crypto.go` only translates; every rule is the
+  use cases' (96.8–96.14).
+- **Access, mirrored.** An API key is refused (403, by the use cases) on the lever's PUT, the crypto start
+  and the crypto reset, and may pause, stop and kill, exactly as on the share agent and the long-exit lever.
+  The crypto kill, pause and stop are added to `neverThrottled` (CLAUDE.md §2.6: stopping always works),
+  like the share agent's; start, reset and the lever are mutations.
+- **Contract.** New schemas `AgentKind`, `AssetClass`, `CryptoMissing` (the contract enum of the app's
+  `CryptoMissing` codes, in `cryptoStartable`'s order), `CryptoMissingItem` (with the server's text),
+  `CryptoControls`, `CryptoAgent`, `CryptoLever`, `CryptoLeverChange`. Added to existing schemas, all
+  optional so older clients and fixtures keep working (the server always sends them): `crypto` on
+  `AgentPanel` and `AgentCard`; `maxCryptoBp` on `RiskLimits`, `RiskLimitsChange` and `RiskPreset`;
+  `longStopMinBp`/`longStopMaxBp` on `Eligibility` (only when above 0: a coin's eToro stop bounds);
+  `asset` on `Order` and `LivePosition` (`share` or `crypto`; an unknown stored class is not named);
+  `cryptoState` on `LiveSnapshot`; `cryptoSkipped` on `LiveTick` and `kind` on `LiveTickShare`;
+  `cryptoAgentState` on `AccountHealth`; `kind` on `AgentStatusResult`. `Market` gains `CRYPTO` (the
+  invested-by-exchange row, a coin's market); the statement preview's `exchange` gains `CRYPTO`.
+- **`maxCryptoBp` absent = 0.** A custom limits PUT without it stores 0 (no crypto: the fail-safe
+  direction, and what an older client meant); a preset PUT with it is refused (400) like any other limit
+  next to a preset. A crypto lever PUT of `{}` reads as off (as the long-exit lever's `{}`; decode does not
+  enforce required fields).
+- **Error mapping.** A bare `domain.ErrInvalid` (the crypto use cases' Trading 212 refusals) is now 400
+  "Invalid input" in `fail` instead of a 500. Besides the crypto code only two executor guards return a
+  bare `ErrInvalid`, and no handler reaches them.
+- **Wiring.** No change in `cmd/cactustrade`: the handlers call the existing `Service`; the researcher,
+  the market data and the crypto price subscriptions were wired in 96.11/96.14.
+- **Web (96.16).** A "Crypto watchlist" page (`/crypto-watchlist`, in the nav right after Watchlist):
+  coins only, search and Ask through the crypto routes (its own `FindCoins`, which mirrors the share page's
+  `AddInstrument` — search, background question polled every 3 s, answer with the model's reasons, Add;
+  `AddInstrument` itself is bound to the share watchlist's themes and routes, and changing it would touch
+  the share page), add and remove (asked in the page, `ConfirmDialog`), eToro's stop minimum per coin. On
+  Trading 212 it explains that crypto is eToro only and calls nothing. Risk limits: a "Crypto cap" field in
+  % of the trading budget (bp on the wire; hidden and not sent on Trading 212), the preset buttons name
+  their crypto cap, and a "Crypto trading" lever card (On / Off; the two conditions: the lever on and at
+  least one coin, with the list's count; demo only until the owner's review; hidden on Trading 212).
+  Dashboard: the agent panel shows a crypto agent card under the share agent (`CryptoAgentCard`, from the
+  same `GET /api/v1/agent`, refetched when the live `cryptoState` changes): state and since, lever,
+  Start/Pause/Stop/Kill/Reset as the server's `crypto.controls` allow (kill confirmed in the page with an
+  optional reason, reset with the typed `RESET CRYPTO <name>`), what is missing with its fix (the shared
+  codes use the share agent's fix buttons, the crypto ones link to Risk limits / Crypto watchlist), the
+  crypto cap (cap × budget, and the live view's CRYPTO row as "in crypto now"), coins / open / pending and
+  the learning note; not shown when `available` is false (Trading 212). Crypto positions and orders carry
+  a "crypto" badge; CRYPTO is named in the market labels.
+- **Tests.** Go: `TestCryptoWatchlistEndpoints`, `TestCryptoAskEndpoint`, `TestCryptoLeverEndpoints`,
+  `TestCryptoRiskLimitsRoundTrip`, `TestCryptoAgentEndpointsLifecycle`,
+  `TestCryptoAgentAPIKeysMayKillPauseStopButNeverStartOrReset`, `TestCryptoAgentRolesAndRealAccounts`,
+  `TestCryptoOnTrading212`, `TestCryptoInTheContract`, `TestCryptoStopRoutesNeverThrottled`. Web:
+  `CryptoWatchlist.test.tsx` (7), `CryptoAgentCard.test.tsx` (7), a "crypto cap and lever" block in
+  `RiskLimits.test.tsx` (4). Existing tests: `RealBanner.test.tsx` lists the new route (the test exists to
+  force that), `RiskLimits.test.tsx` gained an import; no existing assertion changed.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

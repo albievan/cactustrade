@@ -23,7 +23,7 @@ func (s *Server) GetRiskPresets(w http.ResponseWriter, r *http.Request) {
 		out.Presets = append(out.Presets, RiskPreset{
 			Id: RiskPresetId(p.Preset), Label: p.Label, Summary: p.Summary,
 			DailyLossBp: int(p.Limits.DailyLoss), DrawdownBp: int(p.Limits.Drawdown), MaxPositionBp: int(p.Limits.MaxPosition),
-			MaxOpenPositions: p.Limits.MaxOpenPositions, MaxShortBp: int(p.Limits.MaxShort),
+			MaxOpenPositions: p.Limits.MaxOpenPositions, MaxShortBp: int(p.Limits.MaxShort), MaxCryptoBp: ptr(int(p.Limits.MaxCrypto)),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)

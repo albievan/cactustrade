@@ -87,6 +87,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &ve):
 		problemFor(w, r, err, http.StatusBadRequest, "Invalid input", ve.Error(), ve.Field)
+	case errors.Is(err, domain.ErrInvalid):
+		// A refusal without a field, e.g. crypto on a Trading 212 account (R96).
+		problemFor(w, r, err, http.StatusBadRequest, "Invalid input", detail(err, domain.ErrInvalid), "")
 	case errors.Is(err, domain.ErrBusy):
 		w.Header().Set("Retry-After", "1")
 		problemFor(w, r, err, http.StatusTooManyRequests, "Too busy", "the server is busy: try again in a moment", "")
