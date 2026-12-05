@@ -112,6 +112,11 @@ Rules for this work (CLAUDE.md applies in full):
   REAL_TRADING=on warning and two TLS handshake warnings (candidate 2). No errors. Nothing
   committed or waiting to deploy. Next 6-hour summary is due after 14:20.
 
+### 2026-12-05 14:06 UTC — hourly pass (second look)
+- Quiet: healthy, not trading, no errors; reconciliation, history sync, scheduled backup all fine.
+  New: every minute since the restart a browser at 172.21.0.1 polls `/system/status` and `/events`
+  and gets 401 (a tab with an expired session; candidate 5). Nothing to fix or deploy.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
@@ -119,4 +124,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
 | 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
+| 5 | 2026-12-05 | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
