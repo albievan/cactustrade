@@ -358,7 +358,7 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
 | R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
 | R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | built on r96-crypto; merge/deploy next; 96.18–96.19 wait for the owner |
-| R97 | **Trading 212: real money (D95), agent style (D97); hands off the holder's positions everywhere (D96)** (owner, 2026-12-05). Audit (2026-12-05): two gaps: eToro reconciliation can adopt a hand-opened position (heuristic match after a cancelled or abandoned order, 24 h window); Trading 212 pools shares per ticker, so after a hand sale cactusTrade's stop or sale can take the holder's remaining shares. Smaller: manual T212 resolve has no `InitiatedFrom` check. Steps in § R97. | see § R97 | — | planning |
+| R97 | **Trading 212: real money (D95), agent style (D97); hands off the holder's positions everywhere (D96)** (owner, 2026-12-05). Audit (2026-12-05): two gaps: eToro reconciliation can adopt a hand-opened position (heuristic match after a cancelled or abandoned order, 24 h window); Trading 212 pools shares per ticker, so after a hand sale cactusTrade's stop or sale can take the holder's remaining shares. Smaller: manual T212 resolve has no `InitiatedFrom` check. Steps in § R97. | see § R97 | — | planned (2026-12-05); building on branch r97 |
 
 ### R75 — Web and trader services (D65–D74, proposed 2026-12-02; waits for the owner's go-ahead)
 
@@ -412,7 +412,7 @@ touches a real-money account; Claude never arms a gate or starts a real agent.
 
 **Open questions for the owner (R75.0):** (1) D68: sealed writes, or the web holds the master key? (2) D69 wording for real starts. (3) While the web is down, is a console kill inside the trader container enough? (4) D72: web-only deploys while agents trade (amends D50)? (5) Mail, password resets included, goes out only while the trader runs — acceptable? (6) Support a two-process split on SQLite, or keep standalone `all` only?
 
-### R65 — Real money on Trading 212 (D56–D63, approved 2026-12-01; waiting for R45.13)
+### R65 — Real money on Trading 212 (D56–D63, D95; steps now in § R97)
 
 Nothing here starts before the owner's written approval (R65.0) and the practice run (R45.13). Claude never places a real order.
 
@@ -3189,7 +3189,7 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | done (2026-12-05) |
 | 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | done (2026-12-05, docs part: CLAUDE.md, ADR-011, ARCHITECTURE, RUNBOOK; the reviewer pass runs separately) |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
-| 96.19 | Real crypto (D92, D98: no longer waits for 96.18): lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (in R97) |
+| 96.19 | Real crypto (D92, D98: no longer waits for 96.18) | — | — | moved to R97 (96.19a–b) |
 
 ### Decisions while building 96.2–96.4 (coder, 2026-12-05)
 
@@ -3574,3 +3574,61 @@ The reviewer's pass on the branch (1 major, 4 minor), all fixed:
   most entries.
 - The regime model was fitted on share sessions; it needs its own history before its signals
   mean anything for crypto.
+
+## R97 — Trading 212 real money (D95), agent style on Trading 212 (D97), hands off the holder's positions (D96), real-money crypto (D98) — steps (planned 2026-12-05)
+
+Order: 96.19a–b (D98) first; then A (D96): no real Trading 212 step (97.16 on) before 97.1–97.11 are done. B (97.12–97.14) is
+independent. C follows D59 as amended by D95: 97.15 → OWNER R65.3 → 97.16–97.22 → 97.23 (after the owner adds the account)
+→ OWNER R65.14. Claude never places a real order. Migrations 00041–00043, one statement each, SQLite and MariaDB. No new
+dependency; no eToro path added; the Trading 212 allowlist stays exactly 9. Built on branch `r97`.
+
+**Root cause of D97 (planner):** `AgentStyle`, `SetAgentStyle`, `RiskPresets`, `ApplyRiskPreset` (internal/app/style.go)
+resolve the account with `s.account`, which refuses anything not eToro; the web hides the panel on the error
+(`AgentStylePanel.tsx`) and hides presets on Trading 212 (`RiskLimits.tsx`); presets Medium+ set shorts/crypto > 0, which
+Trading 212 validation refuses. The Trading 212 tick already uses aggressiveness.
+
+**Planner decisions:** R97-a ownership is proved, never inferred: eToro by our order's own executions (stored position id or
+a lookup by eToro's order id), Trading 212 by our orders' fills. R97-b unproven = ownership hold (table `ownership_holds`):
+eToro blocks the account's entries, Trading 212 the ticker's; exits of proven positions keep working; a person resolves;
+"holder" is permanent. R97-c Trading 212: a hand sale in a shared ticker counts against cactusTrade's shares first (the
+reading that leaves the holder the most); our sells are capped at held − holder quantity; a resting stop above the cap is
+cancelled (ours) and placed again. R97-d a data reset refuses while a hold is open. R97-e D95: no `t212_practice_verified`
+gate check; every other D56–D63 condition stays.
+
+**Defaults taken for the owner's open questions (2026-12-05; the owner may change any):** Q1 a hand sale in a shared ticker
+counts against cactusTrade's shares first (automatic, leaves the holder the most). Q2/Q3 eToro positions that cannot be
+proved become holds for the owner to resolve. Q4 eToro holds block the account, Trading 212 holds the ticker. Q5 consent
+stays a reviewed code edit (97.23); the armed gate is pinned to the Trading 212 account number. Q6 GBX stops on real rounded
+up to a whole penny; the real Trading 212 account starts with the D85 lever on "close even at a loss" until L10 (stops across
+sessions) is seen live. Q7 D58's qualifying practice days still apply. Q8 no other API client on the real account (RUNBOOK).
+Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustment only; matches still need the owner (D42).
+
+| ID | Step | Files | Acceptance tests | Status |
+|---|---|---|---|---|
+| 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | todo |
+| 96.19b | **Real crypto lift (D98).** Remove the ModeReal/ModeDemo refusals in `cryptoStartable`, `cryptoTickGate`, `cryptoControls`, `cryptoMissing`; keep `RealConsentFor`, armed gate, `CACTUSTRADE_REAL_TRADING=on`, crypto agent started by a person here (96.19a), a fresh permit per entry, lever + ≥ 1 coin, 0 < MaxCrypto ≤ 2000 bp, no crypto on Trading 212; a non-real-asset crypto fill closed at once (test on real); `modeSites` re-justified; web real crypto Start with the banner; CLAUDE.md crypto paragraph and ADR-011 | crypto_control/agent/view, `real_refusal_test.go`, web, docs | `TestRealCryptoRefusedWhenAnyConditionMissing` (each of 9 conditions alone → no Open), `TestRealCryptoEntryWithAllConditions`, `agent_real_property_test.go` with the crypto kind, `TestRealCryptoNonRealAssetFillClosed` | todo |
+| 97.1 | **Ownership holds: domain, port, store** (`domain.OwnershipHold`, `ports.OwnershipHolds`, migration 00041, sqlstore, fakes; data reset refuses while one is open) | `internal/domain/ownership.go`, ports, migrations, sqlstore, `data_reset.go` | `TestOwnershipHoldValidate`, shared suite, parity, `TestDataResetRefusedWhileHoldOpen` | todo |
+| 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | todo |
+| 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | todo |
+| 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | todo |
+| 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | todo |
+| 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | todo |
+| 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | todo |
+| 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | todo |
+| 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | todo |
+| 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | todo |
+| 97.11 | **Web: ownership holds card; "holder keeps N"** | web | `OwnershipHolds.test.tsx`, `pnpm -C web check` | todo |
+| 97.12 | **B domain: presets and autonomy per platform** (Trading 212: no shorts, no crypto) | `internal/domain/style.go` | `TestPresetsTrading212`, `TestAutonomyPolicyTrading212` | todo |
+| 97.13 | **B app: style via `agentAccount`; auto-start Trading 212 practice** | `style.go`, `autonomy.go` | `TestAgentStyleTrading212`, `TestApplyRiskPresetTrading212`, `TestT212AutoStartPracticeOnly` | todo |
+| 97.14 | **B web: presets and style panel on Trading 212** | `RiskLimits.tsx`, `AgentStylePanel.tsx`, `RiskPresets.tsx` | `RiskLimits.test.tsx` T212, `TestAgentStyleEndpointsT212` | todo |
+| 97.15 | **C: live reads and probe (R65.2)** (`t212-probe --live-read`, GET only) | `cmd/cactustrade/t212probe.go`, adapter | `TestT212ProbeLiveRead`, `TestT212LiveReadsGETOnly`, `TestAllowlistExact` | todo |
+| R65.3 | **OWNER: read-only live probe**; record L1–L11 | `docs/trading212-api.md` | dated facts | todo (owner) |
+| 97.16 | **C domain lift (R65.4, D95)** | domain account/t212/realgate/risk | `TestGateChecksT212Real`, `TestT212IntentForRealProperties`, `TestRealRefusalDomain` | todo |
+| 97.17 | **C fakes and adapter (R65.5, R65.9)** | t212sim, adapter orders | `TestT212RealMutationsWithPermit`, `…RefusedWithoutPermit`, `TestAllowlistExact` | todo |
+| 97.18 | **C gate, evidence, keys, account pin (R65.6; migration 00043)** | realgate, accounts, migrations | `TestT212RealGateArm`, `TestT212RealAccountPinned` | todo |
+| 97.19 | **C exits and entries (R65.7, R65.8)** | t212 agent/executor/supervisor, agent_control, force_close | `TestT212RealExitsWhateverTheGate`, `TestT212RealOwnersSharesUntouched`, `TestT212RealEntryWithPermit`, `TestT212SequencePropertiesReal` | todo |
+| 97.20 | **C contract, handlers, wiring (R65.10, R65.11)** | contract, handlers, cmd | `TestRealGateEndpoints`, `TestRealRefusalModeReferences` | todo |
+| 97.21 | **C web (R65.12)** | `RealTrading.tsx`, `Accounts.tsx` | `pnpm -C web check` | todo |
+| 97.22 | **Docs (R65.13 + D96, D98)**: CLAUDE.md §2, ADR-012 ownership, ADR-007/008/011, ARCHITECTURE, trading212-api, RUNBOOK; reviewer pass | docs | `make check`, reviewer | todo |
+| 97.23 | **Consent binding** after the owner adds the Invest account: `realConsents[<id>] = "D56"` | `internal/domain/realgate.go` | `TestRealConsents` pins exactly two | todo (needs the account) |
+| R65.14 | **OWNER: first real run (never Claude)** plus a hand-share drill | testdata, docs | real fixtures | todo (owner) |
