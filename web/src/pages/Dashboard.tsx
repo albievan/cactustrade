@@ -41,7 +41,7 @@ export function Dashboard() {
                 </div>
                 <div className="small text-secondary mt-1">
                   {m.trading && m.opens && m.closes
-                    ? <>Today {time(m.opens)}–{time(m.closes)} (your time)</>
+                    ? <>{sessionDay(m.opens, m.closes, new Date())} {time(m.opens)}–{time(m.closes)} (your time)</>
                     : m.note ? m.note : "Not trading today"}
                 </div>
               </div>
@@ -90,6 +90,17 @@ function LiveDashboard({ account }: { account: Account }) {
       <RegimeList regimes={s?.regimes ?? []} legend={s?.regimeLegend ?? []} />
     </>
   );
+}
+
+// sessionDay names the day of a market's session in the user's time: "Today" when it is
+// today here, else its weekday and date (New York's Friday session seen on Saturday morning),
+// with "ended" when it closed (the exchange's day can differ from the user's).
+export function sessionDay(opens: string, closes: string, now: Date): string {
+  const o = new Date(opens);
+  const ended = new Date(closes) <= now;
+  if (o.toDateString() === now.toDateString()) return ended ? "Today (ended)" : "Today";
+  const day = o.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  return ended ? `${day} (ended)` : day;
 }
 
 function time(iso: string) {

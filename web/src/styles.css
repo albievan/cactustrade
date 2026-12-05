@@ -279,10 +279,13 @@ body[data-mode] .app-head .brand-version { color: rgba(255, 255, 255, .8); }
   display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: .7rem; line-height: 1;
   border: 1px solid var(--border); background: var(--panel); color: var(--muted); opacity: .75; cursor: pointer; }
 .tile-toggle:hover, .tile-toggle:focus-visible { opacity: 1; color: var(--accent); border-color: var(--accent); }
-.card[data-collapsed] > :not(.tile-toggle) { max-height: 2.9rem; overflow: hidden;
-  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+/* The fade is an overlay in the card's colour, not a mask: iOS Safari paints masked boxes
+   black in full-page captures (owner's screenshot, 2026-12-05). */
+.card[data-collapsed] > :not(.tile-toggle) { max-height: 2.9rem; overflow: hidden; position: relative; }
+.card[data-collapsed] > :not(.tile-toggle)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 45%;
+  background: linear-gradient(transparent, var(--panel)); pointer-events: none; }
 .card[data-collapsed].h-100 { height: auto !important; }
-@media print { .tile-toggle { display: none; } .card[data-collapsed] > * { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; } }
+@media print { .tile-toggle { display: none; } .card[data-collapsed] > * { max-height: none; overflow: visible; } .card[data-collapsed] > :not(.tile-toggle)::after { display: none; } }
 
 /* R82: Logs page — attributes as key/value rows that wrap on a phone */
 .log-attrs > div { display: flex; gap: .5rem; min-width: 0; }
