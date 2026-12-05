@@ -135,6 +135,15 @@ Rules for this work (CLAUDE.md applies in full):
 - Quiet: healthy (up 3 h), not trading, no errors. Only TLS handshake warnings (candidate 2);
   the 401 polling has stopped. Latest app backup 16:00 fine. Nothing to fix or deploy.
 
+### 2026-12-05 16:43 UTC — hourly pass
+- The owner (or a deploy) upgraded the app to 0.18.0 (build 200, R96 crypto) at 16:40; healthy,
+  not trading, 4 accounts reconciled, no errors. Expected start-up warnings only (REAL_TRADING=on,
+  one T212 rate-limit hit on account summary, TLS handshake noise: candidates 1 and 2).
+- 16:41: a few unauthenticated calls to `/api/v1/crypto/*` and `/api/v1/agent/start`
+  (401 / 404 on GET of POST-only paths), then a logged-in session used the crypto watchlist and
+  search (200). Looks like manual poking; no order or agent start went through (401s). Nothing
+  to fix or deploy. Next 6-hour summary due after 21:07.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
