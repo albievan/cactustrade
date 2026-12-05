@@ -671,3 +671,21 @@ func TestCryptoPresets(t *testing.T) {
 		t.Fatalf("medium summary %q", s)
 	}
 }
+
+func TestAgentKind(t *testing.T) {
+	tests := []struct {
+		k     AgentKind
+		valid bool
+		asset AssetClass
+	}{
+		{AgentShares, true, AssetShare},
+		{AgentCrypto, true, AssetCrypto},
+		{"", false, AssetShare},
+		{"bonds", false, AssetShare},
+	}
+	for _, tt := range tests {
+		if tt.k.Valid() != tt.valid || tt.k.Asset() != tt.asset {
+			t.Fatalf("%q: valid %t asset %q", tt.k, tt.k.Valid(), tt.k.Asset())
+		}
+	}
+}

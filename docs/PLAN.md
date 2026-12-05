@@ -3173,9 +3173,9 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | done (2026-12-05) |
 | 96.6 | Migrations 00033–00040 both dialects (one statement each); port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | done (2026-12-05) |
 | 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | done (2026-12-05) |
-| 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | todo |
-| 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | todo |
-| 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | todo |
+| 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | done (2026-12-05) |
+| 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | done (2026-12-05) |
+| 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | done (2026-12-05) |
 | 96.11 | App: crypto entry pass in the same tick (session, bars, strategy long only, ATR stop, cost gate, reviewer, AssessEntry) | `TestCryptoTick`, extended `TestAgentSequenceProperties` | `agent.go`, `style.go` | todo |
 | 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | todo |
 | 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | todo |
@@ -3255,6 +3255,74 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 - **Calendar (96.7).** CRYPTO lives in its own every-day table (`everyDay`, UTC, 01:00–22:00), not
   among the share markets, so the share tables, `TestTablesAreSane` and `Years` of each share
   market are unchanged; `Years(CRYPTO)` is empty (no table needed) and any year trades.
+
+### Decisions while building 96.8–96.10 (coder, 2026-12-05)
+
+- **Agent kind (96.8).** `domain.AgentKind` (`shares`, `crypto`; `Valid`, `Asset`). The crypto
+  agent's state and since live in `agent.crypto.state.<id>` / `agent.crypto.since.<id>`; the share
+  keys are unchanged. `StartAgentKind` / `PauseAgentKind` / `StopAgentKind` (`StartAgent`,
+  `PauseAgent`, `StopAgent` call them with `shares`: same messages, audit actions and events).
+  The crypto agent's audit actions and events are `agent.crypto_<what>` (start, started, pause,
+  paused, stop, stopped, resume, resumed, resume_refused, kill, killed, kill_reset), so no kill
+  statement or analysis counts a crypto kill as the account's. `AgentStatus` and `ResumeOutcome`
+  carry `Kind`; the bus publishes the crypto agent's state with its kind.
+- **Crypto start conditions**, in order: Trading 212 → `ErrInvalid` ("eToro only"); real money →
+  `ErrRealModeGated` ("real crypto waits for the owner's demo review (96.19)"); everything
+  `startable` checks for the share agent (keys, the account kill, valid limits with a budget,
+  reconciled); the crypto kill → `ErrConflict`; the lever off → `ErrConflict`; no coin on the
+  crypto watchlist → `ErrConflict`; `MaxCrypto` 0 → `ErrInvalid` (`maxCryptoBp`). Plain errors,
+  not `MissingSetup` codes: the contract's `Missing` enum is 96.15's. Any read error refuses.
+- **Limits.** `MaxCrypto` is stored in the limits JSON as `maxCryptoBp` (absent = 0). The limits
+  lock needs both agents stopped: the share agent is checked first with its old messages, then
+  the crypto agent (unreadable refuses, killed or latched needs the crypto reset, anything else
+  needs a stop). Until 96.15 the web's limits carry no crypto cap, so a change made there
+  writes 0.
+- **Lever.** `crypto.enabled.<id>` = `on`/`off`, never set or unreadable = off.
+  `SetCryptoLever(ctx, p, accountID, on)` / `CryptoLever`: the account's owner in a web session;
+  refused (`ErrInvalid`) on Trading 212; any agent state; under the control lock; audited
+  `crypto.lever_changed` every time, an event when it changed. Off stops a running or paused
+  crypto agent (a killed one stays killed). It takes an account id ("" = current), unlike the
+  long-exit lever, because the crypto routes (96.15) name the account.
+- **Runtime keys.** `realStarted` is keyed per agent (`<id>` for shares as before, `<id>|crypto`);
+  the crypto kill has its own in-memory latch (`<id>|crypto`), never the account's.
+  `entryCancel` stays per account: one tick per account runs both passes (design), so a crypto
+  kill cancels the account's tick, and the share pass simply runs again on the next tick.
+- **Resume.** `ResumeAgents` resumes each running agent by its own rules; a crypto agent that may
+  not resume comes back paused, or killed only when its own kill is on. Full autonomy still never
+  starts the crypto agent.
+- **Who else stops the crypto agent.** The account kill and the drawdown trip (`storeKillLocked`),
+  a force close and a real-trading disarm move a running or paused crypto agent to stopped
+  (audited `agent.crypto_stop`); a failed write is returned with the kill's error (the account
+  kill itself is stored and refuses crypto entries all the same). Force close was otherwise left
+  as it was (closes everything); stopping the crypto agent there keeps a crypto pass from
+  reopening what it just closed. Deleting an account and the data reset also need the crypto
+  agent stopped (the data reset's check shows the busier of the two states per account).
+- **Crypto kill (96.9).** `KillCrypto` (agent.kill, trade access, session or API key, like
+  `Kill`): latch, store `killed`, cancel the tick, wait for the entry lock, then
+  `flatten(..., domain.AssetCrypto)`: only crypto open orders are cancelled and only crypto agent
+  positions closed, by the class stored with each; a position with an unknown class is left to
+  the account kill and reported. `risk_state` and the share agent are untouched. `flatten` takes
+  the filter ("" = everything, as before; Trading 212 has no crypto). `ResetCryptoKill`: admin, web
+  session, `RESET CRYPTO <name>`; the crypto agent comes back stopped. The supervisor reads the
+  crypto kill each pass (`SupervisorReport.CryptoKilled`): crypto positions are closed
+  (`ExitKilled`, also from the local positions when the portfolio cannot be read) and pending
+  crypto open orders cancelled at once.
+- **Asset class through the executor (96.10).** `entryRequest.Asset` → `Order.Asset` in the row
+  stored before the send → `OrderIntent.Asset`; fills record `AgentPosition.Asset` from the
+  order; closes and cancels copy their position's / target's class (an unknown one is not copied:
+  the store refuses it and a close must never fail for it). Before the risk engine the entry's
+  fresh portfolio gets each position's class from cactusTrade's own agent positions
+  (`withOwnAssets`, so the crypto cap counts open crypto); an agent position with an unknown
+  class refuses the entry.
+- **Reconciliation.** An adopted position's class comes from its instrument (the cache when it
+  has a type, else `MarketData.Instruments`). When neither can say, or it disagrees with the
+  order's stored class, the position is still adopted (with the order's class, or the
+  instrument's when they disagree) so exits work, and the reconciliation fails: no new orders.
+  An open agent position whose stored class is unknown also fails every reconciliation.
+- **Tripwire.** `TestRealRefusalModeReferences`' `modeSites` (cmd/cactustrade) lists the changed
+  StartAgent line (`realStartedHere(rk)`) and the new real-crypto refusal in
+  `crypto_control.go`; both reviewed (a refusal, and the existing OD26 mark per kind). The test
+  calendar got a CRYPTO table (01:00–22:00 UTC); no other existing test changed.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

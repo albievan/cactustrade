@@ -18,7 +18,9 @@ import (
 // AgentStatus is an account's agent state after a control action.
 type AgentStatus struct {
 	AccountID string
-	State     domain.AgentState
+	// Kind is the agent the state is of (D94): the share agent or the crypto agent.
+	Kind  domain.AgentKind
+	State domain.AgentState
 }
 
 // KillReport says what a kill did.
@@ -54,7 +56,19 @@ func (s *Service) controlled(ctx context.Context, p Principal, accountID string,
 // invalid limits or no trading budget, while unreconciled and while the kill switch is on.
 // accountID "" is the caller's current account. Audited, with an event.
 func (s *Service) StartAgent(ctx context.Context, p Principal, accountID string) (AgentStatus, error) {
-	v, err := s.controlled(ctx, p, accountID, domain.PermAgentControl, true, "starting the agent")
+	return s.StartAgentKind(ctx, p, accountID, domain.AgentShares)
+}
+
+// StartAgentKind starts the account's agent of kind k (D94) under StartAgent's rules. The
+// crypto agent needs, besides everything the share agent needs: an eToro account (never
+// Trading 212), the account's crypto lever on, at least one coin on its crypto watchlist and
+// a crypto cap above 0 (D92, D93), and its own kill reset; a real-money account is refused
+// until the owner's demo review (96.19). Audited, with an event.
+func (s *Service) StartAgentKind(ctx context.Context, p Principal, accountID string, k domain.AgentKind) (AgentStatus, error) {
+	if !k.Valid() {
+		return AgentStatus{}, domain.Invalid("kind", "shares or crypto")
+	}
+	v, err := s.controlled(ctx, p, accountID, domain.PermAgentControl, true, "starting the "+agentNoun(k))
 	if err != nil {
 		return AgentStatus{}, err
 	}
@@ -67,32 +81,83 @@ func (s *Service) StartAgent(ctx context.Context, p Principal, accountID string)
 	if s.rt.resetting.Load() { // PLAN R49: no start while all trading data is reset
 		return AgentStatus{}, fmt.Errorf("app.StartAgent: %s: try again when it is done: %w", msgResetting, domain.ErrConflict)
 	}
-	if err := s.startable(ctx, v.Account); err != nil {
+	if err := s.startableKind(ctx, v.Account, k); err != nil {
 		return AgentStatus{}, fmt.Errorf("app.StartAgent: %w", s.fixable(p, v, err))
 	}
-	cur := s.agentState(ctx, v.ID)
+	rk := realKey(v.ID, k)
+	cur := s.agentStateOf(ctx, v.ID, k)
 	if cur == domain.AgentRunning {
-		if v.Mode == domain.ModeReal && !s.rt.realStartedHere(v.ID) {
-			s.rt.setRealStarted(v.ID, true) // a person starts it again after a restart (OD26)
-			s.audit(ctx, p, "agent.start", v.ID, "real agent started by hand in this process")
+		if v.Mode == domain.ModeReal && !s.rt.realStartedHere(rk) {
+			s.rt.setRealStarted(rk, true) // a person starts it again after a restart (OD26)
+			s.audit(ctx, p, agentAction(k, "start"), v.ID, "real agent started by hand in this process")
 		}
-		return AgentStatus{AccountID: v.ID, State: cur}, nil
+		return AgentStatus{AccountID: v.ID, Kind: k, State: cur}, nil
 	}
-	if err := s.setAgentState(ctx, v.ID, domain.AgentRunning); err != nil {
+	if err := s.setAgentStateOf(ctx, v.ID, k, domain.AgentRunning); err != nil {
 		return AgentStatus{}, fmt.Errorf("app.StartAgent: %w", err)
 	}
 	if v.Mode == domain.ModeReal {
-		s.rt.setRealStarted(v.ID, true) // OD26: only a person's start lets a real agent trade
+		s.rt.setRealStarted(rk, true) // OD26: only a person's start lets a real agent trade
 	}
 	l := s.riskLimits(ctx, v.ID)
 	budget := "$" + l.TradingBudget.String()
 	if v.T212Trading() {
 		budget = l.TradingBudget.String() + " (account currency)" // never "$" on Trading 212 (T212-f)
 	}
-	s.audit(ctx, p, "agent.start", v.ID, "from "+string(cur)+", trading budget "+budget)
-	s.emitFor(ctx, v.ID, p.Username, "agent.started", domain.SeverityInfo, "Agent started on "+v.Name,
-		"trading budget "+budget+"; entries at each 5-minute bar close")
-	return AgentStatus{AccountID: v.ID, State: domain.AgentRunning}, nil
+	detail := "trading budget " + budget + "; entries at each 5-minute bar close"
+	if k == domain.AgentCrypto {
+		budget += ", crypto cap " + domain.PercentText(l.MaxCrypto)
+		detail = "trading budget " + budget + " of it; entries in the crypto session (01:00–22:00 UTC)"
+	}
+	s.audit(ctx, p, agentAction(k, "start"), v.ID, "from "+string(cur)+", trading budget "+budget)
+	s.emitFor(ctx, v.ID, p.Username, agentAction(k, "started"), domain.SeverityInfo, agentLabel(k)+" started on "+v.Name, detail)
+	return AgentStatus{AccountID: v.ID, Kind: k, State: domain.AgentRunning}, nil
+}
+
+// agentNoun names the agent of kind k for people, in a sentence ("agent", "crypto agent").
+func agentNoun(k domain.AgentKind) string {
+	if k == domain.AgentCrypto {
+		return "crypto agent"
+	}
+	return "agent"
+}
+
+// agentLabel is agentNoun at the start of a sentence.
+func agentLabel(k domain.AgentKind) string {
+	if k == domain.AgentCrypto {
+		return "Crypto agent"
+	}
+	return "Agent"
+}
+
+// agentAction is the audit action or event kind of the agent of kind k: "agent.<what>" for
+// the share agent (as always), "agent.crypto_<what>" for the crypto agent.
+func agentAction(k domain.AgentKind, what string) string {
+	if k == domain.AgentCrypto {
+		return "agent.crypto_" + what
+	}
+	return "agent." + what
+}
+
+// realKey is the key of the agent of kind k in the runtime's realStarted marks: the account
+// id for the share agent (as always), the account id with a suffix for the crypto agent.
+func realKey(accountID string, k domain.AgentKind) string {
+	if k == domain.AgentCrypto {
+		return accountID + "|crypto"
+	}
+	return accountID
+}
+
+// cryptoLatchKey is the key of an account's crypto kill in the runtime's kill latches
+// (never the account id itself: the account's kill switch is its own latch).
+func cryptoLatchKey(accountID string) string { return accountID + "|crypto" }
+
+// startableKind is startable for the agent of kind k.
+func (s *Service) startableKind(ctx context.Context, a domain.Account, k domain.AgentKind) error {
+	if k == domain.AgentCrypto {
+		return s.cryptoStartable(ctx, a)
+	}
+	return s.startable(ctx, a)
 }
 
 // The states of the agent loop as SetAgentLoop records them (PLAN 6.13).
@@ -187,22 +252,27 @@ func (s *Service) startable(ctx context.Context, a domain.Account) error {
 
 // setAgentState writes an account's agent state and announces it on the bus.
 func (s *Service) setAgentState(ctx context.Context, accountID string, st domain.AgentState) error {
+	return s.setAgentStateOf(ctx, accountID, domain.AgentShares, st)
+}
+
+// setAgentStateOf is setAgentState for the agent of kind k.
+func (s *Service) setAgentStateOf(ctx context.Context, accountID string, k domain.AgentKind, st domain.AgentState) error {
 	if st != domain.AgentRunning {
-		s.rt.setRealStarted(accountID, false) // first, so a failed write still stops real entries (OD26)
+		s.rt.setRealStarted(realKey(accountID, k), false) // first, so a failed write still stops real entries (OD26)
 	}
-	prev := s.agentState(ctx, accountID)
+	prev := s.agentStateOf(ctx, accountID, k)
 	now := s.d.Clock.Now().UTC()
-	if err := s.d.Store.Settings().Set(ctx, agentStateKey(accountID), string(st), now); err != nil {
+	if err := s.d.Store.Settings().Set(ctx, agentStateKeyOf(accountID, k), string(st), now); err != nil {
 		return err
 	}
 	// Remember when the state last changed (for "running for 2 h 5 min"). Writing the same
 	// state again (a resume after a restart) keeps the time it started.
 	if prev != st {
-		if err := s.d.Store.Settings().Set(ctx, agentSinceKey(accountID), now.Format(time.RFC3339Nano), now); err != nil {
+		if err := s.d.Store.Settings().Set(ctx, agentSinceKeyOf(accountID, k), now.Format(time.RFC3339Nano), now); err != nil {
 			s.d.Log.WarnContext(ctx, "storing when the agent state changed failed", "err", err)
 		}
 	}
-	s.publishAgentState(accountID, st)
+	s.publishAgentStateOf(accountID, k, st)
 	return nil
 }
 
@@ -210,40 +280,56 @@ func (s *Service) setAgentState(ctx context.Context, accountID string, st domain
 // key, OD11): no new entries, while the supervisor keeps closing what is due (D21). The
 // limits stay locked until the agent is stopped.
 func (s *Service) PauseAgent(ctx context.Context, p Principal, accountID string) (AgentStatus, error) {
-	return s.haltAgent(ctx, p, accountID, domain.AgentPaused)
+	return s.PauseAgentKind(ctx, p, accountID, domain.AgentShares)
+}
+
+// PauseAgentKind pauses the account's running agent of kind k under PauseAgent's rules.
+func (s *Service) PauseAgentKind(ctx context.Context, p Principal, accountID string, k domain.AgentKind) (AgentStatus, error) {
+	return s.haltAgent(ctx, p, accountID, k, domain.AgentPaused)
 }
 
 // StopAgent stops the agent (agent.control, trade access; a web session or an API key):
 // no new entries, exits continue, and the limits may be changed.
 func (s *Service) StopAgent(ctx context.Context, p Principal, accountID string) (AgentStatus, error) {
-	return s.haltAgent(ctx, p, accountID, domain.AgentStopped)
+	return s.StopAgentKind(ctx, p, accountID, domain.AgentShares)
 }
 
-func (s *Service) haltAgent(ctx context.Context, p Principal, accountID string, to domain.AgentState) (AgentStatus, error) {
+// StopAgentKind stops the account's agent of kind k under StopAgent's rules (the limits may
+// change once both agents are stopped).
+func (s *Service) StopAgentKind(ctx context.Context, p Principal, accountID string, k domain.AgentKind) (AgentStatus, error) {
+	return s.haltAgent(ctx, p, accountID, k, domain.AgentStopped)
+}
+
+func (s *Service) haltAgent(ctx context.Context, p Principal, accountID string, k domain.AgentKind, to domain.AgentState) (AgentStatus, error) {
+	if !k.Valid() {
+		return AgentStatus{}, domain.Invalid("kind", "shares or crypto")
+	}
 	verbs := map[domain.AgentState]string{domain.AgentPaused: "pause", domain.AgentStopped: "stop"}
-	v, err := s.controlled(ctx, p, accountID, domain.PermAgentControl, false, verbs[to]+" the agent")
+	v, err := s.controlled(ctx, p, accountID, domain.PermAgentControl, false, verbs[to]+" the "+agentNoun(k))
 	if err != nil {
 		return AgentStatus{}, err
 	}
 	locks := s.rt.agent(v.ID)
 	locks.ctl.Lock()
 	defer locks.ctl.Unlock()
-	cur := s.agentState(ctx, v.ID)
+	cur := s.agentStateOf(ctx, v.ID, k)
 	switch {
 	case cur == to:
-		return AgentStatus{AccountID: v.ID, State: cur}, nil
+		return AgentStatus{AccountID: v.ID, Kind: k, State: cur}, nil
+	case cur == domain.AgentKilled && k == domain.AgentCrypto:
+		return AgentStatus{}, fmt.Errorf("%s: %w", msgCryptoKilled, domain.ErrConflict)
 	case cur == domain.AgentKilled:
 		return AgentStatus{}, s.fixable(p, v, domain.MissingSetup(domain.MissingKillReset, msgKilled, domain.ErrConflict))
 	case to == domain.AgentPaused && cur != domain.AgentRunning:
-		return AgentStatus{}, fmt.Errorf("only a running agent can be paused (it is %s): %w", cur, domain.ErrConflict)
+		return AgentStatus{}, fmt.Errorf("only a running %s can be paused (it is %s): %w", agentNoun(k), cur, domain.ErrConflict)
 	}
-	if err := s.setAgentState(ctx, v.ID, to); err != nil {
+	if err := s.setAgentStateOf(ctx, v.ID, k, to); err != nil {
 		return AgentStatus{}, fmt.Errorf("app.%sAgent: %w", verbs[to], err)
 	}
-	s.audit(ctx, p, "agent."+verbs[to], v.ID, "from "+string(cur))
-	s.emitFor(ctx, v.ID, p.Username, "agent."+string(to), domain.SeverityInfo, "Agent "+string(to)+" on "+v.Name,
+	s.audit(ctx, p, agentAction(k, verbs[to]), v.ID, "from "+string(cur))
+	s.emitFor(ctx, v.ID, p.Username, agentAction(k, string(to)), domain.SeverityInfo, agentLabel(k)+" "+string(to)+" on "+v.Name,
 		"no new entries; positions due are still closed by the supervisor")
-	return AgentStatus{AccountID: v.ID, State: to}, nil
+	return AgentStatus{AccountID: v.ID, Kind: k, State: to}, nil
 }
 
 // Kill turns the kill switch on (agent.kill, trade access; a web session or an API key,
@@ -280,7 +366,7 @@ func (s *Service) Kill(ctx context.Context, p Principal, accountID, reason strin
 	// the flattening starts, and later ticks see the kill.
 	locks.entry.Lock()
 	defer locks.entry.Unlock()
-	s.flatten(ctx, v.Account, domain.ExitKilled, "the kill switch is on", &rep)
+	s.flatten(ctx, v.Account, domain.ExitKilled, "the kill switch is on", &rep, "")
 	if terr != nil {
 		return rep, fmt.Errorf("app.Kill: %w", terr)
 	}
@@ -289,19 +375,24 @@ func (s *Service) Kill(ctx context.Context, p Principal, accountID, reason strin
 
 // flatten cancels every pending open order of ours and then closes every agent position
 // (OD1: never anyone else's), sending each request once without polling (the supervisor
-// follows them up). The kill switch and the force close (R24) share it; why is the reason
-// for people, recorded with exit on each cancel and close. A real-money account is flattened
-// too, whatever its gate's state (S7, PLAN 7.21: exits always work; each close and cancel
-// carries an exit permit).
-func (s *Service) flatten(ctx context.Context, a domain.Account, exit domain.ExitReason, why string, rep *KillReport) {
+// follows them up). The kill switch, the crypto kill and the force close (R24) share it; why
+// is the reason for people, recorded with exit on each cancel and close. only limits it to
+// one asset class, as stored with the order or position (never guessed): "" is everything,
+// domain.AssetCrypto only crypto (the crypto kill, R96 96.9). A real-money account is
+// flattened too, whatever its gate's state (S7, PLAN 7.21: exits always work; each close and
+// cancel carries an exit permit).
+func (s *Service) flatten(ctx context.Context, a domain.Account, exit domain.ExitReason, why string, rep *KillReport, only domain.AssetClass) {
 	if a.T212Trading() {
+		if only.Crypto() {
+			return // Trading 212 has no crypto (R96)
+		}
 		s.t212Flatten(ctx, a, exit, why, rep)
 		return
 	}
 	if !a.Tradable() || s.d.Broker == nil {
 		return // nothing of ours can be there
 	}
-	sup := SupervisorReport{AccountID: a.ID, Killed: exit == domain.ExitKilled, flatten: why}
+	sup := SupervisorReport{AccountID: a.ID, Killed: exit == domain.ExitKilled, flatten: why, only: only}
 	s.superviseOrders(ctx, a, &sup)
 	rep.Cancelled = sup.Cancelled
 	rep.Errors = append(rep.Errors, sup.Errors...)
@@ -311,6 +402,12 @@ func (s *Service) flatten(ctx context.Context, a domain.Account, exit domain.Exi
 		return
 	}
 	for _, ap := range ours {
+		if only != "" && ap.Asset.Norm() != only.Norm() {
+			if !ap.Asset.Known() {
+				rep.Errors = append(rep.Errors, fmt.Sprintf("position %d has an unknown asset class (%q): left to the account's kill switch", ap.PositionID, ap.Asset))
+			}
+			continue
+		}
 		if _, err := s.closePosition(ctx, a, ap, string(exit)+": "+why, nil); err != nil {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("closing position %d: %v", ap.PositionID, err))
 			continue
@@ -414,10 +511,12 @@ func (s *Service) clearKill(ctx context.Context, accountID string, equity domain
 	return domain.AccountRiskState{}, fmt.Errorf("the risk state kept changing: %w", domain.ErrConflict)
 }
 
-// ResumeOutcome is what the OD5 resume decided for one account.
+// ResumeOutcome is what the OD5 resume decided for one account's agent.
 type ResumeOutcome struct {
 	AccountID string
-	State     domain.AgentState
+	// Kind is the agent it is about (the share agent or the crypto agent, D94).
+	Kind  domain.AgentKind
+	State domain.AgentState
 	// Reason says why the agent did not resume ("" = it resumed).
 	Reason string
 }
@@ -428,7 +527,9 @@ type ResumeOutcome struct {
 // and keys; otherwise it comes back paused (killed when the kill switch is on), exits stay
 // active, and a warning event (an alert) says why. A real-money agent never resumes by itself
 // (OD26): it always comes back paused with an alert. Either way an event records it. It must
-// run after ReconcileAll and before the agent loop (4.14).
+// run after ReconcileAll and before the agent loop (4.14). The crypto agent (D94) follows the
+// same rules with its own conditions (cryptoStartable); it comes back killed only when its own
+// kill is on.
 func (s *Service) ResumeAgents(ctx context.Context) ([]ResumeOutcome, error) {
 	as, err := s.d.Store.Accounts().List(ctx)
 	if err != nil {
@@ -436,38 +537,44 @@ func (s *Service) ResumeAgents(ctx context.Context) ([]ResumeOutcome, error) {
 	}
 	var out []ResumeOutcome
 	for _, a := range as {
-		if s.agentState(ctx, a.ID) != domain.AgentRunning {
-			continue
+		for _, k := range []domain.AgentKind{domain.AgentShares, domain.AgentCrypto} {
+			if s.agentStateOf(ctx, a.ID, k) != domain.AgentRunning {
+				continue
+			}
+			out = append(out, s.resume(ctx, a, k))
 		}
-		out = append(out, s.resume(ctx, a))
 	}
 	return out, nil
 }
 
-func (s *Service) resume(ctx context.Context, a domain.Account) ResumeOutcome {
+func (s *Service) resume(ctx context.Context, a domain.Account, k domain.AgentKind) ResumeOutcome {
 	locks := s.rt.agent(a.ID)
 	locks.ctl.Lock()
 	defer locks.ctl.Unlock()
-	r := ResumeOutcome{AccountID: a.ID, State: domain.AgentRunning}
-	err := s.startable(ctx, a)
+	r := ResumeOutcome{AccountID: a.ID, Kind: k, State: domain.AgentRunning}
+	err := s.startableKind(ctx, a, k)
 	if err == nil && a.Mode == domain.ModeReal {
 		err = fmt.Errorf("a real-money agent never resumes by itself after a restart (OD26): start it again by hand: %w", domain.ErrRealModeGated)
 	}
 	if err != nil {
 		r.State, r.Reason = domain.AgentPaused, err.Error()
-		if killed, kerr := s.isKilled(ctx, a.ID); killed || kerr != nil {
+		killed, kerr := s.isKilled(ctx, a.ID)
+		if k == domain.AgentCrypto {
+			killed, kerr = s.cryptoKilled(ctx, a.ID)
+		}
+		if killed || kerr != nil {
 			r.State = domain.AgentKilled
 		}
-		if serr := s.setAgentState(ctx, a.ID, r.State); serr != nil {
+		if serr := s.setAgentStateOf(ctx, a.ID, k, r.State); serr != nil {
 			r.Reason += "; storing the state failed: " + serr.Error()
 		}
-		s.audit(ctx, Principal{}, "agent.resume_refused", a.ID, r.Reason)
-		s.emitFor(ctx, a.ID, "", "agent.resume_refused", domain.SeverityWarning, "Agent on "+a.Name+" did not resume after the restart",
+		s.audit(ctx, Principal{}, agentAction(k, "resume_refused"), a.ID, r.Reason)
+		s.emitFor(ctx, a.ID, "", agentAction(k, "resume_refused"), domain.SeverityWarning, agentLabel(k)+" on "+a.Name+" did not resume after the restart",
 			"it is "+string(r.State)+" because "+r.Reason+". Positions due are still closed by the supervisor.")
 		return r
 	}
-	s.audit(ctx, Principal{}, "agent.resume", a.ID, "after a clean reconciliation")
-	s.emitFor(ctx, a.ID, "", "agent.resumed", domain.SeverityInfo, "Agent on "+a.Name+" resumed after the restart",
+	s.audit(ctx, Principal{}, agentAction(k, "resume"), a.ID, "after a clean reconciliation")
+	s.emitFor(ctx, a.ID, "", agentAction(k, "resumed"), domain.SeverityInfo, agentLabel(k)+" on "+a.Name+" resumed after the restart",
 		"the account reconciled cleanly with eToro")
 	return r
 }

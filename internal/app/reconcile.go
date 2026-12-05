@@ -269,6 +269,11 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 		// within fillVisibleAfter of the read is not taken for closed.
 		if !inPF[ap.PositionID] && pf.AsOf.Sub(ap.OpenedAt) >= fillVisibleAfter {
 			s.markClosed(ctx, a, ap, "closed at eToro (stop-loss, take-profit or by hand)")
+			continue
+		}
+		if !ap.Asset.Known() {
+			// Never guessed (R96 96.10): no new orders until it is fixed; exits still work.
+			problems = append(problems, fmt.Sprintf("position %d of ours has an unknown asset class (%q)", ap.PositionID, ap.Asset))
 		}
 	}
 	for _, p := range pf.Positions {
@@ -306,8 +311,11 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 // adopt records as ours the unrecorded positions one of our recent open orders explains
 // (domain.AdoptUnrecorded): a fill whose recording failed, or an order abandoned after its
 // lookups kept answering 404 although eToro holds it (U2). Each adoption raises a warning
-// event; from then on the supervisor closes the position like any of ours. It returns the
-// adopted position ids and a problem ("" = none).
+// event; from then on the supervisor closes the position like any of ours. Its asset class
+// comes from its instrument (the cache, else eToro's metadata; R96 96.10): when that cannot
+// be read, or disagrees with the order's, the position is still adopted (with the order's
+// class, stored before the send; exits must work) but the reconciliation fails (no new
+// orders). It returns the adopted position ids and a problem ("" = none).
 func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []domain.Position) (map[int64]bool, string) {
 	adopted := map[int64]bool{}
 	if len(unrecorded) == 0 {
@@ -321,9 +329,17 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 	var problems []string
 	for _, ad := range domain.AdoptUnrecorded(recent, unrecorded, now) {
 		p, o := ad.Position, ad.Order
+		asset := knownAsset(o.Asset)
+		switch cls, ok := s.assetClassOf(ctx, a, p.Instrument); {
+		case !ok:
+			problems = append(problems, fmt.Sprintf("position %d: the asset class of instrument %d could not be read (adopted as the order's, %s)", p.ID, p.Instrument, asset.Norm()))
+		case cls != asset.Norm():
+			problems = append(problems, fmt.Sprintf("position %d: instrument %d is %s, but order %s was stored as %s (adopted as %s)", p.ID, p.Instrument, cls, o.RequestID, asset.Norm(), cls))
+			asset = cls
+		}
 		ap := domain.AgentPosition{
 			AccountID: a.ID, PositionID: p.ID, OpenRequestID: o.RequestID,
-			Instrument: p.Instrument, Direction: o.Direction, OpenedAt: now,
+			Instrument: p.Instrument, Direction: o.Direction, Asset: asset, OpenedAt: now,
 		}
 		if err := s.d.Store.AgentPositions().Add(ctx, ap); err != nil && !errors.Is(err, domain.ErrConflict) {
 			problems = append(problems, fmt.Sprintf("adopting position %d failed: %v", p.ID, err))
@@ -335,4 +351,53 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 			fmt.Sprintf("eToro holds position %d ($%s) that order %s (%s) opened but that was never recorded; it is now closed like any position of cactusTrade", p.ID, p.Amount, o.RequestID, o.State))
 	}
 	return adopted, strings.Join(problems, "; ")
+}
+
+// withOwnAssets returns pf with each position's asset class as cactusTrade stored it with
+// its agent position (R96 96.10): eToro's portfolio does not say, and the crypto cap counts
+// open crypto only through it. Positions not ours stay shares (the zero value). An agent
+// position with an unknown class, or a failed read, is an error: no entry is assessed on it
+// (CLAUDE.md §2.6).
+func (s *Service) withOwnAssets(ctx context.Context, accountID string, pf domain.Portfolio) (domain.Portfolio, error) {
+	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, accountID)
+	if err != nil {
+		return pf, fmt.Errorf("reading our positions failed: %w", err)
+	}
+	asset := make(map[int64]domain.AssetClass, len(ours))
+	for _, ap := range ours {
+		if !ap.Asset.Known() {
+			return pf, fmt.Errorf("position %d has an unknown asset class (%q): no entries until it is fixed: %w", ap.PositionID, ap.Asset, domain.ErrUnavailable)
+		}
+		asset[ap.PositionID] = ap.Asset
+	}
+	out := pf
+	out.Positions = make([]domain.Position, len(pf.Positions))
+	for i, p := range pf.Positions {
+		p.Asset = asset[p.ID]
+		out.Positions[i] = p
+	}
+	return out, nil
+}
+
+// assetClassOf classifies an instrument (domain.AssetClassOf its type and exchange) from the
+// instrument cache, else from eToro's instrument metadata. ok is false when neither says
+// (no type known): the caller fails closed.
+func (s *Service) assetClassOf(ctx context.Context, a domain.Account, id domain.InstrumentID) (domain.AssetClass, bool) {
+	if in, _, err := s.d.Store.Instruments().Get(ctx, id); err == nil && in.Type != "" {
+		return in.Asset(), true
+	}
+	if s.d.Market == nil {
+		return "", false
+	}
+	ins, err := s.d.Market.Instruments(ports.WithAccount(ctx, a), []domain.InstrumentID{id})
+	if err != nil {
+		s.d.Log.WarnContext(ctx, "reading an instrument's type failed", "account", a.ID, "instrument", id, "err", err)
+		return "", false
+	}
+	for _, in := range ins {
+		if in.ID == id && in.Type != "" {
+			return in.Asset(), true
+		}
+	}
+	return "", false
 }

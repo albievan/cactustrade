@@ -19,7 +19,7 @@ var halfDay = time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
 
 // testCalendar trades every day: LSE 08:00–16:30 UTC; NYSE 14:30–21:00 UTC, but 14:30–18:00
 // on the half day; ASX 23:00–05:00 UTC (the session opening at 23:00 belongs to the next
-// UTC date, as Sydney's local date does).
+// UTC date, as Sydney's local date does); CRYPTO 01:00–22:00 UTC.
 type testCalendar struct{}
 
 func (testCalendar) Session(m domain.Market, at time.Time) (time.Time, time.Time, bool, error) {
@@ -39,6 +39,8 @@ func (testCalendar) Session(m domain.Market, at time.Time) (time.Time, time.Time
 			return day(23, 0), day(23, 0).Add(6 * time.Hour), true, nil
 		}
 		return day(0, 0).Add(-time.Hour), day(5, 0), true, nil
+	case domain.MarketCrypto: // R96: 01:00–22:00 UTC every day
+		return day(1, 0), day(22, 0), true, nil
 	}
 	return time.Time{}, time.Time{}, false, fmt.Errorf("no table for %s: %w", m, domain.ErrUnavailable)
 }

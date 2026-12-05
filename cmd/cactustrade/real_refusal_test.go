@@ -94,11 +94,14 @@ var modeSites = map[string][]string{
 		`case a.Mode == domain.ModeReal && !s.realSupervised(ctx, a):`, // S6: real skipped when not armed and nothing of ours
 	},
 	"internal/app/agent_control.go": {
-		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,  // S8 startable: no mode refused
-		`if a.Mode == domain.ModeReal && a.Tradable() {`,                // S8 startable: real only when entries may be made
-		`if err == nil && a.Mode == domain.ModeReal {`,                  // S8 resume: a real agent never resumes (OD26)
-		`if v.Mode == domain.ModeReal && !s.rt.realStartedHere(v.ID) {`, // S8 StartAgent: a person's start marks a real agent (OD26, review M2)
-		`if v.Mode == domain.ModeReal {`,                                // S8 StartAgent: a person's start marks a real agent (OD26, review M2)
+		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`, // S8 startable: no mode refused
+		`if a.Mode == domain.ModeReal && a.Tradable() {`,               // S8 startable: real only when entries may be made
+		`if err == nil && a.Mode == domain.ModeReal {`,                 // S8 resume: a real agent never resumes (OD26)
+		`if v.Mode == domain.ModeReal && !s.rt.realStartedHere(rk) {`,  // S8 StartAgent: a person's start marks a real agent (OD26, review M2; per agent kind, R96)
+		`if v.Mode == domain.ModeReal {`,                               // S8 StartAgent: a person's start marks a real agent (OD26, review M2)
+	},
+	"internal/app/crypto_control.go": {
+		`case a.Mode == domain.ModeReal:`, // R96 96.8 cryptoStartable: a real crypto agent is refused until 96.19
 	},
 	"internal/app/agent.go": {
 		`case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                       // S9 agentTickAll: eToro accounts, and Trading 212 practice accounts (R45.7: Agentable adds demo only)

@@ -168,7 +168,12 @@ func (s *Service) publishOrder(o domain.Order) { s.publish(BusOrder, o.UpdatedAt
 
 // publishAgentState announces an account's agent state that was just written.
 func (s *Service) publishAgentState(accountID string, st domain.AgentState) {
-	s.publish(BusAgentState, s.d.Clock.Now().UTC(), AgentStatus{AccountID: accountID, State: st})
+	s.publishAgentStateOf(accountID, domain.AgentShares, st)
+}
+
+// publishAgentStateOf announces the state of the account's agent of kind k.
+func (s *Service) publishAgentStateOf(accountID string, k domain.AgentKind, st domain.AgentState) {
+	s.publish(BusAgentState, s.d.Clock.Now().UTC(), AgentStatus{AccountID: accountID, Kind: k, State: st})
 }
 
 // publishPortfolio announces the supervisor's portfolio read.

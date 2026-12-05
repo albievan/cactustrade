@@ -483,3 +483,25 @@ const (
 	AgentPaused  AgentState = "paused"
 	AgentKilled  AgentState = "killed" // drawdown or manual kill: admin reset required
 )
+
+// AgentKind names one of an account's agents (owner's decision D94): the share agent and the
+// crypto agent are started, stopped and killed on their own.
+type AgentKind string
+
+// Agent kinds.
+const (
+	AgentShares AgentKind = "shares"
+	AgentCrypto AgentKind = "crypto"
+)
+
+// Valid reports whether k is one of the two agent kinds.
+func (k AgentKind) Valid() bool { return k == AgentShares || k == AgentCrypto }
+
+// Asset is the asset class the agent of kind k trades (crypto for the crypto agent, shares
+// otherwise).
+func (k AgentKind) Asset() AssetClass {
+	if k == AgentCrypto {
+		return AssetCrypto
+	}
+	return AssetShare
+}

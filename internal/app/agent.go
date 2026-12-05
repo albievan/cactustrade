@@ -491,6 +491,13 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 		return ""
 	}
+	// Open crypto positions count against the crypto cap only through the asset class
+	// cactusTrade stored with them (eToro's portfolio does not say; R96 96.10).
+	if fresh, err = s.withOwnAssets(ctx, a.ID, fresh); err != nil {
+		it.fail(StepReservations, "%v", err)
+		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
+		return ""
+	}
 	it.pass(StepReservations, fmt.Sprintf("$%s reserved by %d order(s)", res.Amount, res.Count))
 	// (8) The risk engine, on the fresh equity folded into today's risk state.
 	rs, err := s.observe(ctx, a, fresh, l, now)

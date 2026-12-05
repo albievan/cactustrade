@@ -202,6 +202,10 @@ type entryRequest struct {
 	// RequestID is the order's x-request-id when the caller chose it first (the agent writes
 	// it into the pending decision before the order row, PLAN 5.5); "" = a new one.
 	RequestID string
+	// Asset is the instrument's asset class (the zero value is a share). It is stored with the
+	// order before the send, goes into the intent (the adapter's second guard) and onto every
+	// position the order opens (R96 96.10).
+	Asset domain.AssetClass
 }
 
 // mayMutate refuses an account change for a non-eToro account (before any broker call),
@@ -414,7 +418,7 @@ func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryReque
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: no request id (the decision must be stored first): %w", domain.ErrInvalid)
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: id, AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderOpen,
+		RequestID: id, AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderOpen, Asset: r.Asset,
 		Direction: r.Direction, Instrument: r.Instrument, Amount: r.Amount,
 		Entry: r.Entry, StopLoss: r.StopLoss, TakeProfit: r.TakeProfit,
 	}, s.d.Clock.Now().UTC())
@@ -676,7 +680,7 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 	for _, e := range st.Executions {
 		ap := domain.AgentPosition{
 			AccountID: a.ID, PositionID: e.PositionID, OpenRequestID: o.RequestID,
-			Instrument: o.Instrument, Direction: o.Direction, OpenedAt: now,
+			Instrument: o.Instrument, Direction: o.Direction, Asset: o.Asset, OpenedAt: now,
 		}
 		err := s.d.Store.AgentPositions().Add(ctx, ap)
 		switch {
@@ -755,7 +759,7 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 		}
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderClose,
+		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderClose, Asset: knownAsset(ap.Asset),
 		Direction: ap.Direction, Instrument: ap.Instrument, PositionID: ap.PositionID, Reason: why,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -946,7 +950,7 @@ func (s *Service) cancelOrder(ctx context.Context, a domain.Account, target doma
 		return domain.Order{}, domain.Invalid("target", "only a pending open order with an eToro id can be cancelled")
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel,
+		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel, Asset: knownAsset(target.Asset),
 		Direction: target.Direction, Instrument: target.Instrument, TargetOrderID: target.EtoroOrderID,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -992,6 +996,16 @@ func (s *Service) cancelOrder(ctx context.Context, a domain.Account, target doma
 			return o, fmt.Errorf("executor.cancelOrder: %w", err)
 		}
 	}
+}
+
+// knownAsset is a for a close or cancel order: the asset class it copies from its position or
+// target, or the zero value when that is unknown (the store refuses an unknown class, and a
+// close must never fail for it: exits always work, CLAUDE.md §2.6).
+func knownAsset(a domain.AssetClass) domain.AssetClass {
+	if a.Known() {
+		return a
+	}
+	return ""
 }
 
 // setRealStarted marks (or clears) a real account's agent as started by hand in this process.

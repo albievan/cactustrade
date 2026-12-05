@@ -15,6 +15,23 @@ import (
 func agentStateKey(accountID string) string { return "agent.state." + accountID }
 func riskLimitsKey(accountID string) string { return "risk.limits." + accountID }
 
+// agentStateKeyOf is the state key of the account's agent of kind k: the share agent keeps
+// the key it always had (no data migration), the crypto agent has its own (D94).
+func agentStateKeyOf(accountID string, k domain.AgentKind) string {
+	if k == domain.AgentCrypto {
+		return "agent.crypto.state." + accountID
+	}
+	return agentStateKey(accountID)
+}
+
+// agentSinceKeyOf is agentSinceKey for the agent of kind k.
+func agentSinceKeyOf(accountID string, k domain.AgentKind) string {
+	if k == domain.AgentCrypto {
+		return "agent.crypto.since." + accountID
+	}
+	return agentSinceKey(accountID)
+}
+
 // limitsJSON is how the limits are stored (durations in seconds, money in cents).
 type limitsJSON struct {
 	TradingBudget      int64  `json:"tradingBudgetCents"`
@@ -30,6 +47,9 @@ type limitsJSON struct {
 	// MinOrderValue and T212Fractional are Trading 212's (R45); absent (0, off) on eToro.
 	MinOrderValue  int64 `json:"minOrderValueCents,omitempty"`
 	T212Fractional bool  `json:"t212Fractional,omitempty"`
+	// MaxCrypto is the crypto cap (R96, D93); absent in limits stored before crypto: 0, no
+	// crypto.
+	MaxCrypto int64 `json:"maxCryptoBp,omitempty"`
 }
 
 func toLimitsJSON(l domain.RiskLimits) limitsJSON {
@@ -39,6 +59,7 @@ func toLimitsJSON(l domain.RiskLimits) limitsJSON {
 		NoEntryBeforeClose: int64(l.NoEntryBeforeClose / time.Second), FlattenBeforeClose: int64(l.FlattenBeforeClose / time.Second),
 		MaxPortfolioAge: int64(l.MaxPortfolioAge / time.Second), MaxQuoteAge: int64(l.MaxQuoteAge / time.Second),
 		MaxShort: ptrTo(int64(l.MaxShort)), MinOrderValue: int64(l.MinOrderValue), T212Fractional: l.T212Fractional,
+		MaxCrypto: int64(l.MaxCrypto),
 	}
 }
 
@@ -52,6 +73,7 @@ func (j limitsJSON) domain() domain.RiskLimits {
 		FlattenBeforeClose: time.Duration(j.FlattenBeforeClose) * time.Second,
 		MaxPortfolioAge:    time.Duration(j.MaxPortfolioAge) * time.Second, MaxQuoteAge: time.Duration(j.MaxQuoteAge) * time.Second,
 		MaxShort: domain.HardMaxShort, MinOrderValue: domain.Cents(j.MinOrderValue), T212Fractional: j.T212Fractional,
+		MaxCrypto: domain.BasisPoints(j.MaxCrypto),
 	}
 	if j.MaxShort != nil {
 		l.MaxShort = domain.BasisPoints(*j.MaxShort)
@@ -66,7 +88,12 @@ func agentSinceKey(accountID string) string { return "agent.since." + accountID 
 // agentSince is when the agent entered its current state (zero when unknown, e.g. a state
 // stored before this was recorded, or never started).
 func (s *Service) agentSince(ctx context.Context, accountID string) time.Time {
-	v, err := s.d.Store.Settings().Get(ctx, agentSinceKey(accountID))
+	return s.agentSinceOf(ctx, accountID, domain.AgentShares)
+}
+
+// agentSinceOf is agentSince for the agent of kind k.
+func (s *Service) agentSinceOf(ctx context.Context, accountID string, k domain.AgentKind) time.Time {
+	v, err := s.d.Store.Settings().Get(ctx, agentSinceKeyOf(accountID, k))
 	if err != nil {
 		return time.Time{}
 	}
@@ -78,7 +105,12 @@ func (s *Service) agentSince(ctx context.Context, accountID string) time.Time {
 }
 
 func (s *Service) agentState(ctx context.Context, accountID string) domain.AgentState {
-	st, err := s.readAgentState(ctx, accountID)
+	return s.agentStateOf(ctx, accountID, domain.AgentShares)
+}
+
+// agentStateOf is agentState for the agent of kind k.
+func (s *Service) agentStateOf(ctx context.Context, accountID string, k domain.AgentKind) domain.AgentState {
+	st, err := s.readAgentStateOf(ctx, accountID, k)
 	if err != nil {
 		s.d.Log.WarnContext(ctx, "reading the agent state failed; treating it as stopped", "err", err)
 		return domain.AgentStopped
@@ -91,7 +123,12 @@ func (s *Service) agentState(ctx context.Context, accountID string) domain.Agent
 // mistake an unreadable state for a stopped agent (the data reset's checks) use it and
 // refuse on error (CLAUDE.md §2.6: fail closed).
 func (s *Service) readAgentState(ctx context.Context, accountID string) (domain.AgentState, error) {
-	v, err := s.d.Store.Settings().Get(ctx, agentStateKey(accountID))
+	return s.readAgentStateOf(ctx, accountID, domain.AgentShares)
+}
+
+// readAgentStateOf is readAgentState for the agent of kind k.
+func (s *Service) readAgentStateOf(ctx context.Context, accountID string, k domain.AgentKind) (domain.AgentState, error) {
+	v, err := s.d.Store.Settings().Get(ctx, agentStateKeyOf(accountID, k))
 	if errors.Is(err, domain.ErrNotFound) {
 		return domain.AgentStopped, nil
 	}
@@ -260,7 +297,8 @@ func (s *Service) limitsChangeable(ctx context.Context, accountID string) error 
 }
 
 // limitsBlocked applies limitsChangeable's rules and returns, besides its error, the reason
-// for people ("" with a nil error = the limits can change).
+// for people ("" with a nil error = the limits can change). Both agents must be stopped (the
+// share agent is checked first, with the messages it always had; R96 96.8).
 func (s *Service) limitsBlocked(ctx context.Context, accountID string) (string, error) {
 	v, err := s.d.Store.Settings().Get(ctx, agentStateKey(accountID))
 	switch {
@@ -278,14 +316,38 @@ func (s *Service) limitsBlocked(ctx context.Context, accountID string) (string, 
 		return fmt.Sprintf("Stop the agent to change the limits (it is %s)", st),
 			fmt.Errorf("stop the agent before changing the limits (it is %s): %w", st, domain.ErrConflict)
 	}
+	return s.cryptoLimitsBlocked(ctx, accountID)
+}
+
+// cryptoLimitsBlocked is limitsBlocked for the crypto agent: an unreadable state refuses, a
+// killed crypto agent needs its reset first, any other state but stopped needs a stop.
+func (s *Service) cryptoLimitsBlocked(ctx context.Context, accountID string) (string, error) {
+	v, err := s.d.Store.Settings().Get(ctx, agentStateKeyOf(accountID, domain.AgentCrypto))
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		v = string(domain.AgentStopped)
+	case err != nil:
+		return "The crypto agent's state could not be read; try again in a moment",
+			fmt.Errorf("reading the crypto agent state: %w: %w", err, domain.ErrUnavailable)
+	}
+	st := domain.AgentState(v)
+	if st == domain.AgentKilled || s.rt.killLatched(cryptoLatchKey(accountID)) {
+		return msgLimitsCryptoKilled, fmt.Errorf("the crypto agent was killed: an admin must reset it before the limits can change: %w", domain.ErrConflict)
+	}
+	if st != domain.AgentStopped {
+		return fmt.Sprintf("Stop the crypto agent to change the limits (it is %s)", st),
+			fmt.Errorf("stop the crypto agent before changing the limits (it is %s): %w", st, domain.ErrConflict)
+	}
 	return "", nil
 }
 
 // The reasons for people why the caller cannot change the limits (PLAN 6.14).
 const (
-	msgLimitsKilled     = "The kill switch is on: an admin must reset it on the dashboard before the limits can change"
-	msgLimitsNotOwner   = "Only the account's owner can change its limits"
-	msgLimitsNotSession = "The limits can only be changed in the web UI, not with an API key"
+	msgLimitsKilled = "The kill switch is on: an admin must reset it on the dashboard before the limits can change"
+	// msgLimitsCryptoKilled: the crypto agent was killed (R96 96.9).
+	msgLimitsCryptoKilled = "The crypto agent was killed: an admin must reset it before the limits can change"
+	msgLimitsNotOwner     = "Only the account's owner can change its limits"
+	msgLimitsNotSession   = "The limits can only be changed in the web UI, not with an API key"
 )
 
 // RiskLimitsView is the current account's limits with whether the caller may change them now.
