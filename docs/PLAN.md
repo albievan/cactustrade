@@ -94,6 +94,12 @@ shape the system, in `docs/adr/`.
 | D84 | **Long exits at no loss** (owner, 2026-12-05: "For the long investments only close if no money will be lost and comply to the rules set"; asked whether to hold losing longs overnight, the owner chose "Hold losing longs overnight" — written consent to amend CLAUDE.md §2.3/§7 for eToro longs). The session rule closes an eToro long only at unrealised P&L ≥ 0; at a loss it is held with its stop past the close and closed once back to no loss while its market trades; never closed while its market is shut. Shorts and Trading 212 unchanged; kill switch, force close, stop and shape checks, unknown session unchanged. ADR-010. | `internal/domain/exits.go` |
 | D85 | **Long-exit lever** (owner, 2026-12-05: "Only hold it overnight if there will be a loss but close if break even. Add a lever where i can either keep open or close it even if it means a loss i.e keep the existing but allow the user to override the rule"). Break-even (P&L ≥ 0) closes. Per eToro account: hold a long at a loss (D84, the default) or close it even at a loss (the rule before D84); the owner changes it at any time in the web UI, audited and announced; not a risk limit. ADR-010. | `internal/app/long_exits.go` |
 | D86 | **Hold losing longs on Trading 212 practice too** (owner, 2026-12-05: "I don't see 'Longs at a loss at the close' when i go to t212"). D84 and the D85 lever apply to Trading 212 practice accounts; the sell stop (GOOD_TILL_CANCEL) stays; a stop found gone is sold at once (T212-h, unchanged). ADR-010. | `internal/app/t212_supervisor.go` |
+| D87 | **Crypto: demo first, long only** (owner, 2026-12-05, R96 DC1 "demo first", DC2 "long only": written consent to widen CLAUDE.md §2.3 from shares to shares and crypto on eToro). A crypto trade is the coin itself: `buy` + `real` + x1, never a CFD, never short. Demo accounts first. | R96 |
+| D88 | **Crypto session 01:00–22:00 UTC, every day** (owner, DC3 "(a) 01:00-22:00 UTC weekends and weekdays"). Entries only inside it; flattened before 22:00 UTC like a share session (the risk day starts at 22:00 UTC). | R96 |
+| D89 | **Crypto exits like shares** (owner, DC4 "same as shares"): D84 no-loss exits and the D85 lever apply; the stop is always on. | R96 |
+| D90 | **Crypto stops sized from volatility** (owner, DC6 "agree"): a stop on every crypto entry, from ATR, inside eToro's bounds; the amount cut so the loss to the stop stays within the per-trade risk limit. | R96 |
+| D91 | **A crypto watchlist** (owner, DC7 "add a crypto watch list and must work the same as the stock watch list i.e. ask and search"): its own list per account, with the same search and Ask as the share watchlist, limited to crypto instruments. | R96 |
+| D92 | **Crypto lever, demo and real** (owner, DC8 "add a lever to switch crypto trading on and off for real money and demo … 1. there must be at least one coin in the watch list and 2. the lever to trade with crypto must be switched on"). Per account, off by default; crypto is traded only when the lever is on AND the crypto watchlist has at least one coin. On a real account every existing real-money condition still applies as well (`RealConsentFor`, the armed gate, `CACTUSTRADE_REAL_TRADING=on`, an agent started by a person, a fresh permit per entry). | R96 |
 
 ### Dependencies (phase 1)
 
@@ -3108,7 +3114,14 @@ needs the owner's written decisions DC1–DC8 first.
 | CU7 | Costs: spread, markup, overnight/weekend fees on a real crypto buy | `POST /api/v2/trading/info/costs` what-if |
 | CU8 | Candle intervals and history depth for crypto (24/7 bars, no gaps at the close) | the candles endpoint cactusTrade uses |
 
-### Decisions the owner must make
+### Owner's answers (2026-12-05) → D87–D92
+
+DC1 demo first (D87) · DC2 long only (D87) · DC3 01:00–22:00 UTC every day (D88) · DC4 same as
+shares (D89) · DC5 "share of the trading budget" (cap to be confirmed, below) · DC6 agree (D90) ·
+DC7 a crypto watchlist with search and Ask (D91) · DC8 a demo-and-real lever; crypto trades only
+with the lever on and ≥ 1 coin on the crypto watchlist (D92).
+
+### Decisions the owner was asked to make
 
 | ID | Question | Recommendation |
 |---|---|---|
@@ -3133,12 +3146,12 @@ green after each.
 | 96.3 | Eligibility for crypto: a `real` / `long` / x1 `leverageConfigs` entry, `allowOpenPosition`, min exposure; no short for crypto (DC2) | `TestCryptoEligibility*` with recorded fixtures | `internal/adapters/etoro/` |
 | 96.4 | Order shape: none new. The long shape (`buy` + `real` + x1) is reused; `orderShape` refuses `sellShort` on a crypto instrument | `TestCryptoNoShort`; allowlist test unchanged | `internal/adapters/etoro/` |
 | 96.5 | Deny list: `/api/v1/balances/crypto`, the transfer group, the Partners crypto deposit and withdraw paths named in the deny-list test (they must never appear in the client) | `allowlist_test.go` extended | `internal/adapters/etoro/allowlist_test.go`, `docs/etoro-api.md` |
-| 96.6 | Calendar: a `CRYPTO` market with the owner's session (DC3), weekends per DC3, the 22:00 UTC risk day unchanged | `TestCryptoSession*` | `internal/adapters/calendar/` |
+| 96.6 | Calendar: a `CRYPTO` market open 01:00–22:00 UTC every day (D88), flattened before 22:00 UTC; the risk day unchanged | `TestCryptoSession*` | `internal/adapters/calendar/` |
 | 96.7 | Risk: crypto cap (DC5) over open + pending, required stop (DC6), volatility-sized amount, cash and budget checks unchanged | property test: random books never exceed the cap, every crypto entry has a stop below its rate, no crypto short | `internal/domain/risk*.go` |
 | 96.8 | Signal model and reviewer: crypto bars (24/7), the regime model trained per asset class; the LLM prompt names the asset class; it still only shrinks or rejects | `TestCryptoSignal*`; reviewer tests | `internal/domain/`, `internal/app/agent.go` |
 | 96.9 | Costs gate: the what-if costs (CU7) must be below the expected move, or no entry | `TestCryptoCostGate` | `internal/app/agent.go` |
-| 96.10 | Per-account crypto switch (owner, web session, audited; off by default) and the crypto cap shown on Risk limits; real accounts refused (DC8) | `TestCryptoSwitch*`, web tests | `internal/app/`, OpenAPI, web |
-| 96.11 | Watchlist and dashboard: crypto instruments labelled, invested-by-exchange shows "Crypto", held-past-close tile covers crypto | web tests | `web/src/` |
+| 96.10 | Per-account crypto lever (D92: owner, web session, audited, off by default, demo and real; on a real account all real-money conditions still apply) and the crypto cap on Risk limits; crypto entries only with the lever on and ≥ 1 coin on the crypto watchlist | `TestCryptoSwitch*`, web tests | `internal/app/`, OpenAPI, web |
+| 96.11 | Crypto watchlist (D91): its own list, search and Ask limited to crypto, same UI as the share watchlist; dashboard: crypto instruments labelled, invested-by-exchange shows "Crypto", held-past-close tile covers crypto | web tests | `web/src/` |
 | 96.12 | Docs: CLAUDE.md §2 (the owner's DC1/DC2 wording), ADR-011 crypto, ARCHITECTURE, RUNBOOK; then a demo run reviewed by the owner before any real step | review by the `reviewer` agent; `make test-int` | docs |
 
 ### Risks
