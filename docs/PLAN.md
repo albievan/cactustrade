@@ -100,6 +100,8 @@ shape the system, in `docs/adr/`.
 | D90 | **Crypto stops sized from volatility** (owner, DC6 "agree"): a stop on every crypto entry, from ATR, inside eToro's bounds; the amount cut so the loss to the stop stays within the per-trade risk limit. | R96 |
 | D91 | **A crypto watchlist** (owner, DC7 "add a crypto watch list and must work the same as the stock watch list i.e. ask and search"): its own list per account, with the same search and Ask as the share watchlist, limited to crypto instruments. | R96 |
 | D92 | **Crypto lever, demo and real** (owner, DC8 "add a lever to switch crypto trading on and off for real money and demo … 1. there must be at least one coin in the watch list and 2. the lever to trade with crypto must be switched on"). Per account, off by default; crypto is traded only when the lever is on AND the crypto watchlist has at least one coin. On a real account every existing real-money condition still applies as well (`RealConsentFor`, the armed gate, `CACTUSTRADE_REAL_TRADING=on`, an agent started by a person, a fresh permit per entry). | R96 |
+| D93 | **Crypto cap set per account** (owner, 2026-12-05, DC5: "A % I set per account"). A crypto cap on Risk limits (open + pending crypto ≤ the cap × the trading budget), a hard limit like the 25 % short cap, part of the risk limits (presets and the limits lock apply). | R96 |
+| D94 | **Crypto has its own agent** (owner, 2026-12-05: "make sure that the crypto trading has it's own agent this will allow me to stop/kill the crypto agent if needed"). Per account a crypto agent separate from the share agent: started, stopped and killed on its own; its kill closes only crypto positions; the account's kill switch still stops both. | R96 |
 
 ### Dependencies (phase 1)
 
@@ -351,7 +353,7 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R93 | **Held trades tile** (owner, 2026-12-05: "Add a tile on the dashboard to show any trades being held and not closed. I want to see the invested value and the current value and the loss value in the tile. I also want to know how long the trades are held for"). `LivePosition.held` (`domain.HeldPastClose`: ours, a long whose market is shut now or that was opened before the current session); the dashboard's "Held past the close" tile lists each with invested, now worth (invested + P&L), loss or gain and held for (since it opened), and the totals. | `internal/domain/exits.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestHeldPastClose`, `TestLiveSnapshot`, `TestOrderInvestedInTheContract`, web `LiveStats.test.tsx` | done (2026-12-05; version 0.16.0) |
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
 | R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
-| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. No code until the owner settles DC1–DC8 and approves. | `docs/PLAN.md` | — | planned (2026-12-05), waiting for the owner |
+| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | in progress |
 
 ### R75 — Web and trader services (D65–D74, proposed 2026-12-02; waits for the owner's go-ahead)
 
@@ -3101,7 +3103,10 @@ needs the owner's written decisions DC1–DC8 first.
   close and SL/TP endpoints apply. **No new API path is needed.**
 - **Trading 212: no.** Its public API offers shares and ETFs only; crypto stays out of scope.
 
-### What the eToro docs do not say (verify on the demo account before any code relies on it)
+### What the eToro docs do not say — settled 2026-12-05 (read-only demo probe; `docs/etoro-api.md` § Crypto)
+
+CU1 `type: Crypto`, exchange 8 · CU2 real x1 long offered (cfd x2/x5 must never be used) · CU3 open until the first demo crypto trade (the post-fill check covers it) · CU4 no short offered · CU5 open at the weekend · CU6 **a crypto stop must be ≥ 10 % below entry** (shares 0 %), fractional units · CU7 ≈1 % transaction fee each way, no overnight fee · CU8 24/7 candles.
+
 
 | ID | Unknown | How to settle it (read-only, demo keys) |
 |---|---|---|
@@ -3117,7 +3122,7 @@ needs the owner's written decisions DC1–DC8 first.
 ### Owner's answers (2026-12-05) → D87–D92
 
 DC1 demo first (D87) · DC2 long only (D87) · DC3 01:00–22:00 UTC every day (D88) · DC4 same as
-shares (D89) · DC5 "share of the trading budget" (cap to be confirmed, below) · DC6 agree (D90) ·
+shares (D89) · DC5 a cap the owner sets per account (D93) · its own crypto agent (D94) · DC6 agree (D90) ·
 DC7 a crypto watchlist with search and Ask (D91) · DC8 a demo-and-real lever; crypto trades only
 with the lever on and ≥ 1 coin on the crypto watchlist (D92).
 

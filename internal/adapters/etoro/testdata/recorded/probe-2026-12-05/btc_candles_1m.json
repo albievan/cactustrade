@@ -1,0 +1,42 @@
+{
+  "candles": [
+    {
+      "candles": [
+        {
+          "close": 43389.69,
+          "fromDate": "2026-12-05T14:20:00Z",
+          "high": 43405.33,
+          "instrumentID": 100000,
+          "low": 43323.69,
+          "open": 43374.67,
+          "volume": null
+        },
+        {
+          "close": 43367.42,
+          "fromDate": "2026-12-05T14:19:00Z",
+          "high": 43510.51,
+          "instrumentID": 100000,
+          "low": 43212.32,
+          "open": 43216.55,
+          "volume": null
+        },
+        {
+          "close": 43221.63,
+          "fromDate": "2026-12-05T14:18:00Z",
+          "high": 43385.16,
+          "instrumentID": 100000,
+          "low": 43221.63,
+          "open": 43317.54,
+          "volume": null
+        }
+      ],
+      "instrumentId": 100000,
+      "rangeClose": 43221.63,
+      "rangeHigh": 43510.51,
+      "rangeLow": 43212.32,
+      "rangeOpen": 43374.67,
+      "volume": 0.0
+    }
+  ],
+  "interval": "OneMinute"
+}

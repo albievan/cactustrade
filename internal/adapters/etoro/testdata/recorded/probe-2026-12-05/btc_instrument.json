@@ -1,0 +1,20 @@
+{
+  "pagination": {
+    "hasNext": false,
+    "nextPageToken": "redacted",
+    "pageSize": 100
+  },
+  "results": [
+    {
+      "displayName": "Bitcoin",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F0AF32",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100000/100000_F0AF32_F7F7F7.svg"
+      },
+      "instrumentId": 100000,
+      "symbol": "BTC",
+      "type": "Crypto"
+    }
+  ]
+}

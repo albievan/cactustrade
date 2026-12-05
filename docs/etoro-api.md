@@ -329,3 +329,18 @@ shared by eToro's watchlist GETs). Query: `itemsPerPageForSingle` (1–1000, def
 (Static|Dynamic|RecentlyInvested|Default), isDefault, totalItems, items:[{itemId, itemType
 (Instrument|Person), itemRank, market{symbolName, exchangeId, …}}]}], exception?}`. `itemId` of an
 `Instrument` item is the eToro instrumentId. No other watchlist path is allowlisted.
+
+## Crypto (R96, verified 2026-12-05 with the demo keys, read only: `etoro-probe` BTC, ETH, AAPL)
+
+Recorded answers: `internal/adapters/etoro/testdata/recorded/probe-2026-12-05/` (sanitised).
+
+| ID | Fact |
+|---|---|
+| CU1 | Search and instruments answer `"type":"Crypto"` for coins (BTC 100000, ETH 100001, BCH 100002; coin/fiat pairs such as BTCEUR 100109 and coin/coin pairs such as BTCXLM are also `Crypto`). All on `exchangeId` 8. A BTC search also returns ETFs, indices and shares about bitcoin (IBIT, Crypto10, ABTC…), which stay non-crypto. |
+| CU2 | Eligibility offers a `long` / `real` / `[1]` config (the coin itself, x1, `isPotential: false`, `minPositionAmount` 10) and a separate `long` / `cfd` / `[2,5]` config (must never be used). |
+| CU3 | Not yet seen: the position's `settlementTypeID` after a crypto buy. The existing post-fill check (anything other than Real Asset is closed at once) covers it; settled by the first demo crypto trade. |
+| CU4 | No short: there is no `short` config at all for BTC or ETH. |
+| CU5 | `allowOpenPosition: true` on a Saturday; `allowEntryOrders` / `allowExitOrders` are `false` (those are for orders queued while a market is shut, which cactusTrade never sends). Rates are `realtime` at the weekend. |
+| CU6 | **`minStopLossPercentage: 10`** on the real x1 config (AAPL, BARC.L, CBA.ASX: 0): a crypto stop must be at least 10 % below the entry rate. `maxStopLossPercentage` 100. `unitsQuantityType: fractional`, `maxUnitsPerOrder` 41 (BTC), `minPositionExposure` 10, `tradeUnitType: units`. |
+| CU7 | Costs of a $100 long: `transactionFee` 0.99 USD (≈1 %), `markup` 0, `marketSpread` 0.01 (ETH), `overnightFee` 0. The rates spread is a cent or a few cents. |
+| CU8 | One-minute and one-day candles at the weekend, every minute and every day (24/7). Volume is `null` / 0. BTC moved 59 091 → 43 271 (−27 %) between 3 and 5 December on these candles. |

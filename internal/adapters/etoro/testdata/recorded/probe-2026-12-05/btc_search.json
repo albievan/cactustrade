@@ -1,0 +1,220 @@
+{
+  "results": [
+    {
+      "displayName": "Bitcoin",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F0AF32",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100000/100000_F0AF32_F7F7F7.svg"
+      },
+      "instrumentId": 100000,
+      "symbol": "BTC",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin Cash",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#4CCA47",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100002/100002_4CCA47_F7F7F7.svg"
+      },
+      "instrumentId": 100002,
+      "symbol": "BCH",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "iShares Bitcoin Trust",
+      "exchangeId": 4,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/1367/150x150.png"
+      },
+      "instrumentId": 1367,
+      "symbol": "IBIT",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Crypto 10 Index",
+      "exchangeId": 3,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/624/150x150.png"
+      },
+      "instrumentId": 624,
+      "symbol": "Crypto10",
+      "type": "Indices"
+    },
+    {
+      "displayName": "CoinShares Bitcoin ETP",
+      "exchangeId": 38,
+      "image": {
+        "backgroundColor": "#D2FD27",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/3273/3273_D2FD27_2C2C2C.svg"
+      },
+      "instrumentId": 3273,
+      "symbol": "BITC.DE",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Bitcoin/Euro",
+      "exchangeId": 8,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100109/150x150.png"
+      },
+      "instrumentId": 100109,
+      "symbol": "BTCEUR",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "American Bitcoin Corp",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/14384/14384_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 14384,
+      "symbol": "ABTC",
+      "type": "Stocks"
+    },
+    {
+      "displayName": "iShares Bitcoin Premium Income ETF",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#72CA33",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/16014/16014_72CA33_F7F7F7.svg"
+      },
+      "instrumentId": 16014,
+      "symbol": "BITA",
+      "type": "ETF"
+    },
+    {
+      "displayName": "ARK 21Shares Bitcoin ETF",
+      "exchangeId": 20,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/1369/150x150.png"
+      },
+      "instrumentId": 1369,
+      "symbol": "ARKB",
+      "type": "ETF"
+    },
+    {
+      "displayName": "CoinShares Bitcoin Mining UCITS ETF",
+      "exchangeId": 38,
+      "image": {
+        "backgroundColor": "#00154E",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/15670/15670_00154E_F7F7F7.svg"
+      },
+      "instrumentId": 15670,
+      "symbol": "MINE.DE",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Grayscale Bitcoin Mini Trust",
+      "exchangeId": 5,
+      "image": {
+        "backgroundColor": "#2E234B",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/12220/12220_F7F7F7_2E234B.svg"
+      },
+      "instrumentId": 12220,
+      "symbol": "BTC.US",
+      "type": "ETF"
+    },
+    {
+      "displayName": "21Shares Bitcoin ETP",
+      "exchangeId": 38,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/3281/3281_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 3281,
+      "symbol": "2BTC.DE",
+      "type": "ETF"
+    },
+    {
+      "displayName": "BTCS Inc",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#2C2C2C",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/14376/14376_2C2C2C_F7F7F7.svg"
+      },
+      "instrumentId": 14376,
+      "symbol": "BTCS",
+      "type": "Stocks"
+    },
+    {
+      "displayName": "CoinShares ETF Trust CoinShares Bitcoin Mining and Digital Power ETF",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#D0FF25",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/16037/16037_D0FF25_2C2C2C.svg"
+      },
+      "instrumentId": 16037,
+      "symbol": "WGMI",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Bitcoin / Australian Dollar",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100154/100154_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100154,
+      "symbol": "BTCAUD",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin / Canadian Dollar",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100156/100156_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100156,
+      "symbol": "BTCCAD",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin / Japanese Yen",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100122/100122_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100122,
+      "symbol": "BTCJPY",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin / Pound ",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100118/100118_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100118,
+      "symbol": "BTCGBP",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin / Stellar ",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100140/100140_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100140,
+      "symbol": "BTCXLM",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Bitcoin / Swiss Franc",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100157/100157_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100157,
+      "symbol": "BTCCHF",
+      "type": "Crypto"
+    }
+  ]
+}

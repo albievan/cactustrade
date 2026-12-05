@@ -1,0 +1,27 @@
+{
+  "costs": [
+    {
+      "costType": "transactionFee",
+      "currency": "USD",
+      "value": 0.99
+    },
+    {
+      "costType": "markup",
+      "currency": "USD",
+      "value": 0.0
+    },
+    {
+      "costType": "marketSpread",
+      "currency": "USD",
+      "value": 0.01
+    },
+    {
+      "costType": "overnightFee",
+      "currency": "USD",
+      "value": 0.0
+    }
+  ],
+  "instrumentId": 100001,
+  "lastUpdated": "2026-12-05T14:20:10.4795703Z",
+  "symbol": "ETH"
+}

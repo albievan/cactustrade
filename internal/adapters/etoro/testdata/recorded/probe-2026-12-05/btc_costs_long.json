@@ -1,0 +1,22 @@
+{
+  "costs": [
+    {
+      "costType": "transactionFee",
+      "currency": "USD",
+      "value": 0.99
+    },
+    {
+      "costType": "markup",
+      "currency": "USD",
+      "value": 0.0
+    },
+    {
+      "costType": "overnightFee",
+      "currency": "USD",
+      "value": 0.0
+    }
+  ],
+  "instrumentId": 100000,
+  "lastUpdated": "2026-12-05T14:20:09.28758Z",
+  "symbol": "BTC"
+}

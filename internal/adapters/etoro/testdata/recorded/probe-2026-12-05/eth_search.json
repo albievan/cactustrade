@@ -1,0 +1,219 @@
+{
+  "results": [
+    {
+      "displayName": "Ethereum",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#2C2C2C",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100001/100001_2C2C2C_F7F7F7.svg"
+      },
+      "instrumentId": 100001,
+      "symbol": "ETH",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethena",
+      "exchangeId": 8,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100434/150x150.png"
+      },
+      "instrumentId": 100434,
+      "symbol": "ENA",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Classic",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#178844",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100007/100007_178844_F7F7F7.svg"
+      },
+      "instrumentId": 100007,
+      "symbol": "ETC",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ether.fi",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#8165F5",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100010/100010_8165F5_F7F7F7.svg"
+      },
+      "instrumentId": 100010,
+      "symbol": "ETHFI",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Name Service",
+      "exchangeId": 8,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100089/150x150.png"
+      },
+      "instrumentId": 100089,
+      "symbol": "ENS",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Crypto 10 Index",
+      "exchangeId": 3,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/624/150x150.png"
+      },
+      "instrumentId": 624,
+      "symbol": "Crypto10",
+      "type": "Indices"
+    },
+    {
+      "displayName": "iShares Ethereum Trust ETF",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#FFCE00",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/12152/12152_FFCE00_2C2C2C.svg"
+      },
+      "instrumentId": 12152,
+      "symbol": "ETHA.US",
+      "type": "ETF"
+    },
+    {
+      "displayName": "CoinShares Physical Staked Ethereum",
+      "exchangeId": 38,
+      "image": {
+        "backgroundColor": "#00154E",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/14234/14234_00154E_F7F7F7.svg"
+      },
+      "instrumentId": 14234,
+      "symbol": "CETH.DE",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Ethereum/Euro",
+      "exchangeId": 8,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100110/150x150.png"
+      },
+      "instrumentId": 100110,
+      "symbol": "ETHEUR",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethos Technologies Inc",
+      "exchangeId": 4,
+      "image": {
+        "backgroundColor": "#06594F",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/15201/15201_06594F_F7F7F7.svg"
+      },
+      "instrumentId": 15201,
+      "symbol": "LIFE",
+      "type": "Stocks"
+    },
+    {
+      "displayName": "BetaShares Ethical Diversified High Growth ETF",
+      "exchangeId": 31,
+      "image": {
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/16665/150x150.png"
+      },
+      "instrumentId": 16665,
+      "symbol": "DZZF.ASX",
+      "type": "ETF"
+    },
+    {
+      "displayName": "Ethan Allen Interiors Inc",
+      "exchangeId": 5,
+      "image": {
+        "backgroundColor": "#2C2C2C",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/9982/9982_2C2C2C_F7F7F7.svg"
+      },
+      "instrumentId": 9982,
+      "symbol": "ETD",
+      "type": "Stocks"
+    },
+    {
+      "displayName": "Ethereum / Bitcoin",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100133/100133_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100133,
+      "symbol": "ETHBTC",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum / Chinese yuan",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100224/100224_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100224,
+      "symbol": "ETHCNH",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum / Pound ",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100117/100117_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100117,
+      "symbol": "ETHGBP",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum / Stellar ",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100131/100131_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100131,
+      "symbol": "ETHXLM",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Classic / Australian Dollar",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100170/100170_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100170,
+      "symbol": "ETCAUD",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Classic / Canadian Dollar",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100172/100172_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100172,
+      "symbol": "ETCCAD",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Classic / Euro",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100168/100168 _F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100168,
+      "symbol": "ETCEUR",
+      "type": "Crypto"
+    },
+    {
+      "displayName": "Ethereum Classic / Japanese Yen ",
+      "exchangeId": 8,
+      "image": {
+        "backgroundColor": "#F7F7F7",
+        "uri": "https://etoro-cdn.etorostatic.com/market-avatars/100174/100174_F7F7F7_2C2C2C.svg"
+      },
+      "instrumentId": 100174,
+      "symbol": "ETCJPY",
+      "type": "Crypto"
+    }
+  ]
+}
