@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { api, type SystemStatus } from "./api";
 
 // The trading mode of the account the user is working on comes from the server and is
-// painted on <body data-mode=…> so every page shows demo (teal) or real money (red).
+// painted on <body data-mode=…> so every page shows demo (a blue header) or real money (a cactus-green
+// header and frame, R89).
 // failed says that the latest status read failed: the real-trading state is then unknown
 // (the banner says so; it never reads a failure as "not armed").
 interface ModeValue { status: SystemStatus | null; failed: boolean; refresh: () => Promise<void>; app: AppVersion | null }
