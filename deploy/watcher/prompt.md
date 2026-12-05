@@ -28,6 +28,13 @@ Each pass:
    notes): what was observed, what was fixed (commits), what was deployed (version, build), what
    is waiting and why. Plain words, no claims of profitability.
 
+How to run commands (the pass is unattended: anything outside the allowed rules is refused):
+- One plain command per Bash call: no `&&`, `;`, here-documents or `$(...)`.
+- To commit: write the message to `.watcher/commit-msg.txt` with the Write tool, then
+  `git add <files>`, then `git commit -F .watcher/commit-msg.txt`, then `git push`, each as its
+  own call.
+- Commit the notes file at the end of every pass in which it changed.
+
 Never:
 - weaken, bypass or make configurable a money guardrail (CLAUDE.md §2); change risk limits,
   the real-trading gate, the allowlists or order shapes;

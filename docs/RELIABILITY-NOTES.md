@@ -107,6 +107,11 @@ Rules for this work (CLAUDE.md applies in full):
   in a US-locale container ("Dec 4"); the assertion now accepts either order. With those,
   every `make check` step passes in the container (Go, MariaDB tests, audit, contracts, web).
 
+### 2026-12-05 14:05 UTC — hourly pass
+- Quiet: healthy (up 25 min since the restart), not trading. Only the restart's expected
+  REAL_TRADING=on warning and two TLS handshake warnings (candidate 2). No errors. Nothing
+  committed or waiting to deploy. Next 6-hour summary is due after 14:20.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
