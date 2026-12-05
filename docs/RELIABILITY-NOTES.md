@@ -19,6 +19,7 @@ Rules for this work (CLAUDE.md applies in full):
 |---|---|
 | 2026-12-05 02:00 | Start of watching (below) |
 | 2026-12-05 08:20 | 02:00–08:20: quiet weekend; disk full blocked Docker; nothing fixed or deployed |
+| 2026-12-05 15:07 | 08:20–15:07: quiet weekend; Docker restarted 13:40; two test fixes; nothing deployed |
 
 ## Log of observations
 
@@ -120,6 +121,15 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-05 14:07 UTC — hourly pass (third look)
 - Same picture: healthy, not trading, no errors; only the 401 polling (candidate 5) and one TLS
   warning. Nothing to fix or deploy. 6-hour summary not yet due (due after 14:20).
+
+### 2026-12-05 15:07 UTC — hourly pass and 6-hour summary
+- Quiet: healthy, not trading, no errors. Only the 401 polling (candidate 5) and TLS handshake
+  warnings (candidate 2). Backup, history sync fine. Nothing to deploy.
+- Summary 08:20–15:07 (full text in `.watcher/summaries/20261205T150708Z.md`): markets shut, no
+  trades; Docker Desktop restarted at 13:40 after the owner freed disk; two test fixes committed
+  (R96 plan wording, locale-dependent date test); nothing deployed, 0.17.0 (build 176) still
+  running. Open: candidates 1–5, none touching a guardrail. Waiting for the owner: the watcher's
+  two tokens. No trades expected before Monday 2026-12-07.
 
 ## Improvement candidates
 
