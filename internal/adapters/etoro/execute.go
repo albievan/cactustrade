@@ -166,12 +166,18 @@ type openRequest struct {
 }
 
 // openBody builds the body for an intent from the two constant order shapes. An intent
-// without a stop, with an unknown direction or without an instrument or amount is refused.
+// without a stop, with an unknown direction or asset class, without an instrument or amount,
+// or a short of crypto (D87: crypto is the coin itself, long only; a second guard after the
+// risk engine) is refused.
 func openBody(in domain.OrderIntent) (openRequest, error) {
 	tr, st, ok := orderShape(in.Direction)
 	switch {
 	case !ok:
 		return openRequest{}, domain.Invalid("direction", "long or short")
+	case !in.Asset.Known():
+		return openRequest{}, domain.Invalid("asset", "share or crypto")
+	case in.Asset.Crypto() && in.Direction != domain.Long:
+		return openRequest{}, domain.Invalid("direction", "crypto is long only (the coin itself)")
 	case in.Instrument <= 0:
 		return openRequest{}, domain.Invalid("instrumentId", "required")
 	case in.Amount <= 0:

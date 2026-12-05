@@ -1,5 +1,6 @@
 // Package calendar implements ports.MarketCalendar for the London Stock Exchange, the New
-// York markets (NYSE and NASDAQ share hours and holidays) and the ASX (Sydney). Daylight saving comes from the IANA
+// York markets (NYSE and NASDAQ share hours and holidays), the ASX (Sydney) and cactusTrade's
+// own daily crypto session (D88: 01:00–22:00 UTC every day, weekends too, no holidays). Daylight saving comes from the IANA
 // time zone database, embedded in the binary (time/tzdata) so it works in a distroless image
 // and on Windows. Holidays and half days are tables per year; a year without a table is
 // closed (fail closed) and reported with an error, so it must be added before trading.
@@ -41,9 +42,19 @@ type yearTable struct {
 	early  []string // early closes at market.earlyClose
 }
 
+// daily is a session that trades every day of every year at the same times in loc: no
+// weekend, no holiday table, so a year beyond the share tables still trades.
+type daily struct {
+	loc   *time.Location
+	open  hm
+	close hm
+}
+
 // Calendar answers when a market trades.
 type Calendar struct {
 	markets map[domain.Market]market
+	// everyDay are the markets that trade every day (domain.MarketCrypto).
+	everyDay map[domain.Market]daily
 }
 
 // New loads the time zones and the tables.
@@ -60,7 +71,12 @@ func New() (*Calendar, error) {
 	if err != nil {
 		return nil, fmt.Errorf("calendar: %w", err)
 	}
-	return &Calendar{markets: map[domain.Market]market{
+	return &Calendar{everyDay: map[domain.Market]daily{
+		// D88: cactusTrade's crypto session, 01:00–22:00 UTC every day. It closes at the
+		// 22:00 UTC start of the risk day, so a session never spans two risk days, and is
+		// flattened before it like a share session.
+		domain.MarketCrypto: {loc: time.UTC, open: hm{1, 0}, close: hm{22, 0}},
+	}, markets: map[domain.Market]market{
 		// Continuous trading 08:00–16:30 London (the closing auction runs to ~16:35; we do
 		// not trade in auctions). Half days: continuous trading to 12:30.
 		domain.MarketLSE: {
@@ -111,8 +127,13 @@ func New() (*Calendar, error) {
 
 // Session returns the open and close of market m on its local trading day containing at,
 // and whether it trades that day. Weekends and holidays return trading=false with no error.
-// An unknown market or a year without a table returns trading=false and an error.
+// An unknown market or a year without a table returns trading=false and an error. A market
+// that trades every day (CRYPTO) always trades, any year.
 func (c *Calendar) Session(m domain.Market, at time.Time) (open, closeAt time.Time, trading bool, err error) {
+	if dm, ok := c.everyDay[m]; ok {
+		y, mo, d := at.In(dm.loc).Date()
+		return time.Date(y, mo, d, dm.open.h, dm.open.m, 0, 0, dm.loc), time.Date(y, mo, d, dm.close.h, dm.close.m, 0, 0, dm.loc), true, nil
+	}
 	mk, ok := c.markets[m]
 	if !ok {
 		return time.Time{}, time.Time{}, false, fmt.Errorf("calendar: unknown market %q: %w", m, domain.ErrInvalid)
@@ -146,7 +167,8 @@ func (c *Calendar) IsOpen(m domain.Market, at time.Time) bool {
 	return err == nil && trading && !at.Before(open) && at.Before(closeAt)
 }
 
-// Years lists the years with tables for market m (for the UI and a start-up warning).
+// Years lists the years with tables for market m (for the UI and a start-up warning); none
+// for a market that trades every day, which needs no table.
 func (c *Calendar) Years(m domain.Market) []int {
 	var out []int
 	for y := range c.markets[m].years {

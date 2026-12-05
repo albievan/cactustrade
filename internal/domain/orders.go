@@ -282,7 +282,7 @@ func IntentFor(o Order, permit RealPermit) (OrderIntent, error) {
 	}
 	return OrderIntent{
 		RequestID: o.RequestID, Direction: o.Direction, Instrument: o.Instrument, Amount: o.Amount,
-		StopLossRate: o.StopLoss, TakeProfitRate: o.TakeProfit,
+		StopLossRate: o.StopLoss, TakeProfitRate: o.TakeProfit, Asset: o.Asset,
 	}, nil
 }
 

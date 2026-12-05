@@ -222,7 +222,10 @@ func (s *Store) EquitySnapshots() ports.EquitySnapshots { return equitySnapshots
 func (s *Store) Events() ports.Events { return events{s.db} }
 
 // Watchlist returns the watchlist repository.
-func (s *Store) Watchlist() ports.Watchlist { return watchlist{s.db} }
+func (s *Store) Watchlist() ports.Watchlist { return watchlist{s.db, shareWatchQueries} }
+
+// CryptoWatchlist returns the crypto watchlist repository (D91).
+func (s *Store) CryptoWatchlist() ports.CryptoWatchlist { return watchlist{s.db, cryptoWatchQueries} }
 
 // Users returns the user repository.
 func (s *Store) Users() ports.Users { return users{s.db} }

@@ -595,6 +595,20 @@ func TestNewOrderCrypto(t *testing.T) {
 	}
 }
 
+// TestIntentForCarriesAsset: the intent carries the order's asset class to the adapter, which
+// refuses a crypto short as a second guard (96.5).
+func TestIntentForCarriesAsset(t *testing.T) {
+	for _, a := range []AssetClass{"", AssetShare, AssetCrypto} {
+		o, err := NewOrder(Order{RequestID: "r", AccountID: "a", Mode: ModeDemo, Kind: OrderOpen, Direction: Long, Instrument: 100000, Amount: 1000, Entry: 100, StopLoss: 88, Asset: a}, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if in, err := IntentFor(o, RealPermit{}); err != nil || in.Asset != a {
+			t.Fatalf("asset %q: intent %+v %v", a, in, err)
+		}
+	}
+}
+
 func TestMaxCryptoLimits(t *testing.T) {
 	l := DefaultRiskLimits
 	if l.MaxCrypto != 0 || DefaultRealRiskLimits.MaxCrypto != 0 {

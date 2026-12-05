@@ -16,7 +16,7 @@ import (
 // table must classify it here (and add it to dumpSelects).
 
 // resetTable is one table the reset knows: its name, its row count and, for a wiped table
-// (or the watchlist, wiped on request), the statement that empties it.
+// (or a watchlist, wiped on request), the statement that empties it.
 type resetTable struct {
 	name, count, wipe string
 }
@@ -37,14 +37,15 @@ var resetWiped = []resetTable{
 	{"trades", "SELECT COUNT(*) FROM trades", "DELETE FROM trades"},
 }
 
-// resetKept are the tables a reset keeps. The watchlist is emptied only when asked
-// (ResetSpec.WipeWatchlists); settings lose only the derived keys of resetSettings; armed
+// resetKept are the tables a reset keeps. The watchlist and the crypto watchlist are emptied
+// only when asked (ResetSpec.WipeWatchlists); settings lose only the derived keys of resetSettings; armed
 // real-money gates are locked, their rows kept; risk_state (kill switch, high-water mark) is
 // never touched: a reset can never clear a kill or a drawdown mark (CLAUDE.md §2.6).
 var resetKept = []resetTable{
 	{"account_shares", "SELECT COUNT(*) FROM account_shares", ""},
 	{"accounts", "SELECT COUNT(*) FROM accounts", ""},
 	{"agent_leases", "SELECT COUNT(*) FROM agent_leases", ""},
+	{"crypto_watchlist", "SELECT COUNT(*) FROM crypto_watchlist", "DELETE FROM crypto_watchlist"}, // with the watchlist (D91)
 	{"api_keys", "SELECT COUNT(*) FROM api_keys", ""},
 	{"audit_log", "SELECT COUNT(*) FROM audit_log", ""},
 	{"goose_db_version", "SELECT COUNT(*) FROM goose_db_version", ""},

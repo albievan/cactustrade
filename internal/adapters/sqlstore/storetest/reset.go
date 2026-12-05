@@ -141,6 +141,10 @@ func runReset(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 		if after2["watchlist"] != 0 || got["watchlist"] != after["watchlist"] || got["settings"] != 1 || got["real_gates_locked"] != 0 {
 			t.Fatalf("watchlist reset: counts %v, reported %v", after2, got)
 		}
+		// The crypto watchlist goes with the watchlist (D91), and only then.
+		if after["crypto_watchlist"] == 0 || after2["crypto_watchlist"] != 0 || got["crypto_watchlist"] != after["crypto_watchlist"] {
+			t.Fatalf("crypto watchlist reset: %d → %d, reported %d", after["crypto_watchlist"], after2["crypto_watchlist"], got["crypto_watchlist"])
+		}
 		if after2["settings"] != after["settings"]-1 {
 			t.Fatalf("settings %d → %d", after["settings"], after2["settings"])
 		}
@@ -230,6 +234,10 @@ func fillTradingData(t *testing.T, s ports.Store, acct, ownerID string, t0 time.
 		must("setting", s.Settings().Set(ctx, k, v, t0))
 	}
 	must("watchlist", s.Watchlist().Add(ctx, acct, 1001, "resetter", t0))
+	btc := domain.Instrument{ID: 100000, Symbol: "BTC", Name: "Bitcoin", Type: "Crypto", ExchangeID: domain.CryptoExchangeID, Market: domain.MarketCrypto}
+	btcEl := domain.Eligibility{Instrument: 100000, Symbol: "BTC", RealLong: true, LongStop: domain.StopRange{Min: 1000, Max: 10_000}, CheckedAt: t0}
+	must("crypto instrument", s.Instruments().Upsert(ctx, btc, btcEl, t0))
+	must("crypto watchlist", s.CryptoWatchlist().Add(ctx, acct, 100000, "resetter", t0))
 	must("event", s.Events().Append(ctx, domain.Event{ID: "e-reset", At: t0, Kind: "order.filled", Severity: domain.SeverityInfo, Title: "x", AccountID: acct}))
 	must("review", s.Reviews().Upsert(ctx, domain.Review{AccountID: acct, Instrument: 1001, Symbol: "AAPL", At: t0, Outcome: domain.ReviewNoSignal, Summary: "x"}))
 	must("equity", s.EquitySnapshots().Add(ctx, domain.EquitySnapshot{AccountID: acct, At: t0, Currency: "USD", Cash: 1, Equity: 2}))

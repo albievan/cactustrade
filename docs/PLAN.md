@@ -3152,8 +3152,9 @@ with the lever on and ≥ 1 coin on the crypto watchlist (D92).
   both agents. Full autonomy does not auto-start the crypto agent.
 - **A separate `crypto_watchlist` table**: no share code path (about 25 callers of
   `Watchlist().List`) can ever see a coin.
-- **Migration 00033** (both dialects): `orders.asset_class`, `agent_positions.asset_class`
-  (stored before the send), instrument stop bounds (re-checked), `crypto_watchlist`.
+- **Migrations 00033–00040** (both dialects, one statement each): `orders.asset_class`,
+  `agent_positions.asset_class` (stored before the send), instrument stop bounds (re-checked),
+  `crypto_watchlist`.
 - **Numbers (defaults, the owner may change):** crypto cap presets 0 / 10 / 15 / 20 %, hard max
   100 % demo, real ceiling 20 %; stop = max(1.5 × daily ATR(14), eToro minimum + 0.5 %), never
   beyond 25 %; the fee counted twice (open and close).
@@ -3169,9 +3170,9 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | done |
 | 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | done |
 | 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | done |
-| 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | todo |
-| 96.6 | Migration 00033 both dialects; port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | todo |
-| 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | todo |
+| 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | done (2026-12-05) |
+| 96.6 | Migrations 00033–00040 both dialects (one statement each); port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | done (2026-12-05) |
+| 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | done (2026-12-05) |
 | 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | todo |
 | 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | todo |
 | 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | todo |
@@ -3218,6 +3219,42 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   contract, so crypto is off everywhere until then.
 - **Costs.** `CryptoCostCheck` counts every `transactionFee` line twice (open and close; CU10 is
   still open) and refuses when there is none.
+
+### Decisions while building 96.5–96.7 (coder, 2026-12-05)
+
+- **Eight migrations, not one (96.6).** `TestMigrationOneStatement` holds every migration from
+  00017 on to one statement (MariaDB commits each DDL), and SQLite cannot add two columns in one
+  `ALTER`, so "00033" became 00033 `orders.asset_class`, 00034 `agent_positions.asset_class`
+  (both `VARCHAR(8) NOT NULL DEFAULT 'share'`), 00035–00038 `instruments.long_stop_min_bp`,
+  `long_stop_max_bp`, `short_stop_min_bp`, `short_stop_max_bp` (`BIGINT NOT NULL DEFAULT 0`),
+  00039 `UPDATE instruments SET eligibility_checked_at = 0` (00014's pattern: every cached check
+  is asked again and stores the bounds; its Down is a no-op), 00040 `crypto_watchlist` (the
+  watchlist's columns and keys, cascading with its account and instrument).
+- **Asset class in the store.** Written as `'share'` / `'crypto'` (the zero value as `'share'`);
+  read back with `'share'` as the zero value, so every existing share row and test is unchanged
+  (`AssetClass` "" reads as a share everywhere). An unknown class is refused on write
+  (`ErrInvalid`) and read back as it came (not `Known()`) for 96.10 to fail closed on. The fakes
+  store the same way.
+- **Crypto watchlist.** Port `CryptoWatchlist` (Add, Remove, List, Watched: the `Watchlist`
+  answers) and `Store.CryptoWatchlist()`; sqlstore's watchlist repository now runs over one of
+  two literal statement sets (no dynamic SQL). A data reset that wipes the watchlists wipes it
+  too (`resetKept` with a wipe; `TestResetClassifiesEveryTable` now allows exactly the two
+  watchlists to be wiped on request); it is in the MariaDB dump. Whether an instrument is a coin
+  is the app's check (96.14), not the repository's.
+- **Stop bounds from eligibility (96.5).** From the config actually chosen (real long x1 →
+  `LongStop`, cfd short x1 → `ShortStop`); the minimum rounded up and the maximum down to whole
+  basis points (a value within 1e-6 bp of a whole one is that one), clamped to 0–10 000. The
+  recorded shares now carry long 0–10 000 and short 0–5 000 bp (eToro's 50 % CFD maximum), so
+  `AssessEntry` now refuses a share short whose stop is more than 50 % above the entry, which
+  eToro would refuse too.
+- **Markets.** A share keeps its symbol's market, a coin gets CRYPTO, a crypto pair and every
+  other type (ETF, index) none, as before.
+- **Second guard.** `OrderIntent.Asset` (set by `IntentFor`); `openBody` refuses a crypto short
+  and an unknown class before any request. `/crypto` and `wallet` are forbidden path fragments
+  (no crypto Partners paths are listed in `docs/etoro-api.md`; "partners" was already forbidden).
+- **Calendar (96.7).** CRYPTO lives in its own every-day table (`everyDay`, UTC, 01:00–22:00), not
+  among the share markets, so the share tables, `TestTablesAreSane` and `Years` of each share
+  market are unchanged; `Years(CRYPTO)` is empty (no table needed) and any year trades.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

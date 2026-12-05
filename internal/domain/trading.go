@@ -350,6 +350,9 @@ type OrderIntent struct {
 	Amount         Cents
 	StopLossRate   Micros
 	TakeProfitRate Micros
+	// Asset is the instrument's asset class (the zero value reads as a share). It chooses no
+	// order shape: the adapter refuses a short on crypto (second guard after the risk engine).
+	Asset AssetClass
 }
 
 // Settlement is how eToro settles a position: the real share or a CFD. Only two values

@@ -14,12 +14,15 @@ import (
 )
 
 // Forbidden path fragments: money movement, balances, cash accounts, sub-accounts, copy
-// trading, agent portfolios, SSO, social and the Partners API (CLAUDE.md §2.1).
+// trading, agent portfolios, SSO, social and the Partners API (CLAUDE.md §2.1), and any
+// crypto-specific path (R96, 96.5: a coin is bought through the same order endpoint as a
+// share; crypto wallets and transfers have no place in the client).
 var forbidden = []string{
 	"/money", "/balances", "/transfer", "/deposit", "/withdraw", "/cash", "sub-accounts",
 	"/copy", "agent-portfolios", "/sso", "watchlist", "curated-lists", "price-alerts",
 	"notifications", "user-info", "pi-data", "/portfolios", "/clubs", "/me", "keydata",
-	"/data/", "aggregate-portfolio", "partners", "kyc", "onboarding", "mirror",
+	"/data/", "aggregate-portfolio", "partners", "kyc", "onboarding", "mirror", "/crypto",
+	"wallet",
 }
 
 func allowedPaths() map[string]bool {
@@ -155,7 +158,7 @@ func TestNoPathOutsideAllowlist(t *testing.T) {
 					t.Errorf("%s: eToro path %q is not in the allowlist (CLAUDE.md §2.1)", fset.Position(lit.Pos()), s)
 				}
 			}
-			for _, fr := range []string{"money", "transfer", "deposit", "withdraw", "sub-accounts", "copy"} {
+			for _, fr := range []string{"money", "transfer", "deposit", "withdraw", "sub-accounts", "copy", "crypto", "wallet"} {
 				if strings.Contains(strings.ToLower(s), "/"+fr) {
 					t.Errorf("%s: forbidden fragment in %q", fset.Position(lit.Pos()), s)
 				}
