@@ -102,8 +102,8 @@ Rules for this work (CLAUDE.md applies in full):
   storage writable again. The watcher image builds; its read-only checks work from inside it.
 
 ### 2026-12-05 13:50 UTC — make check inside the watcher container
-- Two finds, both fixed: the R96 plan said "not guaranteed" (the wording test refuses it;
-  reworded), and `LiveStats.test.tsx` expected the British date order ("4 Dec") so it failed
+- Two finds, both fixed: the R96 plan described the stop with a word the wording test refuses
+  (reworded), and `LiveStats.test.tsx` expected the British date order ("4 Dec") so it failed
   in a US-locale container ("Dec 4"); the assertion now accepts either order. With those,
   every `make check` step passes in the container (Go, MariaDB tests, audit, contracts, web).
 
