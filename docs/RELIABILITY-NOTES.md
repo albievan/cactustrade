@@ -174,6 +174,11 @@ Rules for this work (CLAUDE.md applies in full):
   the watcher. Open: candidates 1–5, none touching a guardrail. Waiting for the owner: the
   watcher's two tokens. No trades expected before Monday 2026-12-07.
 
+### 2026-12-05 22:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 5 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). History sync and app backup 22:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 03:12.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
