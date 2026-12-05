@@ -3178,8 +3178,8 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | done (2026-12-05) |
 | 96.11 | App: crypto entry pass in the same tick (session, bars, strategy long only, ATR stop, cost gate, reviewer, AssessEntry) | `TestCryptoTick`, extended `TestAgentSequenceProperties` | `agent.go`, `style.go` | done (2026-12-05) |
 | 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | done (2026-12-05) |
-| 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | todo |
-| 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | todo |
+| 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | done (2026-12-05) |
+| 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | done (2026-12-05) |
 | 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | todo |
 | 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | todo |
 | 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
@@ -3383,6 +3383,82 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   `TestSuperviseCryptoRecoveredInSession`, `TestSuperviseCryptoLeverCloseAtLoss`,
   `TestUserPromptCrypto`. The sequence harness gained `runPropScenarioFull` (the old entry points
   call it with crypto off: those scenarios are unchanged, bit for bit).
+
+### Decisions while building 96.13–96.14 (coder, 2026-12-05)
+
+- **Crypto block in the agent views (96.13).** `AgentView.Crypto` and `AgentCard.Crypto` are a
+  `CryptoAgentView` (a value; `Available` false on Trading 212, whose only `Missing` item is
+  `crypto_platform`): state and since, killed (unreadable = killed), lever (unreadable = off), cap,
+  coins (−1 unreadable), open crypto positions and pending crypto orders, controls, start
+  blocked, reset phrase, `Missing`, its own `LastRound` and a learning note. The share agent's
+  fields are unchanged (the card's `OpenPositions`/`Pending` still count every class).
+  `Missing` follows `cryptoStartable`'s order: `crypto_real` (real money, never fixable here),
+  then the share agent's needs with `domain.Missing`'s codes (`account_keys`, `kill_reset`,
+  `trading_budget`, `reconcile`), then `crypto_killed`, `crypto_lever`, `crypto_coin`,
+  `crypto_cap`; each with its text and whether the caller may fix it by that use case's rules.
+  The codes are an app type (`CryptoMissing`), not `domain.Missing`: the contract enum is 96.15's.
+  Controls: Pause/Stop as the share agent's, Kill as `KillCrypto`, Reset admin in a web session,
+  Start needs a web session, an eToro demo account and the agent loop (`StartBlocked` says
+  `msgCryptoRealWait` on real money, the loop's reason otherwise).
+- **Deploy check.** An order in flight adds "(n crypto)". A running crypto agent (eToro only)
+  holds the deploy back while it holds an open crypto position (or one of unknown class) or the
+  CRYPTO session is open; its state unreadable, the CRYPTO session unreadable or no calendar
+  count as trading. The share agent's rules are unchanged and checked first.
+- **Trading light per agent.** `AgentTrace.CryptoPass` (the crypto pass ran) and
+  `CryptoErrors` (how many of `Errors` it added). The share round now counts only the share
+  agent's instruments (kind ≠ crypto) and its errors; the crypto round is kept per account
+  apart (`healthLog.cryptoRounds`) and only replaced by a tick whose crypto pass ran.
+  `TickSummary.CryptoSkipped` and `TickShare.Kind` for the live activity; `AccountHealth`
+  gains `CryptoAgentState` (the metrics are unchanged).
+- **Live and orders.** A position is labelled crypto (`Position.Asset`) when its cached
+  instrument is or, for ours, its stored class is; a coin's market is CRYPTO and its flatten
+  time comes from the CRYPTO session (`withCryptoSessions`), while the live figures' market
+  clocks stay the share markets' (96.16 may add a crypto clock). `LiveSnapshot.CryptoState`.
+  `OrderView.KindLabel` adds "(crypto)" ("Buy BTC (crypto)"). `InvestedByExchange` ranks
+  `CryptoMarkets` after `Markets` and before the unknown exchange: the "Crypto" row is the
+  CRYPTO market's (`Market.Label()`).
+- **Markets in views.** `viewMarket`: a crypto instrument cached without a market gets
+  `domain.MarketFor` (CRYPTO for a coin, none for a pair) in `instrumentTags`; a share keeps its
+  cached market as before. Statements' `shareInfo` falls back on `MarketFor` instead of
+  `MarketForSymbol` (identical for every non-crypto instrument; a coin is never NYSE), CRYPTO is
+  a valid exchange scope and is listed after the share markets.
+- **Learning stays off for crypto.** Beyond the views' note (`KnowledgeView.CryptoNote`,
+  `CryptoAgentView.Learning`), `Learn` now skips a closed crypto trade (its cached instrument is
+  crypto, or its open order is stored crypto) as `domain.SkipCrypto` ("crypto"): otherwise its
+  outcome would be folded into the playbook records the share agent reads. Nothing enables it.
+- **LLM reviewer prompt.** Unchanged (96.11's asset-class line).
+- **Crypto watchlist (96.14).** `CryptoWatchlist`, `AddToCryptoWatchlist`,
+  `RemoveFromCryptoWatchlist`, `SearchCrypto`, `AskCrypto`, `CryptoAskJobs` take an account id
+  ("" = current), like the crypto lever (the routes of 96.15 name the account); the share
+  watchlist's access rules (view to list, trade to change, search and ask); Trading 212 is
+  refused (`ErrInvalid`) everywhere. Add: eToro's instrument must pass `IsCoin` and eligibility
+  `RealLong`; the instrument is cached with its eligibility (stop bounds included) either way and
+  its market set to CRYPTO; a coin without stop bounds is still added (the risk engine refuses
+  its entries). Audit `crypto_watchlist.add` / `.remove`, events `crypto_watchlist.added` /
+  `.removed`. Remove: the share watchlist's in-use rule (R69): refused while cactusTrade holds
+  a position in it or an order in it is in flight; unreadable = in use.
+- **Search.** `SearchCrypto` runs the share search's loop (`runSearches`) on the text as typed
+  only (the ".L"/".ASX" variants find no coin) and keeps coins only. The share search now ranks
+  results whose market is not a share market (CRYPTO included) with the off-market group, as
+  coins were before 96.5 gave them a market.
+- **Ask.** `ports.ResearchRequest.Crypto`; the LLM adapter then uses a coins-only system prompt
+  and prompt and parses with `domain.ParseCryptoAnswer` (`ValidateCryptoPick`: a bare symbol,
+  exchange `CRYPTO`); the app checks each pick again and keeps it only when eToro's instrument
+  of that symbol is a coin (`pickCoin`). The researcher keeps web search as its only tool and no
+  broker path. Crypto questions are kept apart from the share watchlist's (`CryptoAskJobs`) but
+  share the account's limits (one at a time, 50 a day); events `ask.crypto_done` /
+  `ask.crypto_failed`.
+- **Tests.** `TestDeployCheckCryptoRunning`, `TestDeployCheckCryptoOrderInFlight`,
+  `TestAgentCardsCrypto`, `TestHealthRoundPerKind`, `TestRoundOfSplitsErrors`,
+  `TestLiveSnapshotCryptoLabel`, `TestStatementCryptoMarket`, `TestLearnSkipsCrypto`,
+  `TestInvestedByExchangeCrypto`, `TestAddToCryptoWatchlist` (+ `CachesRefusal`),
+  `TestSearchCryptoFiltersRecorded`, `TestShareWatchlistStillRefusesBTC`,
+  `TestRemoveFromCryptoWatchlist`, `TestAskCryptoFilters`, `TestValidateCryptoPick`,
+  `TestParseCryptoAnswer`, `TestResearchCrypto` (LLM adapter). The recorded BTC search is
+  copied to `internal/app/testdata` and embedded (depguard keeps `os` out of the app package).
+  No existing test changed; `TestRealRefusalModeReferences`' `modeSites` lists the two new
+  `ModeDemo` references in `crypto_view.go` (both reviewed: they only hide the crypto Start and
+  list `crypto_real` in a view).
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

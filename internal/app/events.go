@@ -68,6 +68,9 @@ const tickDetailMax = 200
 
 // TickShare is what one agent tick did with one watchlist share.
 type TickShare struct {
+	// Kind is the agent that looked at it: the crypto agent (R96), else ("" or shares) the
+	// share agent.
+	Kind       domain.AgentKind
 	Instrument domain.InstrumentID
 	Symbol     string
 	// Entered: an order was sent. Otherwise Step is the step that stopped the share.
@@ -84,8 +87,10 @@ type TickSummary struct {
 	// Checked counts the shares looked at, Ideas the candidates (one decision each), Orders
 	// the orders sent.
 	Checked, Ideas, Orders int
-	// Skipped says why the tick did nothing ("" = it ran).
-	Skipped string
+	// Skipped says why the tick did nothing ("" = it ran); CryptoSkipped why its crypto pass
+	// did nothing ("" = it ran or the crypto agent is not running; R96).
+	Skipped       string
+	CryptoSkipped string
 	// Reasons counts the shares that led to no order by the step that stopped them.
 	Reasons map[TraceStep]int
 	Shares  []TickShare
@@ -96,14 +101,14 @@ type TickSummary struct {
 // Summary condenses an agent trace into its tick summary.
 func (t AgentTrace) Summary() TickSummary {
 	out := TickSummary{
-		AccountID: t.AccountID, At: t.At, Checked: len(t.Instruments), Orders: t.Entries, Skipped: t.Skipped,
+		AccountID: t.AccountID, At: t.At, Checked: len(t.Instruments), Orders: t.Entries, Skipped: t.Skipped, CryptoSkipped: t.CryptoSkipped,
 		Reasons: map[TraceStep]int{}, Shares: make([]TickShare, 0, len(t.Instruments)), Killed: t.Killed, Errors: len(t.Errors),
 	}
 	for _, it := range t.Instruments {
 		if it.DecisionID != "" {
 			out.Ideas++
 		}
-		sh := TickShare{Instrument: it.Instrument, Symbol: it.Symbol, Entered: it.Entered, Detail: cutDetail(lastDetail(&it))}
+		sh := TickShare{Kind: it.Kind, Instrument: it.Instrument, Symbol: it.Symbol, Entered: it.Entered, Detail: cutDetail(lastDetail(&it))}
 		if !it.Entered && len(it.Checks) > 0 {
 			sh.Step = it.Checks[len(it.Checks)-1].Step
 			out.Reasons[sh.Step]++

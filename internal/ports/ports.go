@@ -861,6 +861,11 @@ type ResearchRequest struct {
 	// (R61, e.g. "the top 10 electric automotive companies"): the model answers it instead
 	// of looking for the themes' news.
 	Question string
+	// Crypto marks a question from the crypto watchlist (R96 96.14, D91): the model names
+	// crypto coins only (the coin itself, never a pair, fund, ETF, index or share), each with
+	// the exchange domain.CryptoResearchExchange, and the answer is parsed with
+	// domain.ParseCryptoAnswer.
+	Crypto bool
 }
 
 // ResearchResult is what web research returned after the strict parse

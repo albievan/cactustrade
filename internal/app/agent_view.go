@@ -109,6 +109,8 @@ type AgentView struct {
 	// Currency is the currency of the money figures: USD on eToro, the Trading 212 account's
 	// own ("" when it could not be read yet).
 	Currency string
+	// Crypto is the account's crypto agent (R96, D94): everything above is the share agent's.
+	Crypto CryptoAgentView
 }
 
 // MissingItem is one piece of missing setup and whether the caller may fix it.
@@ -164,6 +166,7 @@ func (s *Service) AgentStatusView(ctx context.Context, p Principal, accountID st
 	}
 	out.Missing = s.missingFor(ctx, p, v, out)
 	out.Currency = s.viewCurrency(v.Account)
+	out.Crypto = s.cryptoView(ctx, p, v)
 	return out, nil
 }
 
@@ -191,6 +194,9 @@ type AgentCard struct {
 	// LastOrderAt the newest order of ours on the account (zero: none, or unreadable). R56.
 	LastRound   *AgentRound
 	LastOrderAt time.Time
+	// Crypto is the account's crypto agent (R96, D94), with its own latest round: the fields
+	// above are the share agent's (OpenPositions and Pending count every asset class).
+	Crypto CryptoAgentView
 }
 
 // AgentCards lists the agent of every account the agent trades (eToro, Trading 212 practice;
@@ -234,6 +240,7 @@ func (s *Service) AgentCards(ctx context.Context, p Principal) ([]AgentCard, err
 		if os, err := s.d.Store.Orders().List(ctx, v.ID, 1); err == nil && len(os) > 0 {
 			c.LastOrderAt = os[0].CreatedAt
 		}
+		c.Crypto = s.cryptoView(ctx, p, v)
 		out = append(out, c)
 	}
 	return out, nil
@@ -493,12 +500,16 @@ func (s *Service) WithInvested(ctx context.Context, v OrderView) OrderView {
 	return vs[0]
 }
 
-// subject names the order's instrument for people: its symbol, else its id; a Trading 212
-// order adds its ticker, e.g. "BARC.L (BARCl_EQ)".
+// subject names the order's instrument for people: its symbol, else its id; a crypto order
+// adds "(crypto)", e.g. "BTC (crypto)" (R96); a Trading 212 order adds its ticker, e.g.
+// "BARC.L (BARCl_EQ)".
 func (v OrderView) subject() string {
 	sub := v.Symbol
 	if sub == "" {
 		sub = "instrument " + strconv.FormatInt(int64(v.Instrument), 10)
+	}
+	if v.Asset.Crypto() {
+		sub += " (crypto)"
 	}
 	if v.Ticker != "" {
 		if v.Symbol == "" && v.Instrument <= 0 {

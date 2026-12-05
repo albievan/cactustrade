@@ -171,3 +171,51 @@ func TestResearchRefusedBeforeSending(t *testing.T) {
 		t.Fatal("the system prompt does not say how to answer a question")
 	}
 }
+
+// TestResearchCrypto (R96 96.14): a crypto question gets the coins-only system prompt and
+// prompt, still with the web search as the only tool, and its answer is parsed as coins: a
+// share or a pair the model names anyway is refused.
+func TestResearchCrypto(t *testing.T) {
+	answer := `[{"symbol":"BTC","exchange":"CRYPTO","name":"Bitcoin","theme":"","reason":"The largest coin.","sources":["https://example.com/btc"]},
+{"symbol":"NVDA","exchange":"NASDAQ","name":"NVIDIA","reason":"r","sources":["https://example.com/nvda"]},
+{"symbol":"BTC.EUR","exchange":"CRYPTO","name":"Bitcoin/Euro","reason":"r","sources":["https://example.com/btceur"]}]`
+	fp := &fakeProvider{answer: answer}
+	srv := httptest.NewServer(fp)
+	defer srv.Close()
+	req := ports.ResearchRequest{
+		Date: time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC), Max: 5, Question: "the biggest coins", Crypto: true,
+		Exchanges: []string{domain.CryptoResearchExchange}, Watchlist: []string{"ETH"},
+	}
+	for _, id := range []domain.LLMProviderID{"anthropic", "openrouter"} {
+		t.Run(string(id), func(t *testing.T) {
+			c, cfg := clientFor(t, srv, id)
+			res, call, err := c.Research(context.Background(), cfg, testKey, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Picks) != 1 || res.Picks[0].Symbol != "BTC" || res.Picks[0].Exchange != "CRYPTO" || len(res.Refused) != 2 {
+				t.Fatalf("result = %+v", res)
+			}
+			for _, want := range []string{"crypto research assistant", "Never name trading pairs", "at most 5 crypto coins", `\"the biggest coins\"`, "Already on the crypto watchlist (do not name these): ETH", "untrusted"} {
+				if !strings.Contains(call.Prompt, want) {
+					t.Fatalf("prompt lacks %q: %s", want, call.Prompt)
+				}
+			}
+			if strings.Contains(call.Prompt, "stock research assistant") || strings.Contains(call.Prompt, "shares listed on") {
+				t.Fatalf("a crypto question got the share prompt: %s", call.Prompt)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(fp.last(), &body); err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range []string{"tool_choice", "functions", "function_call", "response_format"} {
+				if _, ok := body[k]; ok {
+					t.Fatalf("the crypto research request has %q", k)
+				}
+			}
+		})
+	}
+	if researchSystem(ports.ResearchRequest{}) != researchSystemPrompt || researchSystem(req) != researchCryptoSystemPrompt {
+		t.Fatal("system prompt choice")
+	}
+}

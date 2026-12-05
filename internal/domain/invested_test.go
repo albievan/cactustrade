@@ -95,3 +95,35 @@ func TestInvestedDay(t *testing.T) {
 		t.Errorf("today = %s", got)
 	}
 }
+
+// TestInvestedByExchangeCrypto (R96 96.13): a coin's entries and positions make a row of their
+// own, the CRYPTO market's, after the share markets and before the unknown exchange.
+func TestInvestedByExchangeCrypto(t *testing.T) {
+	at := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)
+	const btc, aapl, sap InstrumentID = 100000, 1, 2
+	orders := []Order{
+		{RequestID: "b1", Kind: OrderOpen, Asset: AssetCrypto, Instrument: btc, Amount: 300_00, State: OrderFilled, CreatedAt: at},
+		{RequestID: "b2", Kind: OrderOpen, Asset: AssetCrypto, Instrument: btc, Amount: 200_00, State: OrderFilled, CreatedAt: at},
+		{RequestID: "a1", Kind: OrderOpen, Instrument: aapl, Amount: 1_000_00, State: OrderFilled, CreatedAt: at},
+		{RequestID: "s1", Kind: OrderOpen, Instrument: sap, Amount: 50_00, State: OrderFilled, CreatedAt: at},
+	}
+	positions := []Position{{ID: 9, Instrument: btc, Amount: 300_00, Asset: AssetCrypto}}
+	markets := map[InstrumentID]Market{btc: MarketCrypto, aapl: MarketNYSE}
+	got := InvestedByExchange(orders, at, positions, markets)
+	want := []ExchangeInvested{
+		{Market: MarketNYSE, Trades: 1, Traded: 1_000_00},
+		{Market: MarketCrypto, Trades: 2, Traded: 500_00, Positions: 1, Open: 300_00},
+		{Market: "", Trades: 1, Traded: 50_00},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("rows = %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("row %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if MarketCrypto.Label() == "" {
+		t.Fatal("the crypto row has no label")
+	}
+}

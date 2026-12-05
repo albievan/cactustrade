@@ -112,6 +112,21 @@ func (s *Service) AskInstruments(ctx context.Context, p Principal, question stri
 	if err != nil {
 		return AskJob{}, err
 	}
+	return s.startAsk(ctx, p, v, question, false)
+}
+
+// askJobsKey is the key of an account's questions in s.asks: the share watchlist's under the
+// account id, the crypto watchlist's (R96) apart from them.
+func askJobsKey(accountID string, crypto bool) string {
+	if crypto {
+		return accountID + "|crypto"
+	}
+	return accountID
+}
+
+// startAsk is AskInstruments for account v: coins only when crypto is set (AskCrypto, R96
+// 96.14), shares otherwise. Both kinds share the account's question limits (claimQuestion).
+func (s *Service) startAsk(ctx context.Context, p Principal, v domain.AccountView, question string, crypto bool) (AskJob, error) {
 	q, err := domain.ValidateQuestion(question)
 	if err != nil {
 		return AskJob{}, err
@@ -151,18 +166,19 @@ func (s *Service) AskInstruments(ctx context.Context, p Principal, question stri
 	s.asks.mu.Lock()
 	s.asks.done[job.ID] = done
 	s.asks.mu.Unlock()
-	s.asks.put(v.ID, job)
+	key2 := askJobsKey(v.ID, crypto)
+	s.asks.put(key2, job)
 	go func(job AskJob) { // its own copy: the caller gets the running job
 		defer close(done)
 		defer cancel()
 		defer release()
-		a := s.answerQuestion(actx, mctx, v, pr, key, q)
+		a := s.answerQuestion(actx, mctx, v, pr, key, q, crypto)
 		job.Answer, job.FinishedAt, job.State = a, s.d.Clock.Now().UTC(), AskDone
 		if a.Error != "" {
 			job.State = AskFailed
 		}
-		s.asks.put(v.ID, job)
-		s.reportAnswer(actx, v.ID, job)
+		s.asks.put(key2, job)
+		s.reportAnswer(actx, v.ID, job, crypto)
 	}(job)
 	return job, nil
 }
@@ -173,7 +189,7 @@ func (s *Service) AskJobs(ctx context.Context, p Principal) ([]AskJob, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.asks.list(v.ID), nil
+	return s.asks.list(askJobsKey(v.ID, false)), nil
 }
 
 // waitAsk waits until the job has ended (tests).
@@ -186,10 +202,16 @@ func (s *Service) waitAsk(id string) {
 	}
 }
 
-// reportAnswer tells the feed (the bell, on every page) that a question has an answer.
-func (s *Service) reportAnswer(ctx context.Context, accountID string, j AskJob) {
+// reportAnswer tells the feed (the bell, on every page) that a question has an answer. A
+// crypto question's events are "ask.crypto_done" / "ask.crypto_failed" and point to the crypto
+// watchlist.
+func (s *Service) reportAnswer(ctx context.Context, accountID string, j AskJob, crypto bool) {
+	kind, noun, page := "ask.", "share", "Watchlist"
+	if crypto {
+		kind, noun, page = "ask.crypto_", "coin", "Crypto watchlist"
+	}
 	if j.State == AskFailed {
-		s.emitFor(ctx, accountID, j.By, "ask.failed", domain.SeverityWarning,
+		s.emitFor(ctx, accountID, j.By, kind+"failed", domain.SeverityWarning,
 			"Your question could not be answered: “"+domain.Truncate(j.Question, 80)+"”", domain.Truncate(j.Answer.Error, 500))
 		return
 	}
@@ -198,18 +220,24 @@ func (s *Service) reportAnswer(ctx context.Context, accountID string, j AskJob) 
 		syms = append(syms, sh.Instrument.Symbol)
 	}
 	n := len(syms)
-	detail := "Open the Watchlist to see them and add the ones you want."
+	detail := "Open the " + page + " to see them and add the ones you want."
 	if n > 0 {
 		detail = strings.Join(syms, ", ") + ". " + detail
 	}
-	s.emitFor(ctx, accountID, j.By, "ask.done", domain.SeverityInfo,
-		"Answer ready: "+strconv.Itoa(n)+" share"+plural(n)+" for “"+domain.Truncate(j.Question, 80)+"”", detail)
+	s.emitFor(ctx, accountID, j.By, kind+"done", domain.SeverityInfo,
+		"Answer ready: "+strconv.Itoa(n)+" "+noun+plural(n)+" for “"+domain.Truncate(j.Question, 80)+"”", detail)
 }
 
-// answerQuestion asks the research LLM and checks every share it names (the job's work).
-func (s *Service) answerQuestion(ctx, mctx context.Context, v domain.AccountView, pr domain.LLMProfile, key, q string) Answer {
+// answerQuestion asks the research LLM and checks every share it names (the job's work); for
+// a crypto question (R96) every coin it names, which must be a coin eToro lists as such.
+func (s *Service) answerQuestion(ctx, mctx context.Context, v domain.AccountView, pr domain.LLMProfile, key, q string, crypto bool) Answer {
 	req := ports.ResearchRequest{
 		Date: s.d.Clock.Now().UTC(), Exchanges: slices.Clone(domain.ResearchExchanges), Max: domain.QuestionCount(q), Question: q,
+	}
+	validate, listing, noun := domain.ValidateResearchPick, s.pickListing, "shares"
+	if crypto {
+		req.Exchanges, req.Crypto = []string{domain.CryptoResearchExchange}, true
+		validate, listing, noun = domain.ValidateCryptoPick, s.pickCoin, "coins"
 	}
 	start := s.d.Clock.Now()
 	res, call, err := s.d.Researcher.Research(ctx, pr.LLMConfig, key, req)
@@ -229,15 +257,15 @@ func (s *Service) answerQuestion(ctx, mctx context.Context, v domain.AccountView
 	seen := map[domain.InstrumentID]bool{}
 	for i, raw := range res.Picks {
 		if i >= req.Max {
-			out.Refused = append(out.Refused, domain.ResearchRefusal{Symbol: domain.PrintableSymbol(raw.Symbol), Reason: "more shares than asked for"})
+			out.Refused = append(out.Refused, domain.ResearchRefusal{Symbol: domain.PrintableSymbol(raw.Symbol), Reason: "more " + noun + " than asked for"})
 			continue
 		}
-		pk, err := domain.ValidateResearchPick(raw)
+		pk, err := validate(raw)
 		if err != nil {
 			out.Refused = append(out.Refused, domain.ResearchRefusal{Symbol: domain.PrintableSymbol(raw.Symbol), Reason: err.Error()})
 			continue
 		}
-		in, why := s.pickListing(ctx, mctx, v, pk)
+		in, why := listing(ctx, mctx, v, pk)
 		switch {
 		case why != "":
 			out.Refused = append(out.Refused, domain.ResearchRefusal{Symbol: pk.Symbol, Reason: why})

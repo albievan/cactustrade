@@ -145,6 +145,17 @@ var ErrResearchAnswer = errors.New("the research answer is not the expected JSON
 // ValidateResearchPick; a bad or repeated share is refused with its reason and the others
 // are kept.
 func ParseResearchAnswer(text string, max int) ([]ResearchPick, []ResearchRefusal, error) {
+	return parseAnswer(text, max, ValidateResearchPick)
+}
+
+// ParseCryptoAnswer reads an LLM's answer to a crypto question (R96 96.14, D91) as strictly as
+// ParseResearchAnswer, each coin checked by ValidateCryptoPick.
+func ParseCryptoAnswer(text string, max int) ([]ResearchPick, []ResearchRefusal, error) {
+	return parseAnswer(text, max, ValidateCryptoPick)
+}
+
+// parseAnswer is ParseResearchAnswer with the check of each pick.
+func parseAnswer(text string, max int, validate func(ResearchPick) (ResearchPick, error)) ([]ResearchPick, []ResearchRefusal, error) {
 	if len(text) > MaxResearchAnswer {
 		return nil, nil, fmt.Errorf("%w: longer than %d bytes", ErrResearchAnswer, MaxResearchAnswer)
 	}
@@ -171,7 +182,7 @@ func ParseResearchAnswer(text string, max int) ([]ResearchPick, []ResearchRefusa
 	var refused []ResearchRefusal
 	seen := map[string]bool{}
 	for _, r := range raw {
-		p, err := ValidateResearchPick(ResearchPick(r))
+		p, err := validate(ResearchPick(r))
 		if err != nil {
 			refused = append(refused, ResearchRefusal{Symbol: PrintableSymbol(r.Symbol), Reason: err.Error()})
 			continue
@@ -243,6 +254,32 @@ func ValidateResearchPick(p ResearchPick) (ResearchPick, error) {
 	if strings.Contains(p.Symbol, ".") && p.Exchange != "NYSE" && p.Exchange != "NASDAQ" {
 		return ResearchPick{}, Invalid("symbol", "a share class suffix only on NYSE or NASDAQ")
 	}
+	return pickText(p)
+}
+
+// CryptoResearchExchange is the exchange a crypto question's answer names for every coin
+// (R96 96.14): coins are not listed on a stock exchange.
+const CryptoResearchExchange = "CRYPTO"
+
+// ValidateCryptoPick checks and normalises one coin a crypto question's answer names: the
+// symbol is 1-10 letters or digits (no suffix, no class), the exchange is
+// CryptoResearchExchange, and the name, theme, reason and sources as in ValidateResearchPick.
+// It says nothing about whether eToro lists it as a coin: the caller looks that up
+// (IsCryptoCoin).
+func ValidateCryptoPick(p ResearchPick) (ResearchPick, error) {
+	p.Symbol = strings.ToUpper(strings.TrimSpace(p.Symbol))
+	if strings.Contains(p.Symbol, ".") || !validTicker(p.Symbol) {
+		return ResearchPick{}, Invalid("symbol", "1-10 letters or digits, the coin's own symbol")
+	}
+	p.Exchange = strings.ToUpper(strings.TrimSpace(p.Exchange))
+	if p.Exchange != CryptoResearchExchange {
+		return ResearchPick{}, Invalid("exchange", "must be "+CryptoResearchExchange)
+	}
+	return pickText(p)
+}
+
+// pickText checks and normalises a pick's name, theme, reason and sources.
+func pickText(p ResearchPick) (ResearchPick, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if n := utf8.RuneCountInString(p.Name); n < 1 || n > 100 || strings.ContainsFunc(p.Name, unicode.IsControl) {
 		return ResearchPick{}, Invalid("name", "1-100 characters, no control characters")

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -26,7 +27,9 @@ const (
 	liveReviews = 500
 )
 
-// LivePosition is an open position as the dashboard shows it.
+// LivePosition is an open position as the dashboard shows it. Its Asset (domain.Position's)
+// labels it a share or crypto (R96): crypto when its cached instrument is, or, for ours, when
+// the class stored with it before the open was sent is; Market is CRYPTO for a coin.
 type LivePosition struct {
 	domain.Position
 	Symbol string
@@ -79,6 +82,9 @@ type LiveSnapshot struct {
 	// RegimeLegend explains the market moods (R28).
 	RegimeLegend []domain.RegimeText
 	State        domain.AgentState
+	// CryptoState is the account's crypto agent (R96, D94; stopped on Trading 212, which has
+	// none).
+	CryptoState domain.AgentState
 	// Reconciliation is the latest in this process; Killed the kill switch (stored or
 	// latched in memory) with its reason; DayStopped the daily loss latch of today's risk day.
 	Reconciliation Reconciliation
@@ -110,7 +116,13 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 		return LiveSnapshot{}, err
 	}
 	now := s.d.Clock.Now()
-	out := LiveSnapshot{Account: v, At: now.UTC(), State: s.agentState(ctx, v.ID), Reconciliation: s.Reconciled(v.ID), Currency: s.viewCurrency(v.Account)}
+	out := LiveSnapshot{
+		Account: v, At: now.UTC(), State: s.agentState(ctx, v.ID), CryptoState: domain.AgentStopped,
+		Reconciliation: s.Reconciled(v.ID), Currency: s.viewCurrency(v.Account),
+	}
+	if v.OnPlatform() != domain.PlatformTrading212 {
+		out.CryptoState = s.agentStateOf(ctx, v.ID, domain.AgentCrypto)
+	}
 	rs, err := s.d.Store.RiskStates().Get(ctx, v.ID)
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
@@ -154,7 +166,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	}
 	sessions := s.marketSessions(ctx, now)
 	out.Figures = domain.LimitDistances(pf, rs, l, res, now, sessions)
-	if out.Positions, err = s.livePositions(ctx, v.ID, pf, sessions, l, now); err != nil {
+	if out.Positions, err = s.livePositions(ctx, v.ID, pf, s.withCryptoSessions(ctx, sessions, now), l, now); err != nil {
 		return LiveSnapshot{}, err
 	}
 	out.Exchanges = domain.InvestedByExchange(today, day, pf.Positions, s.orderMarkets(ctx, today, out.Positions))
@@ -330,8 +342,27 @@ func (s *Service) marketSessions(ctx context.Context, now time.Time) map[domain.
 	return out
 }
 
-// livePositions marks the portfolio's positions as ours or not and adds each of ours its
-// flatten time today.
+// withCryptoSessions is sessions with today's session of every crypto market added (for the
+// positions' flatten times; the live figures' market clocks stay the share markets').
+func (s *Service) withCryptoSessions(ctx context.Context, sessions map[domain.Market]domain.MarketSession, now time.Time) map[domain.Market]domain.MarketSession {
+	out := maps.Clone(sessions)
+	for _, m := range domain.CryptoMarkets {
+		out[m] = domain.MarketSession{}
+		if s.d.Calendar == nil {
+			continue
+		}
+		open, closeAt, trading, err := s.d.Calendar.Session(m, now)
+		if err != nil {
+			s.d.Log.WarnContext(ctx, "market calendar", "market", string(m), "err", err)
+			continue
+		}
+		out[m] = domain.MarketSession{Known: true, Trading: trading, Open: open, Close: closeAt}
+	}
+	return out
+}
+
+// livePositions marks the portfolio's positions as ours or not, labels each a share or crypto
+// and adds each of ours its flatten time today.
 func (s *Service) livePositions(ctx context.Context, accountID string, pf domain.Portfolio, sessions map[domain.Market]domain.MarketSession, l domain.RiskLimits, now time.Time) ([]LivePosition, error) {
 	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, accountID)
 	if err != nil {
@@ -344,11 +375,15 @@ func (s *Service) livePositions(ctx context.Context, accountID string, pf domain
 	out := make([]LivePosition, 0, len(pf.Positions))
 	for _, p := range pf.Positions {
 		lp := LivePosition{Position: p}
+		lp.Asset = lp.Asset.Norm()
 		if in, _, err := s.d.Store.Instruments().Get(ctx, p.Instrument); err == nil {
-			lp.Symbol, lp.Market = in.Symbol, in.Market
+			lp.Symbol, lp.Market, lp.Asset = in.Symbol, viewMarket(in), in.Asset()
 		}
 		if ap, ok := byID[p.ID]; ok {
 			lp.Ours, lp.OpenRequestID = true, ap.OpenRequestID
+			if ap.Asset.Crypto() {
+				lp.Asset = domain.AssetCrypto // ours: the class stored before the open was sent
+			}
 			lp.Held = domain.HeldPastClose(p, sessions[lp.Market], now)
 			if ses := sessions[lp.Market]; ses.Known && ses.Trading {
 				lp.FlattenAt = domain.FlattenAt(ses.Close, l).UTC()

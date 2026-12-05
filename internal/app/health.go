@@ -32,7 +32,9 @@ type AccountHealth struct {
 	// account with keys, the same rule as SuperviseLoop).
 	Supervised bool
 	AgentState domain.AgentState
-	Killed     bool
+	// CryptoAgentState is the account's crypto agent (R96, D94; stopped on Trading 212).
+	CryptoAgentState domain.AgentState
+	Killed           bool
 	// Reconciled is the latest reconciliation's OK in this process.
 	Reconciled bool
 	// LastPass is the end of the latest supervisor pass that ran (lease held, no store
@@ -102,6 +104,8 @@ type healthLog struct {
 	passes    map[string]passRecord
 	llm       map[llmKey]uint64
 	rounds    map[string]AgentRound // the latest agent round per account (R56, memory only)
+	// cryptoRounds is the latest crypto pass per account (R96: the light per agent).
+	cryptoRounds map[string]AgentRound
 }
 
 type passRecord struct {
@@ -115,7 +119,10 @@ type llmKey struct {
 }
 
 func newHealthLog() *healthLog {
-	return &healthLog{firstSeen: map[string]time.Time{}, passes: map[string]passRecord{}, llm: map[llmKey]uint64{}, rounds: map[string]AgentRound{}}
+	return &healthLog{
+		firstSeen: map[string]time.Time{}, passes: map[string]passRecord{}, llm: map[llmKey]uint64{},
+		rounds: map[string]AgentRound{}, cryptoRounds: map[string]AgentRound{},
+	}
 }
 
 // tick records a supervisor loop tick.
@@ -169,10 +176,35 @@ type AgentRound struct {
 	Age time.Duration
 }
 
-// roundOf sums up a trace.
+// roundOf sums up a trace's share pass: the share agent's instruments, entries and errors.
 func roundOf(tr AgentTrace) AgentRound {
-	r := AgentRound{At: tr.At, Checked: len(tr.Instruments), Entries: tr.Entries, Skipped: tr.Skipped, Errors: len(tr.Errors)}
+	r := kindRound(tr, domain.AgentShares)
+	r.Skipped, r.Errors = tr.Skipped, max(0, len(tr.Errors)-tr.CryptoErrors)
+	return r
+}
+
+// cryptoRoundOf sums up a trace's crypto pass (R96); ok is false when it did not run.
+func cryptoRoundOf(tr AgentTrace) (AgentRound, bool) {
+	if !tr.CryptoPass {
+		return AgentRound{}, false
+	}
+	r := kindRound(tr, domain.AgentCrypto)
+	r.Skipped, r.Errors = tr.CryptoSkipped, tr.CryptoErrors
+	return r, true
+}
+
+// kindRound counts the instruments of the agent of kind k in the trace (the zero kind is the
+// share agent's), those in session and those entered.
+func kindRound(tr AgentTrace, k domain.AgentKind) AgentRound {
+	r := AgentRound{At: tr.At}
 	for _, it := range tr.Instruments {
+		if (it.Kind == domain.AgentCrypto) != (k == domain.AgentCrypto) {
+			continue
+		}
+		r.Checked++
+		if it.Entered {
+			r.Entries++
+		}
 		if slices.ContainsFunc(it.Checks, func(c TraceCheck) bool { return c.Step == StepSession && c.Pass }) {
 			r.InSession++
 		}
@@ -180,11 +212,15 @@ func roundOf(tr AgentTrace) AgentRound {
 	return r
 }
 
-// round records an account's latest agent round.
+// round records an account's latest agent round, and its crypto pass when that ran (a tick
+// whose crypto pass did not run keeps the latest crypto round as it was).
 func (h *healthLog) round(tr AgentTrace) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.rounds[tr.AccountID] = roundOf(tr)
+	if r, ok := cryptoRoundOf(tr); ok {
+		h.cryptoRounds[tr.AccountID] = r
+	}
 }
 
 // lastRound is an account's latest agent round (false: none since this process started).
@@ -192,6 +228,14 @@ func (h *healthLog) lastRound(accountID string) (AgentRound, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r, ok := h.rounds[accountID]
+	return r, ok
+}
+
+// lastCryptoRound is an account's latest crypto pass (false: none since this process started).
+func (h *healthLog) lastCryptoRound(accountID string) (AgentRound, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r, ok := h.cryptoRounds[accountID]
 	return r, ok
 }
 
@@ -292,10 +336,13 @@ func (s *Service) TradingHealth(ctx context.Context) TradingHealth {
 func (s *Service) accountHealth(ctx context.Context, a domain.Account, now, firstSeen time.Time, pr passRecord) AccountHealth {
 	ah := AccountHealth{
 		AccountID: a.ID, Mode: accountMode(a), Supervised: s.supervisable(ctx, a),
-		AgentState: s.agentState(ctx, a.ID), Reconciled: s.Reconciled(a.ID).OK,
+		AgentState: s.agentState(ctx, a.ID), CryptoAgentState: domain.AgentStopped, Reconciled: s.Reconciled(a.ID).OK,
 		LastPass: pr.last, LastCleanPass: pr.lastClean, Orders: map[domain.OrderState]int{},
 	}
 	var problems []string
+	if a.OnPlatform() != domain.PlatformTrading212 {
+		ah.CryptoAgentState = s.agentStateOf(ctx, a.ID, domain.AgentCrypto)
+	}
 	armed, gerr := s.realGateState(ctx, a)
 	ah.RealGateArmed = armed
 	if gerr != nil {

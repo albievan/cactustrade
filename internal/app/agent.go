@@ -100,7 +100,11 @@ type AgentTrace struct {
 	// CryptoSkipped says why the crypto pass (R96, D94) did nothing ("" = it ran, or the
 	// crypto agent is not running). Its instruments are in Instruments with Kind crypto.
 	CryptoSkipped string
-	Instruments   []InstrumentTrace
+	// CryptoPass: the crypto pass ran (the crypto agent read running after the share pass);
+	// CryptoErrors is how many of Errors it added (the trading light keeps the two apart).
+	CryptoPass   bool
+	CryptoErrors int
+	Instruments  []InstrumentTrace
 	// Entries counts the orders placed.
 	Entries int
 	// Killed: the risk engine found the drawdown limit breached and the kill switch was
@@ -245,7 +249,11 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 	if s.agentStateOf(ctx, a.ID, domain.AgentCrypto) != domain.AgentRunning {
 		return ""
 	}
-	return s.cryptoPass(ctx, a, tr)
+	tr.CryptoPass = true
+	n := len(tr.Errors)
+	killWhy := s.cryptoPass(ctx, a, tr)
+	tr.CryptoErrors = len(tr.Errors) - n
+	return killWhy
 }
 
 // sharePass is the share agent's round (PLAN 4.10), unchanged by crypto. It returns why the

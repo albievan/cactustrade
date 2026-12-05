@@ -103,6 +103,10 @@ var modeSites = map[string][]string{
 	"internal/app/crypto_control.go": {
 		`case a.Mode == domain.ModeReal:`, // R96 96.8 cryptoStartable: a real crypto agent is refused until 96.19
 	},
+	"internal/app/crypto_view.go": {
+		`case v.Mode != domain.ModeDemo:`, // R96 96.13 cryptoControls: the view offers no crypto start off demo (StartBlocked = msgCryptoRealWait)
+		`if v.Mode != domain.ModeDemo {`,  // R96 96.13 cryptoMissing: lists crypto_real (not fixable) off demo; a view only
+	},
 	"internal/app/crypto_agent.go": {
 		`case a.Mode != domain.ModeDemo:`, // R96 96.11 cryptoTickGate: the crypto pass enters on demo accounts only (real refused until 96.19)
 	},

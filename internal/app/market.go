@@ -138,15 +138,30 @@ func (s *Service) SearchInstruments(ctx context.Context, p Principal, query stri
 	if len(qs) == 0 {
 		return nil, domain.Invalid("query", "must be 1-100 characters")
 	}
-	// R60: the text as typed, then its ticker on every market; the first search must work,
-	// a failed extra one only leaves its market's listings out.
+	out, err := s.runSearches(ctx, mctx, qs)
+	if err != nil {
+		return nil, fmt.Errorf("app.SearchInstruments: %w", err)
+	}
+	// shares on a market cactusTrade trades first, in eToro's order within each group (a
+	// coin's CRYPTO market is not a share market: coins are added on the crypto watchlist)
+	off := func(in domain.Instrument) bool { return !slices.Contains(domain.Markets, in.Market) }
+	slices.SortStableFunc(out, func(a, b domain.Instrument) int {
+		return boolRank(off(a)) - boolRank(off(b))
+	})
+	return out, nil
+}
+
+// runSearches asks eToro's search for each query in turn (R60: the text as typed first, then
+// its variants) and returns every instrument found once, in the order found. The first search
+// must work; a failed later one only leaves its listings out.
+func (s *Service) runSearches(ctx, mctx context.Context, qs []string) ([]domain.Instrument, error) {
 	var out []domain.Instrument
 	seen := map[domain.InstrumentID]bool{}
 	for i, q := range qs {
 		res, err := s.d.Market.Search(mctx, q)
 		if err != nil {
 			if i == 0 {
-				return nil, fmt.Errorf("app.SearchInstruments: %w", err)
+				return nil, err
 			}
 			s.d.Log.WarnContext(ctx, "instrument search on another market", "query", q, "err", err)
 			continue
@@ -158,10 +173,6 @@ func (s *Service) SearchInstruments(ctx context.Context, p Principal, query stri
 			}
 		}
 	}
-	// shares on a market cactusTrade trades first, in eToro's order within each group
-	slices.SortStableFunc(out, func(a, b domain.Instrument) int {
-		return boolRank(a.Market == "") - boolRank(b.Market == "")
-	})
 	return out, nil
 }
 

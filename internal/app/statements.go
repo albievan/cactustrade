@@ -417,7 +417,7 @@ func (s *Service) PreviewStatement(ctx context.Context, p Principal, req Stateme
 		accts, name = accts[i:i+1], accts[i].Name
 	case domain.ScopeExchange:
 		if !validExchange(req.Exchange) {
-			return StatementFile{}, domain.Invalid("exchange", "LSE, NYSE, ASX or Other")
+			return StatementFile{}, domain.Invalid("exchange", "LSE, NYSE, ASX, CRYPTO or Other")
 		}
 		name = req.Exchange
 	default:
@@ -453,7 +453,7 @@ func (s *Service) previewAccounts(ctx context.Context, p Principal, scheduleID s
 }
 
 func validExchange(e string) bool {
-	return e == domain.OtherExchange || slices.Contains(domain.Markets, domain.Market(e))
+	return e == domain.OtherExchange || slices.Contains(domain.Markets, domain.Market(e)) || slices.Contains(domain.CryptoMarkets, domain.Market(e))
 }
 
 // SendDueStatements sends every enabled schedule's statements whose period has closed and
@@ -613,7 +613,7 @@ func (s *Service) sendStatements(ctx context.Context, x domain.StatementSchedule
 }
 
 // statementExchanges are the exchanges with trades or open positions in the inputs, in the
-// order of domain.Markets, then Other.
+// order of domain.Markets, then domain.CryptoMarkets (R96), then Other.
 func statementExchanges(inputs []domain.StatementAccountInput) []string {
 	seen := map[string]bool{}
 	mark := func(m domain.Market) {
@@ -632,7 +632,7 @@ func statementExchanges(inputs []domain.StatementAccountInput) []string {
 		}
 	}
 	var out []string
-	for _, m := range domain.Markets {
+	for _, m := range slices.Concat(domain.Markets, domain.CryptoMarkets) {
 		if seen[string(m)] {
 			out = append(out, string(m))
 		}
@@ -674,7 +674,8 @@ func (s *Service) shareInfo(ctx context.Context) func(domain.InstrumentID) (stri
 		if in, _, err := s.d.Store.Instruments().Get(ctx, id); err == nil {
 			x.sym, x.m = in.Symbol, in.Market
 			if x.m == "" {
-				x.m, _ = domain.MarketForSymbol(in.Symbol)
+				// A coin is CRYPTO and a crypto pair none, never the NYSE symbol rule (R96).
+				x.m, _ = domain.MarketFor(in.Type, in.ExchangeID, in.Symbol, in.Name)
 			}
 		}
 		seen[id] = x
