@@ -117,6 +117,10 @@ Rules for this work (CLAUDE.md applies in full):
   New: every minute since the restart a browser at 172.21.0.1 polls `/system/status` and `/events`
   and gets 401 (a tab with an expired session; candidate 5). Nothing to fix or deploy.
 
+### 2026-12-05 14:07 UTC — hourly pass (third look)
+- Same picture: healthy, not trading, no errors; only the 401 polling (candidate 5) and one TLS
+  warning. Nothing to fix or deploy. 6-hour summary not yet due (due after 14:20).
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
