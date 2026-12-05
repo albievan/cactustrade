@@ -98,6 +98,10 @@ type LiveSnapshot struct {
 	// Exchanges are the invested amounts per exchange (R88): today's filled entries (since
 	// the start of the risk day) and the open positions (when a portfolio is known).
 	Exchanges []domain.ExchangeInvested
+	// ByAsset splits cactusTrade's own trading into shares and crypto (R98): the open positions
+	// it opened, the entries of ExchangesDay and each agent's state; Trading 212 has no crypto
+	// row; an "unknown" row only when an asset class could not be read.
+	ByAsset []domain.AssetSplit
 	// Currency of the money figures: USD on eToro, the Trading 212 account's own ("" = not
 	// known yet).
 	Currency string
@@ -155,8 +159,13 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	pf, at, ok := s.rt.views.peek(v.ID)
 	out.PortfolioKnown, out.PortfolioAt = ok, at.UTC()
 	out.Stale = !ok || now.Sub(at) > liveStaleAfter
+	split := domain.AssetSplitInput{
+		Orders: today, Since: day, Shares: out.State, Crypto: out.CryptoState,
+		WithCrypto: v.OnPlatform() != domain.PlatformTrading212,
+	}
 	if !ok {
 		out.Exchanges = domain.InvestedByExchange(today, day, nil, s.orderMarkets(ctx, today, nil))
+		out.ByAsset = domain.InvestedByAsset(split)
 		return out, nil
 	}
 	l := s.riskLimits(ctx, v.ID)
@@ -170,6 +179,13 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 		return LiveSnapshot{}, err
 	}
 	out.Exchanges = domain.InvestedByExchange(today, day, pf.Positions, s.orderMarkets(ctx, today, out.Positions))
+	split.Positions = make([]domain.Position, 0, len(out.Positions))
+	for _, lp := range out.Positions {
+		if lp.Ours { // cactusTrade's own trading only (D96): the holder's positions are left out
+			split.Positions = append(split.Positions, lp.Position) // with the asset class livePositions gave it
+		}
+	}
+	out.ByAsset = domain.InvestedByAsset(split)
 	return out, nil
 }
 

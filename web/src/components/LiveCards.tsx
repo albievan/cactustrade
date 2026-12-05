@@ -70,6 +70,7 @@ export function LiveStats({ snapshot }: { snapshot: LiveSnapshot | null }) {
         valueClass={f?.dayKnown ? (f.dayPnlCents < 0 ? "text-danger" : "") : ""}
         sub={f ? (f.dayKnown ? <>since the start of the risk day ({amount(f.startOfDayCents, cur)})</> : "not known yet today") : null} />
       <ExchangeStat snapshot={snapshot} />
+      <AssetStat snapshot={snapshot} />
       <HeldStat snapshot={snapshot} />
     </div>
   );
@@ -105,6 +106,74 @@ function ExchangeStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
               ))}
             </ul>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const assetName: Record<string, { label: string; icon: string }> = {
+  share: { label: "Shares", icon: "bi-building" },
+  crypto: { label: "Crypto", icon: "bi-currency-bitcoin" },
+  unknown: { label: "Not known", icon: "bi-question-circle" },
+};
+
+const agentBadge: Record<string, string> = {
+  running: "text-bg-success", paused: "text-bg-warning", stopped: "text-bg-secondary", killed: "text-bg-danger",
+};
+
+// AssetStat is cactusTrade's own trading split into shares and crypto (R98): each agent's
+// state, the open positions it opened (invested, worth now, gain or loss) and the entries
+// filled on the risk day. The server sums them; positions the account holder opened are not
+// in it. Trading 212 has no crypto column.
+function AssetStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
+  const rows = snapshot?.byAsset ?? [];
+  const cur = snapshot?.currency;
+  const when = tradeDay(snapshot?.exchangesDay, snapshot?.at);
+  return (
+    <div className="col-12">
+      <div className="card stat h-100">
+        <div className="card-body">
+          <div className="text-secondary small"><i className="bi me-1 bi-pie-chart" />Shares vs crypto</div>
+          {!snapshot && <div className="small text-secondary">waiting for the live view</div>}
+          {snapshot && rows.length === 0 && <div className="small text-secondary">No split yet.</div>}
+          {rows.length > 0 && (
+            <div className="row g-3 mt-0" role="list" aria-label="Shares vs crypto">
+              {rows.map((r) => {
+                const name = assetName[r.asset] ?? { label: r.asset, icon: "bi-question-circle" };
+                const gain = r.unrealisedCents;
+                return (
+                  <div key={r.asset} className={rows.length > 1 ? "col-12 col-md" : "col-12"} role="listitem" aria-label={name.label}>
+                    <div className="border rounded p-2 h-100">
+                      <div className="d-flex align-items-center gap-2 mb-1">
+                        <span className="fw-semibold"><i className={"bi me-1 " + name.icon} />{name.label}</span>
+                        {r.agentState && (
+                          <span className={"badge ms-auto " + (agentBadge[r.agentState] ?? "text-bg-light")} title={name.label + " agent"}>
+                            agent {r.agentState}
+                          </span>
+                        )}
+                      </div>
+                      <div className="small">
+                        <span className="text-secondary">open now </span>
+                        <span className="fw-semibold">{r.positions} {r.positions === 1 ? "position" : "positions"}</span>
+                      </div>
+                      <div className="small"><span className="text-secondary">invested </span>{amount(r.investedCents, cur)}</div>
+                      <div className="small"><span className="text-secondary">worth now </span>{amount(r.valueCents, cur)}</div>
+                      <div className={"small " + (gain < 0 ? "text-danger" : gain > 0 ? "text-success" : "")}>
+                        <span className="text-secondary">{gain < 0 ? "loss " : "gain "}</span>{amount(gain, cur)}
+                        {r.pnlUnknown > 0 && <span className="text-secondary"> ({r.pnlUnknown} not reported yet)</span>}
+                      </div>
+                      <div className="small mt-1">
+                        <span className="fw-semibold">{amount(r.tradedCents, cur)}</span>
+                        <span className="text-secondary"> in {r.trades} {r.trades === 1 ? "trade" : "trades"} {when}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="small text-secondary mt-2">Only trades cactusTrade opened; your own positions are not counted.</div>
         </div>
       </div>
     </div>

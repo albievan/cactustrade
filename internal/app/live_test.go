@@ -385,6 +385,12 @@ func TestLiveSnapshot(t *testing.T) {
 	if len(snap.Exchanges) != 1 || snap.Exchanges[0] != (domain.ExchangeInvested{Market: domain.MarketNYSE, Trades: 1, Traded: entry.Amount}) {
 		t.Fatalf("exchanges = %+v", snap.Exchanges)
 	}
+	// Shares vs crypto (R98): today's entry under shares, crypto with its agent, nothing open yet.
+	if len(snap.ByAsset) != 2 || snap.ByAsset[0].Asset != domain.AssetShare || snap.ByAsset[0].Agent != domain.AgentRunning ||
+		snap.ByAsset[0].Trades != 1 || snap.ByAsset[0].Traded != entry.Amount || snap.ByAsset[0].Positions != 0 ||
+		snap.ByAsset[1].Asset != domain.AssetCrypto || snap.ByAsset[1].Agent != domain.AgentStopped || snap.ByAsset[1].Trades != 0 {
+		t.Fatalf("by asset = %+v", snap.ByAsset)
+	}
 	// A close reads its entry's invested amount, found in the stored orders.
 	closed := ae.svc.WithInvested(ae.ctx, OrderView{Order: domain.Order{
 		RequestID: "c1", AccountID: ae.a.ID, Kind: domain.OrderClose, PositionID: entry.PositionID, CreatedAt: ae.clock.Now(),
@@ -419,6 +425,10 @@ func TestLiveSnapshot(t *testing.T) {
 	if len(snap.Exchanges) != 2 || snap.Exchanges[0] != (domain.ExchangeInvested{Market: domain.MarketLSE, Positions: 1, Open: foreign.Amount}) ||
 		snap.Exchanges[1].Market != domain.MarketNYSE || snap.Exchanges[1].Trades != 1 || snap.Exchanges[1].Positions != 1 || snap.Exchanges[1].Open <= 0 {
 		t.Fatalf("exchanges = %+v", snap.Exchanges)
+	}
+	// Only cactusTrade's own position is in the split (R98): the holder's BARC.L is left out.
+	if len(snap.ByAsset) != 2 || snap.ByAsset[0].Positions != 1 || snap.ByAsset[0].Invested != snap.Exchanges[1].Open || snap.ByAsset[1].Positions != 0 {
+		t.Fatalf("by asset with a portfolio = %+v", snap.ByAsset)
 	}
 	for _, p := range snap.Positions {
 		switch p.ID {
