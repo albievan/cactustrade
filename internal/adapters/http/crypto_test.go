@@ -550,3 +550,30 @@ func TestCryptoStopRoutesNeverThrottled(t *testing.T) {
 		}
 	}
 }
+
+// TestByAssetInTheContract (R98): the shares-vs-crypto rows reach the contract, with each
+// agent's state; the unknown row has none.
+func TestByAssetInTheContract(t *testing.T) {
+	xs := toLiveSnapshot(app.LiveSnapshot{ByAsset: []domain.AssetSplit{
+		{Asset: domain.AssetShare, Agent: domain.AgentRunning, Positions: 2, Invested: 3_000, Value: 3_100, Unrealised: 100, Trades: 1, Traded: 1_500},
+		{Asset: domain.AssetCrypto, Agent: domain.AgentStopped, Positions: 1, Invested: 1_000, Value: 900, Unrealised: -100, PnLUnknown: 1},
+		{Asset: domain.AssetUnknown, Trades: 1, Traded: 50},
+	}})
+	if xs.ByAsset == nil || len(*xs.ByAsset) != 3 {
+		t.Fatalf("by asset = %+v", xs.ByAsset)
+	}
+	rows := *xs.ByAsset
+	if r := rows[0]; r.Asset != "share" || r.AgentState == nil || *r.AgentState != AgentStateRunning ||
+		r.Positions != 2 || r.InvestedCents != 3_000 || r.ValueCents != 3_100 || r.UnrealisedCents != 100 || r.Trades != 1 || r.TradedCents != 1_500 {
+		t.Fatalf("share row = %+v", r)
+	}
+	if r := rows[1]; r.Asset != "crypto" || r.AgentState == nil || *r.AgentState != AgentStateStopped || r.PnlUnknown != 1 || r.UnrealisedCents != -100 {
+		t.Fatalf("crypto row = %+v", r)
+	}
+	if r := rows[2]; r.Asset != "unknown" || r.AgentState != nil {
+		t.Fatalf("unknown row = %+v", r)
+	}
+	if toLiveSnapshot(app.LiveSnapshot{}).ByAsset != nil {
+		t.Fatal("rows without a split")
+	}
+}

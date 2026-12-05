@@ -2257,6 +2257,36 @@ type AskedShare struct {
 // AssetClass what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
 type AssetClass string
 
+// AssetSplitRow One asset class of cactusTrade's own trading on an account (R98)
+type AssetSplitRow struct {
+	// AgentState that asset class's agent (absent for unknown)
+	AgentState *AgentState `json:"agentState,omitempty"`
+
+	// Asset share, crypto or unknown (an asset class that could not be read)
+	Asset string `json:"asset"`
+
+	// InvestedCents US dollars in cents (the eToro account currency is USD)
+	InvestedCents Cents `json:"investedCents"`
+
+	// PnlUnknown open positions whose P&L the platform did not report (counted at their invested value)
+	PnlUnknown int `json:"pnlUnknown"`
+
+	// Positions positions cactusTrade opened that are open now
+	Positions int `json:"positions"`
+
+	// TradedCents US dollars in cents (the eToro account currency is USD)
+	TradedCents Cents `json:"tradedCents"`
+
+	// Trades entries filled (in full or in part) since the start of the risk day
+	Trades int `json:"trades"`
+
+	// UnrealisedCents US dollars in cents (the eToro account currency is USD)
+	UnrealisedCents Cents `json:"unrealisedCents"`
+
+	// ValueCents US dollars in cents (the eToro account currency is USD)
+	ValueCents Cents `json:"valueCents"`
+}
+
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
 	Action   string    `json:"action"`
@@ -3845,6 +3875,9 @@ type LiveSnapshot struct {
 
 	// At when the snapshot was built
 	At time.Time `json:"at"`
+
+	// ByAsset cactusTrade's own trading split into shares and crypto (R98): shares, crypto (not on Trading 212), then unknown only when an asset class could not be read
+	ByAsset *[]AssetSplitRow `json:"byAsset,omitempty"`
 
 	// CryptoState the account's crypto agent (R96, D94; stopped on Trading 212)
 	CryptoState *AgentState `json:"cryptoState,omitempty"`

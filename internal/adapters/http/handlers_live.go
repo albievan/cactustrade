@@ -509,6 +509,21 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 		}
 		out.Exchanges = &xs
 	}
+	if v.ByAsset != nil {
+		rows := make([]AssetSplitRow, 0, len(v.ByAsset))
+		for _, a := range v.ByAsset {
+			r := AssetSplitRow{
+				Asset: string(a.Asset), Positions: a.Positions, InvestedCents: Cents(a.Invested),
+				ValueCents: Cents(a.Value), UnrealisedCents: Cents(a.Unrealised), PnlUnknown: a.PnLUnknown,
+				Trades: a.Trades, TradedCents: Cents(a.Traded),
+			}
+			if a.Agent != "" {
+				r.AgentState = ptr(AgentState(a.Agent))
+			}
+			rows = append(rows, r)
+		}
+		out.ByAsset = &rows
+	}
 	if v.ExchangesDay != "" {
 		if d, err := time.Parse(time.DateOnly, string(v.ExchangesDay)); err == nil {
 			out.ExchangesDay = &openapi_types.Date{Time: d}
