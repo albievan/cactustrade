@@ -353,7 +353,7 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R93 | **Held trades tile** (owner, 2026-12-05: "Add a tile on the dashboard to show any trades being held and not closed. I want to see the invested value and the current value and the loss value in the tile. I also want to know how long the trades are held for"). `LivePosition.held` (`domain.HeldPastClose`: ours, a long whose market is shut now or that was opened before the current session); the dashboard's "Held past the close" tile lists each with invested, now worth (invested + P&L), loss or gain and held for (since it opened), and the totals. | `internal/domain/exits.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestHeldPastClose`, `TestLiveSnapshot`, `TestOrderInvestedInTheContract`, web `LiveStats.test.tsx` | done (2026-12-05; version 0.16.0) |
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
 | R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
-| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | in progress |
+| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | built on r96-crypto; merge/deploy next; 96.18–96.19 wait for the owner |
 
 ### R75 — Web and trader services (D65–D74, proposed 2026-12-02; waits for the owner's go-ahead)
 
@@ -3152,8 +3152,9 @@ with the lever on and ≥ 1 coin on the crypto watchlist (D92).
   both agents. Full autonomy does not auto-start the crypto agent.
 - **A separate `crypto_watchlist` table**: no share code path (about 25 callers of
   `Watchlist().List`) can ever see a coin.
-- **Migration 00033** (both dialects): `orders.asset_class`, `agent_positions.asset_class`
-  (stored before the send), instrument stop bounds (re-checked), `crypto_watchlist`.
+- **Migrations 00033–00040** (both dialects, one statement each): `orders.asset_class`,
+  `agent_positions.asset_class` (stored before the send), instrument stop bounds (re-checked),
+  `crypto_watchlist`.
 - **Numbers (defaults, the owner may change):** crypto cap presets 0 / 10 / 15 / 20 %, hard max
   100 % demo, real ceiling 20 %; stop = max(1.5 × daily ATR(14), eToro minimum + 0.5 %), never
   beyond 25 %; the fee counted twice (open and close).
@@ -3166,24 +3167,400 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | ID | Step | Acceptance | Files | Status |
 |---|---|---|---|---|
 | 96.1 | Read-only probe: CU9 (a field that tells a coin from a pair such as BTCEUR), CU10 (fee on close) | facts in `docs/etoro-api.md` | probe, docs | CU9 done (2026-12-05: a "/" in the name marks a pair); CU10 waits for 96.18 (the costs endpoint only prices an open) |
-| 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | todo |
-| 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | todo |
-| 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | todo |
-| 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | todo |
-| 96.6 | Migration 00033 both dialects; port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | todo |
-| 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | todo |
-| 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | todo |
-| 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | todo |
-| 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | todo |
-| 96.11 | App: crypto entry pass in the same tick (session, bars, strategy long only, ATR stop, cost gate, reviewer, AssessEntry) | `TestCryptoTick`, extended `TestAgentSequenceProperties` | `agent.go`, `style.go` | todo |
-| 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | todo |
-| 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | todo |
-| 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | todo |
-| 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | todo |
-| 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | todo |
-| 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
+| 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | done |
+| 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | done |
+| 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | done |
+| 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | done (2026-12-05) |
+| 96.6 | Migrations 00033–00040 both dialects (one statement each); port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | done (2026-12-05) |
+| 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | done (2026-12-05) |
+| 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | done (2026-12-05) |
+| 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | done (2026-12-05) |
+| 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | done (2026-12-05) |
+| 96.11 | App: crypto entry pass in the same tick (session, bars, strategy long only, ATR stop, cost gate, reviewer, AssessEntry) | `TestCryptoTick`, extended `TestAgentSequenceProperties` | `agent.go`, `style.go` | done (2026-12-05) |
+| 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | done (2026-12-05) |
+| 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | done (2026-12-05) |
+| 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | done (2026-12-05) |
+| 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | done (2026-12-05) |
+| 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | done (2026-12-05) |
+| 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | done (2026-12-05, docs part: CLAUDE.md, ADR-011, ARCHITECTURE, RUNBOOK; the reviewer pass runs separately) |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
 | 96.19 | Real crypto (D92) after 96.18: lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (owner-gated) |
+
+### Decisions while building 96.2–96.4 (coder, 2026-12-05)
+
+- **Coin or pair (CU9).** `IsCryptoCoin(type, exchangeID, symbol, displayName)` takes the
+  display name: eToro has no field that marks a pair, but every pair's name contains "/"
+  ("Bitcoin/Euro", "Bitcoin / Stellar "). A coin is type Crypto on exchange 8, a non-empty name
+  without "/", a 1–10 character letters-and-digits symbol, and (second check) a symbol that does
+  not end in a fiat code (USD, EUR, GBP, JPY, AUD, CAD, CHF, NZD, SGD, HKD, ZAR) or a quote coin
+  (BTC, ETH, XLM, LTC, XRP, BNB, ADA, EOS, TRX, USDT, USDC) after a base of its own. This
+  refuses some real coins (PYUSD, WBTC); accepted (when unsure, refuse). `MarketFor` therefore
+  also takes the display name; a crypto pair gets no market (never the NYSE symbol rule).
+- **Zero values are shares.** `AssetClass` "" reads as `share` on `Order.Asset`,
+  `AgentPosition.Asset`, `Position.Asset` and `RiskInput.Asset`. `Position.Asset` is set by the
+  caller from cactusTrade's own records (eToro's portfolio does not say); open crypto positions
+  count against the crypto cap only through it (96.10/96.11 must set it). `NewOrder` refuses a
+  crypto open that is not long and an unknown asset class.
+- **Per-trade risk.** There was no per-trade risk in the risk engine (only the strategy's
+  `AggressivenessParams.RiskPerTrade`), so `RiskInput.RiskPerTrade` was added; it is read for
+  crypto only (shares unchanged) and a crypto entry without it is refused. The loss to the stop is
+  capped at `RiskPerTrade × min(trading budget, equity)`.
+- **Stop bounds for every entry.** `AssessEntry` refuses a stop outside
+  `Eligibility.LongStop/ShortStop` (zero = no bound, so shares are unchanged until the adapter
+  reads eToro's bounds in 96.5). A crypto entry with a zero minimum is refused (bounds not read:
+  every coin probed has a 10 % minimum). `CryptoStop` rounds the distance up; its result always
+  passes `StopWithinBounds`. `ATR` is Wilder's, integer micros, rounded up.
+- **Crypto cap.** `RiskLimits.MaxCrypto` (default 0 on demo and real), `HardMaxCrypto` 10 000,
+  `RealCeilings.MaxCrypto` = `RealMaxCrypto` 2 000, in `RaisesAny`, refused (≠ 0) on Trading 212.
+  Presets low/low–medium/medium/medium–high/high = 0/0/10/15/20 %. `MatchPreset` accepts a crypto
+  cap at most the preset's (lower is never bolder): the contract has no `maxCryptoBp` yet, so
+  limits set through the web keep 0 and must still read as their preset. The app does not store
+  `MaxCrypto` yet (`limitsJSON`): it stays 0 until 96.8/96.15 add it to the stored limits and the
+  contract, so crypto is off everywhere until then.
+- **Costs.** `CryptoCostCheck` counts every `transactionFee` line twice (open and close; CU10 is
+  still open) and refuses when there is none.
+
+### Decisions while building 96.5–96.7 (coder, 2026-12-05)
+
+- **Eight migrations, not one (96.6).** `TestMigrationOneStatement` holds every migration from
+  00017 on to one statement (MariaDB commits each DDL), and SQLite cannot add two columns in one
+  `ALTER`, so "00033" became 00033 `orders.asset_class`, 00034 `agent_positions.asset_class`
+  (both `VARCHAR(8) NOT NULL DEFAULT 'share'`), 00035–00038 `instruments.long_stop_min_bp`,
+  `long_stop_max_bp`, `short_stop_min_bp`, `short_stop_max_bp` (`BIGINT NOT NULL DEFAULT 0`),
+  00039 `UPDATE instruments SET eligibility_checked_at = 0` (00014's pattern: every cached check
+  is asked again and stores the bounds; its Down is a no-op), 00040 `crypto_watchlist` (the
+  watchlist's columns and keys, cascading with its account and instrument).
+- **Asset class in the store.** Written as `'share'` / `'crypto'` (the zero value as `'share'`);
+  read back with `'share'` as the zero value, so every existing share row and test is unchanged
+  (`AssetClass` "" reads as a share everywhere). An unknown class is refused on write
+  (`ErrInvalid`) and read back as it came (not `Known()`) for 96.10 to fail closed on. The fakes
+  store the same way.
+- **Crypto watchlist.** Port `CryptoWatchlist` (Add, Remove, List, Watched: the `Watchlist`
+  answers) and `Store.CryptoWatchlist()`; sqlstore's watchlist repository now runs over one of
+  two literal statement sets (no dynamic SQL). A data reset that wipes the watchlists wipes it
+  too (`resetKept` with a wipe; `TestResetClassifiesEveryTable` now allows exactly the two
+  watchlists to be wiped on request); it is in the MariaDB dump. Whether an instrument is a coin
+  is the app's check (96.14), not the repository's.
+- **Stop bounds from eligibility (96.5).** From the config actually chosen (real long x1 →
+  `LongStop`, cfd short x1 → `ShortStop`); the minimum rounded up and the maximum down to whole
+  basis points (a value within 1e-6 bp of a whole one is that one), clamped to 0–10 000. The
+  recorded shares now carry long 0–10 000 and short 0–5 000 bp (eToro's 50 % CFD maximum), so
+  `AssessEntry` now refuses a share short whose stop is more than 50 % above the entry, which
+  eToro would refuse too.
+- **Markets.** A share keeps its symbol's market, a coin gets CRYPTO, a crypto pair and every
+  other type (ETF, index) none, as before.
+- **Second guard.** `OrderIntent.Asset` (set by `IntentFor`); `openBody` refuses a crypto short
+  and an unknown class before any request. `/crypto` and `wallet` are forbidden path fragments
+  (no crypto Partners paths are listed in `docs/etoro-api.md`; "partners" was already forbidden).
+- **Calendar (96.7).** CRYPTO lives in its own every-day table (`everyDay`, UTC, 01:00–22:00), not
+  among the share markets, so the share tables, `TestTablesAreSane` and `Years` of each share
+  market are unchanged; `Years(CRYPTO)` is empty (no table needed) and any year trades.
+
+### Decisions while building 96.8–96.10 (coder, 2026-12-05)
+
+- **Agent kind (96.8).** `domain.AgentKind` (`shares`, `crypto`; `Valid`, `Asset`). The crypto
+  agent's state and since live in `agent.crypto.state.<id>` / `agent.crypto.since.<id>`; the share
+  keys are unchanged. `StartAgentKind` / `PauseAgentKind` / `StopAgentKind` (`StartAgent`,
+  `PauseAgent`, `StopAgent` call them with `shares`: same messages, audit actions and events).
+  The crypto agent's audit actions and events are `agent.crypto_<what>` (start, started, pause,
+  paused, stop, stopped, resume, resumed, resume_refused, kill, killed, kill_reset), so no kill
+  statement or analysis counts a crypto kill as the account's. `AgentStatus` and `ResumeOutcome`
+  carry `Kind`; the bus publishes the crypto agent's state with its kind.
+- **Crypto start conditions**, in order: Trading 212 → `ErrInvalid` ("eToro only"); real money →
+  `ErrRealModeGated` ("real crypto waits for the owner's demo review (96.19)"); everything
+  `startable` checks for the share agent (keys, the account kill, valid limits with a budget,
+  reconciled); the crypto kill → `ErrConflict`; the lever off → `ErrConflict`; no coin on the
+  crypto watchlist → `ErrConflict`; `MaxCrypto` 0 → `ErrInvalid` (`maxCryptoBp`). Plain errors,
+  not `MissingSetup` codes: the contract's `Missing` enum is 96.15's. Any read error refuses.
+- **Limits.** `MaxCrypto` is stored in the limits JSON as `maxCryptoBp` (absent = 0). The limits
+  lock needs both agents stopped: the share agent is checked first with its old messages, then
+  the crypto agent (unreadable refuses, killed or latched needs the crypto reset, anything else
+  needs a stop). Until 96.15 the web's limits carry no crypto cap, so a change made there
+  writes 0.
+- **Lever.** `crypto.enabled.<id>` = `on`/`off`, never set or unreadable = off.
+  `SetCryptoLever(ctx, p, accountID, on)` / `CryptoLever`: the account's owner in a web session;
+  refused (`ErrInvalid`) on Trading 212; any agent state; under the control lock; audited
+  `crypto.lever_changed` every time, an event when it changed. Off stops a running or paused
+  crypto agent (a killed one stays killed). It takes an account id ("" = current), unlike the
+  long-exit lever, because the crypto routes (96.15) name the account.
+- **Runtime keys.** `realStarted` is keyed per agent (`<id>` for shares as before, `<id>|crypto`);
+  the crypto kill has its own in-memory latch (`<id>|crypto`), never the account's.
+  `entryCancel` stays per account: one tick per account runs both passes (design), so a crypto
+  kill cancels the account's tick, and the share pass simply runs again on the next tick.
+- **Resume.** `ResumeAgents` resumes each running agent by its own rules; a crypto agent that may
+  not resume comes back paused, or killed only when its own kill is on. Full autonomy still never
+  starts the crypto agent.
+- **Who else stops the crypto agent.** The account kill and the drawdown trip (`storeKillLocked`),
+  a force close and a real-trading disarm move a running or paused crypto agent to stopped
+  (audited `agent.crypto_stop`); a failed write is returned with the kill's error (the account
+  kill itself is stored and refuses crypto entries all the same). Force close was otherwise left
+  as it was (closes everything); stopping the crypto agent there keeps a crypto pass from
+  reopening what it just closed. Deleting an account and the data reset also need the crypto
+  agent stopped (the data reset's check shows the busier of the two states per account).
+- **Crypto kill (96.9).** `KillCrypto` (agent.kill, trade access, session or API key, like
+  `Kill`): latch, store `killed`, cancel the tick, wait for the entry lock, then
+  `flatten(..., domain.AssetCrypto)`: only crypto open orders are cancelled and only crypto agent
+  positions closed, by the class stored with each; a position with an unknown class is left to
+  the account kill and reported. `risk_state` and the share agent are untouched. `flatten` takes
+  the filter ("" = everything, as before; Trading 212 has no crypto). `ResetCryptoKill`: admin, web
+  session, `RESET CRYPTO <name>`; the crypto agent comes back stopped. The supervisor reads the
+  crypto kill each pass (`SupervisorReport.CryptoKilled`): crypto positions are closed
+  (`ExitKilled`, also from the local positions when the portfolio cannot be read) and pending
+  crypto open orders cancelled at once.
+- **Asset class through the executor (96.10).** `entryRequest.Asset` → `Order.Asset` in the row
+  stored before the send → `OrderIntent.Asset`; fills record `AgentPosition.Asset` from the
+  order; closes and cancels copy their position's / target's class (an unknown one is not copied:
+  the store refuses it and a close must never fail for it). Before the risk engine the entry's
+  fresh portfolio gets each position's class from cactusTrade's own agent positions
+  (`withOwnAssets`, so the crypto cap counts open crypto); an agent position with an unknown
+  class refuses the entry.
+- **Reconciliation.** An adopted position's class comes from its instrument (the cache when it
+  has a type, else `MarketData.Instruments`). When neither can say, or it disagrees with the
+  order's stored class, the position is still adopted (with the order's class, or the
+  instrument's when they disagree) so exits work, and the reconciliation fails: no new orders.
+  An open agent position whose stored class is unknown also fails every reconciliation.
+- **Tripwire.** `TestRealRefusalModeReferences`' `modeSites` (cmd/cactustrade) lists the changed
+  StartAgent line (`realStartedHere(rk)`) and the new real-crypto refusal in
+  `crypto_control.go`; both reviewed (a refusal, and the existing OD26 mark per kind). The test
+  calendar got a CRYPTO table (01:00–22:00 UTC); no other existing test changed.
+
+### Decisions while building 96.11–96.12 (coder, 2026-12-05)
+
+- **One tick, two passes (96.11).** `agentTickAll` ticks an account when its share agent or (on
+  eToro) its crypto agent runs (`anyAgentRunning`). `agentTickLocked` takes the entry lock, runs
+  `sharePass` (the old body, unchanged; `agentGate` is now `agentGateKind(shares)` with the same
+  messages), and then `cryptoPass` only when the share pass asked for no kill and the crypto
+  agent reads running. The share pass's skip stays in `AgentTrace.Skipped`; the crypto pass's in
+  the new `AgentTrace.CryptoSkipped`; each `InstrumentTrace` carries its `Kind`.
+- **The crypto gate** (`cryptoTickGate`): eToro, demo only (real refused until 96.19; added to
+  `TestRealRefusalModeReferences`' `modeSites`), `agentGateKind(crypto)` (tradable, clients,
+  calendar, the account's kill switch, reconciled, lease, crypto agent running), no crypto kill
+  (latch or stored), lever on; then a budget, `MaxCrypto` > 0 and ≥ 1 coin. Any read error is no
+  crypto entry; exits are the supervisor's and are untouched. Low autonomy trades only coins a
+  person added, as for shares.
+- **Per coin** (`considerCrypto`): `IsCoin` and market CRYPTO, eligibility as the coin itself
+  (`RealLong` for this instrument) → `entrySession` (CRYPTO calendar, `NoEntryBeforeClose`) → no
+  open position → closed 5-minute bars (the share interval) → the strategy with shorts off
+  (`cryptoStrategyConfig`); a short it proposes anyway is skipped *before* the signal step passes
+  (so no decision is logged for it) → the decision is logged from here on (its signal reason
+  starts with `crypto: `, its stop is the crypto stop) → daily ATR(14) of closed daily bars
+  (`dailyATR`: fresh within 2 days, cached in memory per coin and risk day, a failure is never
+  cached and refuses the coin) → `CryptoStop` at the candidate's entry, checked with
+  `StopWithinBounds` (new trace step `stop`) → `decide` with `entryPass{crypto, riskPerTrade}`:
+  `CryptoCostCheck` (again when the engine shrinks the size), the reviewer, fresh prices and
+  cash, reservations, `withOwnAssets`, `AssessEntry` with `Asset` crypto and `RiskPerTrade` =
+  the effective aggressiveness's (`riskPerTrade`, the same the strategy sizes with), the state
+  check of the crypto agent, the pending decision, `placeEntry` with `Asset` crypto.
+- **The stop is fixed at the candidate's entry**, not recomputed at the fresh ask: the reviewer
+  sees the stop that is sent; if the price moved so far that the stop leaves eToro's bounds,
+  `AssessEntry` refuses (the 0.5 % margin absorbs small moves).
+- **No decision schema change.** The kind is recorded in the trace (`Kind`), in the decision's
+  signal reason (`crypto: …`) and in the order row's asset class (00033); a decision column waits
+  for 96.13 if the views need one.
+- **Learning off for crypto (for now).** The crypto pass uses no track record and sends the
+  reviewer no knowledge context (`learnTick{mode: off}`): records are per share and playbook
+  and none exist for coins; 96.13 decides. It can only make the pass more careful (no
+  enlargement). Full autonomy's "agent ran" mark stays with the share pass.
+- **Reviewer prompt.** `ports.ReviewInput.Asset`; the LLM adapter adds one line ("asset class:
+  crypto (the coin itself, long only, leverage 1; …)") for crypto only, so a share's prompt is
+  byte-for-byte unchanged (`TestUserPromptCrypto`). `agentReview` keeps its signature
+  (`agentReviewAsset` takes the class).
+- **Prices.** `cmd/cactustrade` also subscribes the live price stream to the crypto watchlist's
+  coins (`CryptoWatchlist().Watched`) at start-up.
+- **Exits (96.12).** No code change was needed: the supervisor resolves each position's session
+  from its instrument's market, and the calendar answers CRYPTO 01:00–22:00 UTC (96.7), so D84
+  (held at a loss, announced once per risk day via `LongsHeld`, no close while the session is
+  shut, `ExitRecovered` once back to no loss in session), the D85 lever, the 21:50 UTC flatten,
+  the kill switch and force close apply to crypto longs as to share longs. Tests pin it.
+- **Tests.** `TestCryptoTick` (22 cases), `TestCryptoTickReviewerSeesCrypto`,
+  `TestCryptoTickATRCachedPerRiskDay`, `TestCryptoTickRefusesAPair`,
+  `TestCryptoTickSharePassUnchanged`, `TestAnyAgentRunning`, `TestAgentLoopTicksCryptoOnly`,
+  `TestAgentSequencePropertiesWithCrypto` (150 seeded scenarios × 200 ticks with both agents,
+  crypto kills/resets/pauses/stops, short signals for coins; per open: long only, asset class
+  stored, stop within eToro's bounds and ≥ 10 % below, crypto ≤ `MaxCrypto` × budget, loss to the
+  stop ≤ the per-trade risk, plus every share invariant across both agents; no coin open while
+  the crypto agent is killed), `TestSuperviseCryptoFlatten`, `TestSuperviseCryptoHeldAtLoss`,
+  `TestSuperviseCryptoRecoveredInSession`, `TestSuperviseCryptoLeverCloseAtLoss`,
+  `TestUserPromptCrypto`. The sequence harness gained `runPropScenarioFull` (the old entry points
+  call it with crypto off: those scenarios are unchanged, bit for bit).
+
+### Decisions while building 96.13–96.14 (coder, 2026-12-05)
+
+- **Crypto block in the agent views (96.13).** `AgentView.Crypto` and `AgentCard.Crypto` are a
+  `CryptoAgentView` (a value; `Available` false on Trading 212, whose only `Missing` item is
+  `crypto_platform`): state and since, killed (unreadable = killed), lever (unreadable = off), cap,
+  coins (−1 unreadable), open crypto positions and pending crypto orders, controls, start
+  blocked, reset phrase, `Missing`, its own `LastRound` and a learning note. The share agent's
+  fields are unchanged (the card's `OpenPositions`/`Pending` still count every class).
+  `Missing` follows `cryptoStartable`'s order: `crypto_real` (real money, never fixable here),
+  then the share agent's needs with `domain.Missing`'s codes (`account_keys`, `kill_reset`,
+  `trading_budget`, `reconcile`), then `crypto_killed`, `crypto_lever`, `crypto_coin`,
+  `crypto_cap`; each with its text and whether the caller may fix it by that use case's rules.
+  The codes are an app type (`CryptoMissing`), not `domain.Missing`: the contract enum is 96.15's.
+  Controls: Pause/Stop as the share agent's, Kill as `KillCrypto`, Reset admin in a web session,
+  Start needs a web session, an eToro demo account and the agent loop (`StartBlocked` says
+  `msgCryptoRealWait` on real money, the loop's reason otherwise).
+- **Deploy check.** An order in flight adds "(n crypto)". A running crypto agent (eToro only)
+  holds the deploy back while it holds an open crypto position (or one of unknown class) or the
+  CRYPTO session is open; its state unreadable, the CRYPTO session unreadable or no calendar
+  count as trading. The share agent's rules are unchanged and checked first.
+- **Trading light per agent.** `AgentTrace.CryptoPass` (the crypto pass ran) and
+  `CryptoErrors` (how many of `Errors` it added). The share round now counts only the share
+  agent's instruments (kind ≠ crypto) and its errors; the crypto round is kept per account
+  apart (`healthLog.cryptoRounds`) and only replaced by a tick whose crypto pass ran.
+  `TickSummary.CryptoSkipped` and `TickShare.Kind` for the live activity; `AccountHealth`
+  gains `CryptoAgentState` (the metrics are unchanged).
+- **Live and orders.** A position is labelled crypto (`Position.Asset`) when its cached
+  instrument is or, for ours, its stored class is; a coin's market is CRYPTO and its flatten
+  time comes from the CRYPTO session (`withCryptoSessions`), while the live figures' market
+  clocks stay the share markets' (96.16 may add a crypto clock). `LiveSnapshot.CryptoState`.
+  `OrderView.KindLabel` adds "(crypto)" ("Buy BTC (crypto)"). `InvestedByExchange` ranks
+  `CryptoMarkets` after `Markets` and before the unknown exchange: the "Crypto" row is the
+  CRYPTO market's (`Market.Label()`).
+- **Markets in views.** `viewMarket`: a crypto instrument cached without a market gets
+  `domain.MarketFor` (CRYPTO for a coin, none for a pair) in `instrumentTags`; a share keeps its
+  cached market as before. Statements' `shareInfo` falls back on `MarketFor` instead of
+  `MarketForSymbol` (identical for every non-crypto instrument; a coin is never NYSE), CRYPTO is
+  a valid exchange scope and is listed after the share markets.
+- **Learning stays off for crypto.** Beyond the views' note (`KnowledgeView.CryptoNote`,
+  `CryptoAgentView.Learning`), `Learn` now skips a closed crypto trade (its cached instrument is
+  crypto, or its open order is stored crypto) as `domain.SkipCrypto` ("crypto"): otherwise its
+  outcome would be folded into the playbook records the share agent reads. Nothing enables it.
+- **LLM reviewer prompt.** Unchanged (96.11's asset-class line).
+- **Crypto watchlist (96.14).** `CryptoWatchlist`, `AddToCryptoWatchlist`,
+  `RemoveFromCryptoWatchlist`, `SearchCrypto`, `AskCrypto`, `CryptoAskJobs` take an account id
+  ("" = current), like the crypto lever (the routes of 96.15 name the account); the share
+  watchlist's access rules (view to list, trade to change, search and ask); Trading 212 is
+  refused (`ErrInvalid`) everywhere. Add: eToro's instrument must pass `IsCoin` and eligibility
+  `RealLong`; the instrument is cached with its eligibility (stop bounds included) either way and
+  its market set to CRYPTO; a coin without stop bounds is still added (the risk engine refuses
+  its entries). Audit `crypto_watchlist.add` / `.remove`, events `crypto_watchlist.added` /
+  `.removed`. Remove: the share watchlist's in-use rule (R69): refused while cactusTrade holds
+  a position in it or an order in it is in flight; unreadable = in use.
+- **Search.** `SearchCrypto` runs the share search's loop (`runSearches`) on the text as typed
+  only (the ".L"/".ASX" variants find no coin) and keeps coins only. The share search now ranks
+  results whose market is not a share market (CRYPTO included) with the off-market group, as
+  coins were before 96.5 gave them a market.
+- **Ask.** `ports.ResearchRequest.Crypto`; the LLM adapter then uses a coins-only system prompt
+  and prompt and parses with `domain.ParseCryptoAnswer` (`ValidateCryptoPick`: a bare symbol,
+  exchange `CRYPTO`); the app checks each pick again and keeps it only when eToro's instrument
+  of that symbol is a coin (`pickCoin`). The researcher keeps web search as its only tool and no
+  broker path. Crypto questions are kept apart from the share watchlist's (`CryptoAskJobs`) but
+  share the account's limits (one at a time, 50 a day); events `ask.crypto_done` /
+  `ask.crypto_failed`.
+- **Tests.** `TestDeployCheckCryptoRunning`, `TestDeployCheckCryptoOrderInFlight`,
+  `TestAgentCardsCrypto`, `TestHealthRoundPerKind`, `TestRoundOfSplitsErrors`,
+  `TestLiveSnapshotCryptoLabel`, `TestStatementCryptoMarket`, `TestLearnSkipsCrypto`,
+  `TestInvestedByExchangeCrypto`, `TestAddToCryptoWatchlist` (+ `CachesRefusal`),
+  `TestSearchCryptoFiltersRecorded`, `TestShareWatchlistStillRefusesBTC`,
+  `TestRemoveFromCryptoWatchlist`, `TestAskCryptoFilters`, `TestValidateCryptoPick`,
+  `TestParseCryptoAnswer`, `TestResearchCrypto` (LLM adapter). The recorded BTC search is
+  copied to `internal/app/testdata` and embedded (depguard keeps `os` out of the app package).
+  No existing test changed; `TestRealRefusalModeReferences`' `modeSites` lists the two new
+  `ModeDemo` references in `crypto_view.go` (both reviewed: they only hide the crypto Start and
+  list `crypto_real` in a view).
+
+### Decisions while building 96.15–96.16 (coder, 2026-12-05)
+
+- **Routes (96.15).** `GET/POST /api/v1/crypto/watchlist`, `DELETE /api/v1/crypto/watchlist/{instrumentId}`,
+  `GET /api/v1/crypto/search?q=`, `GET/POST /api/v1/crypto/ask`, `GET/PUT /api/v1/crypto/lever`,
+  `POST /api/v1/agent/crypto/start|pause|stop|kill|reset`. Every one takes the optional `accountId` query
+  (`AccountIdQuery`, "" = the current account) like the agent routes, because the use cases name the
+  account; the web app uses the current account. `handlers_crypto.go` only translates; every rule is the
+  use cases' (96.8–96.14).
+- **Access, mirrored.** An API key is refused (403, by the use cases) on the lever's PUT, the crypto start
+  and the crypto reset, and may pause, stop and kill, exactly as on the share agent and the long-exit lever.
+  The crypto kill, pause and stop are added to `neverThrottled` (CLAUDE.md §2.6: stopping always works),
+  like the share agent's; start, reset and the lever are mutations.
+- **Contract.** New schemas `AgentKind`, `AssetClass`, `CryptoMissing` (the contract enum of the app's
+  `CryptoMissing` codes, in `cryptoStartable`'s order), `CryptoMissingItem` (with the server's text),
+  `CryptoControls`, `CryptoAgent`, `CryptoLever`, `CryptoLeverChange`. Added to existing schemas, all
+  optional so older clients and fixtures keep working (the server always sends them): `crypto` on
+  `AgentPanel` and `AgentCard`; `maxCryptoBp` on `RiskLimits`, `RiskLimitsChange` and `RiskPreset`;
+  `longStopMinBp`/`longStopMaxBp` on `Eligibility` (only when above 0: a coin's eToro stop bounds);
+  `asset` on `Order` and `LivePosition` (`share` or `crypto`; an unknown stored class is not named);
+  `cryptoState` on `LiveSnapshot`; `cryptoSkipped` on `LiveTick` and `kind` on `LiveTickShare`;
+  `cryptoAgentState` on `AccountHealth`; `kind` on `AgentStatusResult`. `Market` gains `CRYPTO` (the
+  invested-by-exchange row, a coin's market); the statement preview's `exchange` gains `CRYPTO`.
+- **`maxCryptoBp` absent = 0.** A custom limits PUT without it stores 0 (no crypto: the fail-safe
+  direction, and what an older client meant); a preset PUT with it is refused (400) like any other limit
+  next to a preset. A crypto lever PUT of `{}` reads as off (as the long-exit lever's `{}`; decode does not
+  enforce required fields).
+- **Error mapping.** A bare `domain.ErrInvalid` (the crypto use cases' Trading 212 refusals) is now 400
+  "Invalid input" in `fail` instead of a 500. Besides the crypto code only two executor guards return a
+  bare `ErrInvalid`, and no handler reaches them.
+- **Wiring.** No change in `cmd/cactustrade`: the handlers call the existing `Service`; the researcher,
+  the market data and the crypto price subscriptions were wired in 96.11/96.14.
+- **Web (96.16).** A "Crypto watchlist" page (`/crypto-watchlist`, in the nav right after Watchlist):
+  coins only, search and Ask through the crypto routes (its own `FindCoins`, which mirrors the share page's
+  `AddInstrument` — search, background question polled every 3 s, answer with the model's reasons, Add;
+  `AddInstrument` itself is bound to the share watchlist's themes and routes, and changing it would touch
+  the share page), add and remove (asked in the page, `ConfirmDialog`), eToro's stop minimum per coin. On
+  Trading 212 it explains that crypto is eToro only and calls nothing. Risk limits: a "Crypto cap" field in
+  % of the trading budget (bp on the wire; hidden and not sent on Trading 212), the preset buttons name
+  their crypto cap, and a "Crypto trading" lever card (On / Off; the two conditions: the lever on and at
+  least one coin, with the list's count; demo only until the owner's review; hidden on Trading 212).
+  Dashboard: the agent panel shows a crypto agent card under the share agent (`CryptoAgentCard`, from the
+  same `GET /api/v1/agent`, refetched when the live `cryptoState` changes): state and since, lever,
+  Start/Pause/Stop/Kill/Reset as the server's `crypto.controls` allow (kill confirmed in the page with an
+  optional reason, reset with the typed `RESET CRYPTO <name>`), what is missing with its fix (the shared
+  codes use the share agent's fix buttons, the crypto ones link to Risk limits / Crypto watchlist), the
+  crypto cap (cap × budget, and the live view's CRYPTO row as "in crypto now"), coins / open / pending and
+  the learning note; not shown when `available` is false (Trading 212). Crypto positions and orders carry
+  a "crypto" badge; CRYPTO is named in the market labels.
+- **Tests.** Go: `TestCryptoWatchlistEndpoints`, `TestCryptoAskEndpoint`, `TestCryptoLeverEndpoints`,
+  `TestCryptoRiskLimitsRoundTrip`, `TestCryptoAgentEndpointsLifecycle`,
+  `TestCryptoAgentAPIKeysMayKillPauseStopButNeverStartOrReset`, `TestCryptoAgentRolesAndRealAccounts`,
+  `TestCryptoOnTrading212`, `TestCryptoInTheContract`, `TestCryptoStopRoutesNeverThrottled`. Web:
+  `CryptoWatchlist.test.tsx` (7), `CryptoAgentCard.test.tsx` (7), a "crypto cap and lever" block in
+  `RiskLimits.test.tsx` (4). Existing tests: `RealBanner.test.tsx` lists the new route (the test exists to
+  force that), `RiskLimits.test.tsx` gained an import; no existing assertion changed.
+
+### Decisions while writing 96.17 (coder, 2026-12-05)
+
+- **CLAUDE.md.** The intro names crypto coins long on eToro (D87); §2.1 says crypto needs no path
+  of its own and that `/crypto` and `wallet` are forbidden (allowlist test); §2.3 gains a "Crypto on
+  eToro (D87–D94)" paragraph; the D84 paragraph covers crypto longs (D89); §7 adds "short a coin, or
+  buy a coin as a CFD or with leverage". The heading "exactly two order shapes" is kept: a coin
+  uses the long shape.
+- **ADR-011** records CU1–CU9 as context; CU3 and CU10 stay open until 96.18. The stop ceiling is
+  written as the code has it: a stop beyond 25 % is refused, never narrowed.
+- **This branch lacks main's 96.1 commit** (`ae7a7d9`: the 96.1 row and CU9 in `docs/etoro-api.md`);
+  the merge brings it (the 96.1 row may conflict with this branch's status edits nearby: keep
+  main's text for 96.1).
+
+### Review fixes (coder, 2026-12-05)
+
+The reviewer's pass on the branch (1 major, 4 minor), all fixed:
+
+- **M1 the crypto agent is always stopped.** `stopCryptoAgent` reads the state with
+  `readAgentStateOf`; on a read error it writes `stopped` all the same (unless the crypto kill is
+  latched in this process: a killed agent stays killed) and returns the read error, which the
+  account kill/trip, force close and real disarm already join into their own. `ResetKill` stops a
+  running or paused crypto agent too, under the same control lock, before the kill is cleared;
+  when the crypto state cannot be confirmed nothing is reset (503, fail closed). Decision: a
+  stored crypto kill that cannot be read and is not latched here may be overwritten with
+  `stopped` (its positions were flattened when it was killed; a stopped crypto agent still needs
+  a person to start it) — the alternative, leaving `running`, is what the review found unsafe.
+  Tests `TestCryptoStoppedWhenItsStateIsUnreadable`, `TestResetKillStopsTheCryptoAgent`.
+- **m2 the crypto kill leaves the share pass alone.** The crypto pass runs under its own child
+  context (`runtimeState.cryptoCancel`); `KillCrypto` cancels only it, then waits for the entry
+  lock as before. The account kill still cancels the whole tick. Test
+  `TestKillCryptoLeavesTheSharePassAlone`.
+- **m3 hand-held crypto counts against the cap.** `withOwnAssets(ctx, a, pf, crypto)`: for a
+  crypto entry a position cactusTrade did not open is classified by its instrument
+  (`assetClassOf`: cache, else eToro's metadata); unclassifiable refuses the crypto entry. Share
+  entries are unchanged (the cap does not bear on them). Test
+  `TestHandHeldCryptoCountsAgainstTheCap`; the two existing direct calls in
+  `crypto_control_test.go` take the new signature.
+- **m4 the share pass refuses coins.** `consider` step (0): market CRYPTO or asset class crypto →
+  refused ("only the crypto agent trades it"). Test `TestSharePassRefusesCoins`.
+- **m5 ErrInvalid mapping.** The global bare-`ErrInvalid` → 400 case is gone (a bare one is an
+  internal invariant again: logged 500). Crypto on Trading 212 returns the new
+  `domain.PlatformError` (matches `ErrInvalid`), mapped to 400 last before the default, so a
+  sentinel it wraps keeps its status, and on the agent routes too (a `ValidationError` would be
+  422 there, and the kill route's contract says 400). Test `TestFailInvalidMapping`;
+  `TestCryptoOnTrading212` unchanged.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

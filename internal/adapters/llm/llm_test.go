@@ -41,6 +41,33 @@ func TestUserPrompt(t *testing.T) {
 	}
 }
 
+// TestUserPromptCrypto (R96): a crypto candidate is named so; a share's prompt is unchanged.
+func TestUserPromptCrypto(t *testing.T) {
+	tests := []struct {
+		name  string
+		asset domain.AssetClass
+		want  bool
+	}{
+		{"zero value (share)", "", false},
+		{"share", domain.AssetShare, false},
+		{"crypto", domain.AssetCrypto, true},
+	}
+	share := UserPrompt(sample())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := sample()
+			in.Asset = tt.asset
+			p := UserPrompt(in)
+			if got := strings.Contains(p, "asset class: crypto"); got != tt.want {
+				t.Fatalf("crypto named %t, want %t:\n%s", got, tt.want, p)
+			}
+			if !tt.want && p != share {
+				t.Fatalf("a share's prompt changed:\n%s", p)
+			}
+		})
+	}
+}
+
 func TestParseVerdict(t *testing.T) {
 	for text, want := range map[string]domain.VerdictKind{
 		`{"verdict":"approve","sizeMultiplier":1,"reason":"fine"}`:                       domain.VerdictApprove,

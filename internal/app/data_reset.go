@@ -113,7 +113,13 @@ func (s *Service) dataResetFacts(ctx context.Context, as []domain.Account, recon
 			if err != nil {
 				return f, fmt.Errorf("reading the agent state of %s: %w", a.Name, err)
 			}
-			f.Agents[a.ID] = st
+			// The crypto agent counts too (R96 96.8): the account shows the busier of the two
+			// (running, then paused), so a running crypto agent refuses the reset.
+			cst, err := s.readAgentStateOf(ctx, a.ID, domain.AgentCrypto)
+			if err != nil {
+				return f, fmt.Errorf("reading the crypto agent state of %s: %w", a.Name, err)
+			}
+			f.Agents[a.ID] = busier(st, cst)
 		}
 		switch l, err := s.d.Store.AgentLeases().Get(ctx, a.ID); {
 		case errors.Is(err, domain.ErrNotFound):
@@ -448,4 +454,15 @@ func yesNo(b bool) string {
 		return "wiped"
 	}
 	return "kept"
+}
+
+// busier is the busier of two agent states for the data reset's check: running, then
+// paused, then a (killed) and b as they are.
+func busier(a, b domain.AgentState) domain.AgentState {
+	for _, st := range []domain.AgentState{domain.AgentRunning, domain.AgentPaused} {
+		if a == st || b == st {
+			return st
+		}
+	}
+	return a
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/albievan/cactustrade/internal/domain"
@@ -237,11 +238,17 @@ func (s *Service) forceClose(ctx context.Context, p Principal, v domain.AccountV
 			rep.State = domain.AgentStopped
 		}
 	}
+	// The crypto agent is stopped too (R96): a force close closes everything, crypto included,
+	// and nothing may reopen it.
+	if cerr := s.stopCryptoAgent(ctx, v.Account, p, "force close by "+p.Username); cerr != nil {
+		rep.Errors = append(rep.Errors, "stopping the crypto agent: "+cerr.Error())
+		serr = errors.Join(serr, cerr)
+	}
 	s.rt.cancelEntries(v.ID)
 	locks.entry.Lock()
 	defer locks.entry.Unlock()
 	kr := KillReport{AccountID: v.ID}
-	s.flatten(ctx, v.Account, domain.ExitForceClosed, "force close by "+p.Username, &kr)
+	s.flatten(ctx, v.Account, domain.ExitForceClosed, "force close by "+p.Username, &kr, "")
 	rep.Cancelled, rep.Closing = kr.Cancelled, kr.Closing
 	rep.Errors = append(rep.Errors, kr.Errors...)
 	detail := fmt.Sprintf("%s, %s sent; the agent is %s", count(rep.Closing, "close"), count(rep.Cancelled, "cancel"), rep.State)

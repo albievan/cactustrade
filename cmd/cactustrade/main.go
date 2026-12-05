@@ -410,6 +410,9 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 	if ids, err := store.Watchlist().Watched(ctx); err == nil {
 		stream.Watch(ids...)
 	}
+	if ids, err := store.CryptoWatchlist().Watched(ctx); err == nil {
+		stream.Watch(ids...) // the crypto pass's coins (R96 96.11)
+	}
 	go stream.Run(ctx)
 	go scannerLoop(ctx, svc, cal, app.ScanTick) // each account by its autonomy (R28)
 	go equityLoop(ctx, svc, time.Minute, 15*time.Minute)

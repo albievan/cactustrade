@@ -54,6 +54,24 @@ func (e AccountShareAccess) Valid() bool {
 	}
 }
 
+// Defines values for AgentKind.
+const (
+	AgentKindCrypto AgentKind = "crypto"
+	AgentKindShares AgentKind = "shares"
+)
+
+// Valid indicates whether the value is a known member of the AgentKind enum.
+func (e AgentKind) Valid() bool {
+	switch e {
+	case AgentKindCrypto:
+		return true
+	case AgentKindShares:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentState.
 const (
 	AgentStateKilled  AgentState = "killed"
@@ -285,6 +303,24 @@ func (e AskJobState) Valid() bool {
 	}
 }
 
+// Defines values for AssetClass.
+const (
+	AssetClassCrypto AssetClass = "crypto"
+	AssetClassShare  AssetClass = "share"
+)
+
+// Valid indicates whether the value is a known member of the AssetClass enum.
+func (e AssetClass) Valid() bool {
+	switch e {
+	case AssetClassCrypto:
+		return true
+	case AssetClassShare:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupRecipientSource.
 const (
 	BackupRecipientSourceEnv BackupRecipientSource = "env"
@@ -426,6 +462,48 @@ func (e CredentialName) Valid() bool {
 	case EtoroRealApiKey:
 		return true
 	case EtoroRealUserKey:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CryptoMissing.
+const (
+	CryptoMissingAccountKeys    CryptoMissing = "account_keys"
+	CryptoMissingCryptoCap      CryptoMissing = "crypto_cap"
+	CryptoMissingCryptoCoin     CryptoMissing = "crypto_coin"
+	CryptoMissingCryptoKilled   CryptoMissing = "crypto_killed"
+	CryptoMissingCryptoLever    CryptoMissing = "crypto_lever"
+	CryptoMissingCryptoPlatform CryptoMissing = "crypto_platform"
+	CryptoMissingCryptoReal     CryptoMissing = "crypto_real"
+	CryptoMissingKillReset      CryptoMissing = "kill_reset"
+	CryptoMissingReconcile      CryptoMissing = "reconcile"
+	CryptoMissingTradingBudget  CryptoMissing = "trading_budget"
+)
+
+// Valid indicates whether the value is a known member of the CryptoMissing enum.
+func (e CryptoMissing) Valid() bool {
+	switch e {
+	case CryptoMissingAccountKeys:
+		return true
+	case CryptoMissingCryptoCap:
+		return true
+	case CryptoMissingCryptoCoin:
+		return true
+	case CryptoMissingCryptoKilled:
+		return true
+	case CryptoMissingCryptoLever:
+		return true
+	case CryptoMissingCryptoPlatform:
+		return true
+	case CryptoMissingCryptoReal:
+		return true
+	case CryptoMissingKillReset:
+		return true
+	case CryptoMissingReconcile:
+		return true
+	case CryptoMissingTradingBudget:
 		return true
 	default:
 		return false
@@ -752,16 +830,19 @@ func (e LlmTestResultVerdict) Valid() bool {
 
 // Defines values for Market.
 const (
-	MarketASX   Market = "ASX"
-	MarketEmpty Market = ""
-	MarketLSE   Market = "LSE"
-	MarketNYSE  Market = "NYSE"
+	MarketASX    Market = "ASX"
+	MarketCRYPTO Market = "CRYPTO"
+	MarketEmpty  Market = ""
+	MarketLSE    Market = "LSE"
+	MarketNYSE   Market = "NYSE"
 )
 
 // Valid indicates whether the value is a known member of the Market enum.
 func (e Market) Valid() bool {
 	switch e {
 	case MarketASX:
+		return true
+	case MarketCRYPTO:
 		return true
 	case MarketEmpty:
 		return true
@@ -1376,16 +1457,19 @@ func (e ExportHistoryParamsFile) Valid() bool {
 
 // Defines values for PreviewStatementParamsExchange.
 const (
-	PreviewStatementParamsExchangeASX   PreviewStatementParamsExchange = "ASX"
-	PreviewStatementParamsExchangeLSE   PreviewStatementParamsExchange = "LSE"
-	PreviewStatementParamsExchangeNYSE  PreviewStatementParamsExchange = "NYSE"
-	PreviewStatementParamsExchangeOther PreviewStatementParamsExchange = "Other"
+	PreviewStatementParamsExchangeASX    PreviewStatementParamsExchange = "ASX"
+	PreviewStatementParamsExchangeCRYPTO PreviewStatementParamsExchange = "CRYPTO"
+	PreviewStatementParamsExchangeLSE    PreviewStatementParamsExchange = "LSE"
+	PreviewStatementParamsExchangeNYSE   PreviewStatementParamsExchange = "NYSE"
+	PreviewStatementParamsExchangeOther  PreviewStatementParamsExchange = "Other"
 )
 
 // Valid indicates whether the value is a known member of the PreviewStatementParamsExchange enum.
 func (e PreviewStatementParamsExchange) Valid() bool {
 	switch e {
 	case PreviewStatementParamsExchangeASX:
+		return true
+	case PreviewStatementParamsExchangeCRYPTO:
 		return true
 	case PreviewStatementParamsExchangeLSE:
 		return true
@@ -1475,7 +1559,10 @@ type AccountCredential struct {
 type AccountHealth struct {
 	AccountId  string     `json:"accountId"`
 	AgentState AgentState `json:"agentState"`
-	Killed     bool       `json:"killed"`
+
+	// CryptoAgentState the account's crypto agent (R96; stopped on Trading 212)
+	CryptoAgentState *AgentState `json:"cryptoAgentState,omitempty"`
+	Killed           bool        `json:"killed"`
 
 	// LastCleanSupervisorPass latest pass without errors; absent = none
 	LastCleanSupervisorPass *time.Time `json:"lastCleanSupervisorPass,omitempty"`
@@ -1579,6 +1666,12 @@ type AgentCard struct {
 	// Controls The agent actions the caller may take on this account
 	Controls AgentControls `json:"controls"`
 
+	// Crypto An account's crypto agent (R96, D94), separate from its share agent: started, stopped and
+	// killed on its own; its kill closes only crypto positions. `available` is false on
+	// Trading 212 (no crypto there): `missing` then says so and nothing else is set. Learning
+	// is off for crypto (`learning` says so).
+	Crypto *CryptoAgent `json:"crypto,omitempty"`
+
 	// Currency the currency of the account's money figures when known (USD on eToro)
 	Currency *string `json:"currency,omitempty"`
 
@@ -1629,6 +1722,9 @@ type AgentControls struct {
 	Stop               bool    `json:"stop"`
 }
 
+// AgentKind the share agent or the crypto agent of an eToro account (R96, D94)
+type AgentKind string
+
 // AgentLease Who may send orders for the account (one process at a time)
 type AgentLease struct {
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -1647,6 +1743,12 @@ type AgentPanel struct {
 
 	// Controls The agent actions the caller may take on this account
 	Controls AgentControls `json:"controls"`
+
+	// Crypto An account's crypto agent (R96, D94), separate from its share agent: started, stopped and
+	// killed on its own; its kill closes only crypto positions. `available` is false on
+	// Trading 212 (no crypto there): `missing` then says so and nothing else is set. Learning
+	// is off for crypto (`learning` says so).
+	Crypto *CryptoAgent `json:"crypto,omitempty"`
 
 	// Currency the currency of the money figures (USD on eToro; the Trading 212 account's own, empty when it could not be read)
 	Currency string `json:"currency"`
@@ -1736,8 +1838,11 @@ type AgentState string
 
 // AgentStatusResult defines model for AgentStatusResult.
 type AgentStatusResult struct {
-	AccountId string     `json:"accountId"`
-	State     AgentState `json:"state"`
+	AccountId string `json:"accountId"`
+
+	// Kind the share agent or the crypto agent of an eToro account (R96, D94)
+	Kind  *AgentKind `json:"kind,omitempty"`
+	State AgentState `json:"state"`
 }
 
 // AgentStyle defines model for AgentStyle.
@@ -2149,6 +2254,9 @@ type AskedShare struct {
 	Sources []string `json:"sources"`
 }
 
+// AssetClass what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+type AssetClass string
+
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
 	Action   string    `json:"action"`
@@ -2429,6 +2537,103 @@ type CredentialSpec struct {
 	SetByFlow bool `json:"setByFlow"`
 }
 
+// CryptoAgent An account's crypto agent (R96, D94), separate from its share agent: started, stopped and
+// killed on its own; its kill closes only crypto positions. `available` is false on
+// Trading 212 (no crypto there): `missing` then says so and nothing else is set. Learning
+// is off for crypto (`learning` says so).
+type CryptoAgent struct {
+	// Available the account can have a crypto agent (an eToro account)
+	Available bool `json:"available"`
+
+	// CapBp the crypto cap of the risk limits: open + pending crypto as a share of the trading budget (bp; 0 = no crypto)
+	CapBp int `json:"capBp"`
+
+	// Coins coins on the crypto watchlist (-1 when it cannot be read)
+	Coins int `json:"coins"`
+
+	// Controls The crypto agent actions the caller may take on this account (decided by the server)
+	Controls CryptoControls `json:"controls"`
+
+	// Killed the crypto kill is on (unreadable reads as killed)
+	Killed bool `json:"killed"`
+
+	// LastRound The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56)
+	LastRound *AgentRound `json:"lastRound,omitempty"`
+
+	// Learning how the crypto agent learns: it does not (yet)
+	Learning string `json:"learning"`
+
+	// Lever the account's crypto lever (D92; unreadable reads as off)
+	Lever bool `json:"lever"`
+
+	// Missing what keeps the crypto agent from starting (empty while it runs)
+	Missing []CryptoMissingItem `json:"missing"`
+
+	// OpenPositions crypto positions cactusTrade opened that are open
+	OpenPositions int `json:"openPositions"`
+
+	// PendingOrders crypto orders of ours that are not final
+	PendingOrders int `json:"pendingOrders"`
+
+	// ResetPhrase what an admin types to reset the crypto kill (empty on Trading 212)
+	ResetPhrase string     `json:"resetPhrase"`
+	State       AgentState `json:"state"`
+
+	// StateSince when the crypto agent entered this state; absent when unknown
+	StateSince *time.Time `json:"stateSince,omitempty"`
+}
+
+// CryptoControls The crypto agent actions the caller may take on this account (decided by the server)
+type CryptoControls struct {
+	// Kill session or API key, trade access
+	Kill  bool `json:"kill"`
+	Pause bool `json:"pause"`
+
+	// Reset an admin in a web session
+	Reset bool `json:"reset"`
+
+	// Start web session, trade access, an eToro demo account, the agent loop running
+	Start bool `json:"start"`
+
+	// StartBlockedReason why start is false although the caller could otherwise start it (real money, the agent loop); absent when nothing blocks it
+	StartBlockedReason *string `json:"startBlockedReason,omitempty"`
+	Stop               bool    `json:"stop"`
+}
+
+// CryptoLever defines model for CryptoLever.
+type CryptoLever struct {
+	AccountId string `json:"accountId"`
+
+	// CanEdit the caller may switch it (the account's owner, in a web session, on eToro)
+	CanEdit bool `json:"canEdit"`
+
+	// EditBlockedReason why not, for people (absent when canEdit)
+	EditBlockedReason *string `json:"editBlockedReason,omitempty"`
+
+	// On crypto may be traded on the account (with at least one coin on its crypto watchlist and a crypto cap above 0)
+	On bool `json:"on"`
+}
+
+// CryptoLeverChange defines model for CryptoLeverChange.
+type CryptoLeverChange struct {
+	On bool `json:"on"`
+}
+
+// CryptoMissing What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+type CryptoMissing string
+
+// CryptoMissingItem defines model for CryptoMissingItem.
+type CryptoMissingItem struct {
+	// CanFix the caller may fix it
+	CanFix bool `json:"canFix"`
+
+	// Text what is missing, for people
+	Text string `json:"text"`
+
+	// What What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+	What CryptoMissing `json:"what"`
+}
+
 // CurrencyTotal defines model for CurrencyTotal.
 type CurrencyTotal struct {
 	Accounts int `json:"accounts"`
@@ -2588,6 +2793,12 @@ type DisarmRealRequest struct {
 type Eligibility struct {
 	CheckedAt *time.Time `json:"checkedAt,omitempty"`
 
+	// LongStopMaxBp eToro's largest stop distance below the entry for a long (bp); absent = no bound or not read
+	LongStopMaxBp *int `json:"longStopMaxBp,omitempty"`
+
+	// LongStopMinBp eToro's smallest stop distance below the entry for a long (bp; R96: about 1000 = 10 % for a coin); absent = no bound or not read
+	LongStopMinBp *int `json:"longStopMinBp,omitempty"`
+
 	// MinPositionCents US dollars in cents (the eToro account currency is USD)
 	MinPositionCents *Cents `json:"minPositionCents,omitempty"`
 
@@ -2697,7 +2908,7 @@ type ExchangeInfo struct {
 	Country  string `json:"country"`
 	Currency string `json:"currency"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market    Market             `json:"market"`
 	Name      string             `json:"name"`
 	Note      string             `json:"note"`
@@ -2712,7 +2923,7 @@ type ExchangeInvested struct {
 	// Exchange the exchange named for people, e.g. London (LSE); empty when not known
 	Exchange string `json:"exchange"`
 
-	// Market LSE, NYSE, ASX or empty (not known)
+	// Market LSE, NYSE, ASX, CRYPTO (R96) or empty (not known)
 	Market string `json:"market"`
 
 	// OpenCents US dollars in cents (the eToro account currency is USD)
@@ -2756,7 +2967,7 @@ type FlattenTime struct {
 	// FlattenAt every position of this market is closed from then on
 	FlattenAt *time.Time `json:"flattenAt,omitempty"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market Market  `json:"market"`
 	Note   *string `json:"note,omitempty"`
 
@@ -3067,7 +3278,7 @@ type Instrument struct {
 	ExchangeId   *int64 `json:"exchangeId,omitempty"`
 	InstrumentId int64  `json:"instrumentId"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market Market `json:"market"`
 	Name   string `json:"name"`
 	Symbol string `json:"symbol"`
@@ -3523,7 +3734,7 @@ type LiveMarketClock struct {
 	// FlattenAt cactusTrade's positions of this market are closed from then on
 	FlattenAt *time.Time `json:"flattenAt,omitempty"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market Market `json:"market"`
 
 	// NoEntryAt no new entries from then on
@@ -3557,6 +3768,9 @@ type LivePosition struct {
 	// AmountCents US dollars in cents (the eToro account currency is USD)
 	AmountCents Cents `json:"amountCents"`
 
+	// Asset what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+	Asset *AssetClass `json:"asset,omitempty"`
+
 	// FlattenAt when cactusTrade closes it today (ours only)
 	FlattenAt *time.Time `json:"flattenAt,omitempty"`
 
@@ -3566,7 +3780,7 @@ type LivePosition struct {
 	Leverage     int   `json:"leverage"`
 	Long         bool  `json:"long"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market Market `json:"market"`
 
 	// OpenRate An exact decimal (prices and units, up to 6 places)
@@ -3632,6 +3846,9 @@ type LiveSnapshot struct {
 	// At when the snapshot was built
 	At time.Time `json:"at"`
 
+	// CryptoState the account's crypto agent (R96, D94; stopped on Trading 212)
+	CryptoState *AgentState `json:"cryptoState,omitempty"`
+
 	// Currency the currency of the money figures when known (USD on eToro)
 	Currency   *string `json:"currency,omitempty"`
 	DayStopped bool    `json:"dayStopped"`
@@ -3683,6 +3900,9 @@ type LiveTick struct {
 	// Checked watchlist shares looked at
 	Checked int `json:"checked"`
 
+	// CryptoSkipped why the round's crypto pass did nothing (R96; absent = it ran or the crypto agent is not running)
+	CryptoSkipped *string `json:"cryptoSkipped,omitempty"`
+
 	// Errors errors the round met
 	Errors int `json:"errors"`
 
@@ -3711,6 +3931,9 @@ type LiveTickShare struct {
 	// Entered an order was sent
 	Entered      bool  `json:"entered"`
 	InstrumentId int64 `json:"instrumentId"`
+
+	// Kind the share agent or the crypto agent of an eToro account (R96, D94)
+	Kind *AgentKind `json:"kind,omitempty"`
 
 	// Step the step that stopped it (empty when entered)
 	Step   string `json:"step"`
@@ -3979,14 +4202,14 @@ type LongExitPolicy struct {
 	EditBlockedReason *string `json:"editBlockedReason,omitempty"`
 }
 
-// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 type Market string
 
 // MarketSession defines model for MarketSession.
 type MarketSession struct {
 	Closes *time.Time `json:"closes,omitempty"`
 
-	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
 	Market Market  `json:"market"`
 	Note   *string `json:"note,omitempty"`
 
@@ -4099,8 +4322,11 @@ type OllamaModel struct {
 // Order defines model for Order.
 type Order struct {
 	// AmountCents US dollars in cents (the eToro account currency is USD)
-	AmountCents Cents     `json:"amountCents"`
-	CreatedAt   time.Time `json:"createdAt"`
+	AmountCents Cents `json:"amountCents"`
+
+	// Asset what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+	Asset     *AssetClass `json:"asset,omitempty"`
+	CreatedAt time.Time   `json:"createdAt"`
 
 	// Direction long, short or empty (cancel)
 	Direction string `json:"direction"`
@@ -4125,7 +4351,7 @@ type Order struct {
 	// KindLabel what the order is, worded by the server, e.g. "Buy GOOG", "Cancel request for GOOG (buy order 396359836)", "Close request for GOOG (position 3649965576)"
 	KindLabel string `json:"kindLabel"`
 
-	// Market the exchange's calendar market of the order's share (LSE, NYSE, ASX); empty when the instrument is not cached
+	// Market the exchange's calendar market of the order's instrument (LSE, NYSE, ASX, CRYPTO); empty when the instrument is not cached
 	Market string      `json:"market"`
 	Mode   TradingMode `json:"mode"`
 
@@ -4699,8 +4925,11 @@ type RiskLimits struct {
 	// DrawdownBp kill switch at this fall from the high-water mark (bp)
 	DrawdownBp                int `json:"drawdownBp"`
 	FlattenBeforeCloseMinutes int `json:"flattenBeforeCloseMinutes"`
-	MaxOpenPositions          int `json:"maxOpenPositions"`
-	MaxPortfolioAgeSeconds    int `json:"maxPortfolioAgeSeconds"`
+
+	// MaxCryptoBp R96, D93: open + pending crypto as a share of the trading budget (bp; 0 or absent = no crypto; at most 10000 on demo, 2000 on real; always 0 on Trading 212)
+	MaxCryptoBp            *int `json:"maxCryptoBp,omitempty"`
+	MaxOpenPositions       int  `json:"maxOpenPositions"`
+	MaxPortfolioAgeSeconds int  `json:"maxPortfolioAgeSeconds"`
 
 	// MaxPositionBp largest position as a share of equity (bp; 0 = off)
 	MaxPositionBp      int `json:"maxPositionBp"`
@@ -4725,11 +4954,14 @@ type RiskLimitsChange struct {
 	DailyLossBp               *int `json:"dailyLossBp,omitempty"`
 	DrawdownBp                *int `json:"drawdownBp,omitempty"`
 	FlattenBeforeCloseMinutes *int `json:"flattenBeforeCloseMinutes,omitempty"`
-	MaxOpenPositions          *int `json:"maxOpenPositions,omitempty"`
-	MaxPortfolioAgeSeconds    *int `json:"maxPortfolioAgeSeconds,omitempty"`
-	MaxPositionBp             *int `json:"maxPositionBp,omitempty"`
-	MaxQuoteAgeSeconds        *int `json:"maxQuoteAgeSeconds,omitempty"`
-	MaxShortBp                *int `json:"maxShortBp,omitempty"`
+
+	// MaxCryptoBp the crypto cap (bp; absent = 0, no crypto)
+	MaxCryptoBp            *int `json:"maxCryptoBp,omitempty"`
+	MaxOpenPositions       *int `json:"maxOpenPositions,omitempty"`
+	MaxPortfolioAgeSeconds *int `json:"maxPortfolioAgeSeconds,omitempty"`
+	MaxPositionBp          *int `json:"maxPositionBp,omitempty"`
+	MaxQuoteAgeSeconds     *int `json:"maxQuoteAgeSeconds,omitempty"`
+	MaxShortBp             *int `json:"maxShortBp,omitempty"`
 
 	// MinOrderValueCents Trading 212 (required there); absent or 0 on eToro
 	MinOrderValueCents        *int64        `json:"minOrderValueCents,omitempty"`
@@ -4762,9 +4994,12 @@ type RiskLimitsView struct {
 	FlattenBeforeCloseMinutes int     `json:"flattenBeforeCloseMinutes"`
 
 	// FractionsVerified Trading 212 fractional quantities are verified, so the switch may be turned on
-	FractionsVerified      *bool `json:"fractionsVerified,omitempty"`
-	MaxOpenPositions       int   `json:"maxOpenPositions"`
-	MaxPortfolioAgeSeconds int   `json:"maxPortfolioAgeSeconds"`
+	FractionsVerified *bool `json:"fractionsVerified,omitempty"`
+
+	// MaxCryptoBp R96, D93: open + pending crypto as a share of the trading budget (bp; 0 or absent = no crypto; at most 10000 on demo, 2000 on real; always 0 on Trading 212)
+	MaxCryptoBp            *int `json:"maxCryptoBp,omitempty"`
+	MaxOpenPositions       int  `json:"maxOpenPositions"`
+	MaxPortfolioAgeSeconds int  `json:"maxPortfolioAgeSeconds"`
 
 	// MaxPositionBp largest position as a share of equity (bp; 0 = off)
 	MaxPositionBp      int `json:"maxPositionBp"`
@@ -4797,10 +5032,13 @@ type RiskPreset struct {
 	Id          RiskPresetId `json:"id"`
 
 	// Label the preset's name for people
-	Label            string `json:"label"`
-	MaxOpenPositions int    `json:"maxOpenPositions"`
-	MaxPositionBp    int    `json:"maxPositionBp"`
-	MaxShortBp       int    `json:"maxShortBp"`
+	Label string `json:"label"`
+
+	// MaxCryptoBp the preset's crypto cap (bp; R96)
+	MaxCryptoBp      *int `json:"maxCryptoBp,omitempty"`
+	MaxOpenPositions int  `json:"maxOpenPositions"`
+	MaxPositionBp    int  `json:"maxPositionBp"`
+	MaxShortBp       int  `json:"maxShortBp"`
 
 	// Summary its limits in plain words
 	Summary string `json:"summary"`
@@ -5505,6 +5743,36 @@ type GetAgentParams struct {
 	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
 }
 
+// KillCryptoAgentParams defines parameters for KillCryptoAgent.
+type KillCryptoAgentParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// PauseCryptoAgentParams defines parameters for PauseCryptoAgent.
+type PauseCryptoAgentParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// ResetCryptoKillParams defines parameters for ResetCryptoKill.
+type ResetCryptoKillParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// StartCryptoAgentParams defines parameters for StartCryptoAgent.
+type StartCryptoAgentParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// StopCryptoAgentParams defines parameters for StopCryptoAgent.
+type StopCryptoAgentParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
 // ForceClosePreviewParams defines parameters for ForceClosePreview.
 type ForceClosePreviewParams struct {
 	// AccountId The account (default the caller's current account)
@@ -5586,6 +5854,55 @@ type GetAnalysisPdfParams struct {
 // ListAuditParams defines parameters for ListAudit.
 type ListAuditParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListCryptoAskJobsParams defines parameters for ListCryptoAskJobs.
+type ListCryptoAskJobsParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// AskCryptoParams defines parameters for AskCrypto.
+type AskCryptoParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// GetCryptoLeverParams defines parameters for GetCryptoLever.
+type GetCryptoLeverParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// SetCryptoLeverParams defines parameters for SetCryptoLever.
+type SetCryptoLeverParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// SearchCryptoParams defines parameters for SearchCrypto.
+type SearchCryptoParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+	Q         string          `form:"q" json:"q"`
+}
+
+// ListCryptoWatchlistParams defines parameters for ListCryptoWatchlist.
+type ListCryptoWatchlistParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// AddToCryptoWatchlistParams defines parameters for AddToCryptoWatchlist.
+type AddToCryptoWatchlistParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// RemoveFromCryptoWatchlistParams defines parameters for RemoveFromCryptoWatchlist.
+type RemoveFromCryptoWatchlistParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
 }
 
 // ListDecisionsParams defines parameters for ListDecisions.
@@ -5807,6 +6124,12 @@ type DisarmRealGateJSONRequestBody = DisarmRealRequest
 // ShareAccountJSONRequestBody defines body for ShareAccount for application/json ContentType.
 type ShareAccountJSONRequestBody = ShareAccountRequest
 
+// KillCryptoAgentJSONRequestBody defines body for KillCryptoAgent for application/json ContentType.
+type KillCryptoAgentJSONRequestBody = KillRequest
+
+// ResetCryptoKillJSONRequestBody defines body for ResetCryptoKill for application/json ContentType.
+type ResetCryptoKillJSONRequestBody = ResetKillRequest
+
 // ForceCloseAgentJSONRequestBody defines body for ForceCloseAgent for application/json ContentType.
 type ForceCloseAgentJSONRequestBody = ForceCloseRequest
 
@@ -5836,6 +6159,15 @@ type SetBackupRecipientsJSONRequestBody = BackupRecipientsInput
 
 // SetBackupScheduleJSONRequestBody defines body for SetBackupSchedule for application/json ContentType.
 type SetBackupScheduleJSONRequestBody = BackupSchedule
+
+// AskCryptoJSONRequestBody defines body for AskCrypto for application/json ContentType.
+type AskCryptoJSONRequestBody = AskRequest
+
+// SetCryptoLeverJSONRequestBody defines body for SetCryptoLever for application/json ContentType.
+type SetCryptoLeverJSONRequestBody = CryptoLeverChange
+
+// AddToCryptoWatchlistJSONRequestBody defines body for AddToCryptoWatchlist for application/json ContentType.
+type AddToCryptoWatchlistJSONRequestBody = AddWatchRequest
 
 // SetEmailSetupJSONRequestBody defines body for SetEmailSetup for application/json ContentType.
 type SetEmailSetupJSONRequestBody = EmailSetupInput
@@ -6028,6 +6360,21 @@ type ServerInterface interface {
 	// GetAgent The agent of an account — state, reconciliation, kill switch, distance to the limits (viewer)
 	// (GET /api/v1/agent)
 	GetAgent(w http.ResponseWriter, r *http.Request, params GetAgentParams)
+	// KillCryptoAgent Kill the crypto agent (operator with trade access; session or API key; R96, D94)
+	// (POST /api/v1/agent/crypto/kill)
+	KillCryptoAgent(w http.ResponseWriter, r *http.Request, params KillCryptoAgentParams)
+	// PauseCryptoAgent Pause the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96)
+	// (POST /api/v1/agent/crypto/pause)
+	PauseCryptoAgent(w http.ResponseWriter, r *http.Request, params PauseCryptoAgentParams)
+	// ResetCryptoKill Reset the crypto kill (admin, web session only, typed phrase "RESET CRYPTO <account name>"; R96)
+	// (POST /api/v1/agent/crypto/reset)
+	ResetCryptoKill(w http.ResponseWriter, r *http.Request, params ResetCryptoKillParams)
+	// StartCryptoAgent Start the crypto agent (operator with trade access, web session only — never an API key; R96, D94)
+	// (POST /api/v1/agent/crypto/start)
+	StartCryptoAgent(w http.ResponseWriter, r *http.Request, params StartCryptoAgentParams)
+	// StopCryptoAgent Stop the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96)
+	// (POST /api/v1/agent/crypto/stop)
+	StopCryptoAgent(w http.ResponseWriter, r *http.Request, params StopCryptoAgentParams)
 	// ForceClosePreview What a force close of the account would do now (admin, web session, trade access)
 	// (GET /api/v1/agent/force-close)
 	ForceClosePreview(w http.ResponseWriter, r *http.Request, params ForceClosePreviewParams)
@@ -6121,6 +6468,30 @@ type ServerInterface interface {
 	// ListCredentials Which deployment credentials are set (never their values)
 	// (GET /api/v1/credentials)
 	ListCredentials(w http.ResponseWriter, r *http.Request)
+	// ListCryptoAskJobs An eToro account's latest crypto questions, newest first (trade access; R96)
+	// (GET /api/v1/crypto/ask)
+	ListCryptoAskJobs(w http.ResponseWriter, r *http.Request, params ListCryptoAskJobsParams)
+	// AskCrypto Start answering a plain-language question with crypto coins (trade access; R96, D91)
+	// (POST /api/v1/crypto/ask)
+	AskCrypto(w http.ResponseWriter, r *http.Request, params AskCryptoParams)
+	// GetCryptoLever An eToro account's crypto lever (viewer; R96, D92)
+	// (GET /api/v1/crypto/lever)
+	GetCryptoLever(w http.ResponseWriter, r *http.Request, params GetCryptoLeverParams)
+	// SetCryptoLever Switch crypto trading on or off (the account's owner, web UI only — never an API key; eToro only)
+	// (PUT /api/v1/crypto/lever)
+	SetCryptoLever(w http.ResponseWriter, r *http.Request, params SetCryptoLeverParams)
+	// SearchCrypto Search eToro for crypto coins by name or symbol (trade access; R96, D91)
+	// (GET /api/v1/crypto/search)
+	SearchCrypto(w http.ResponseWriter, r *http.Request, params SearchCryptoParams)
+	// ListCryptoWatchlist The coins an eToro account's crypto agent may trade (viewer; R96, D91)
+	// (GET /api/v1/crypto/watchlist)
+	ListCryptoWatchlist(w http.ResponseWriter, r *http.Request, params ListCryptoWatchlistParams)
+	// AddToCryptoWatchlist Add a coin after eToro confirms it can be bought as the coin itself, long, leverage 1 (trade access; R96, D91)
+	// (POST /api/v1/crypto/watchlist)
+	AddToCryptoWatchlist(w http.ResponseWriter, r *http.Request, params AddToCryptoWatchlistParams)
+	// RemoveFromCryptoWatchlist Remove a coin from the crypto watchlist (trade access; R96)
+	// (DELETE /api/v1/crypto/watchlist/{instrumentId})
+	RemoveFromCryptoWatchlist(w http.ResponseWriter, r *http.Request, instrumentId int64, params RemoveFromCryptoWatchlistParams)
 	// ListDecisions The account's decision log, newest first (viewer; one entry per candidate the agent handled)
 	// (GET /api/v1/decisions)
 	ListDecisions(w http.ResponseWriter, r *http.Request, params ListDecisionsParams)
@@ -7298,6 +7669,171 @@ func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// KillCryptoAgent operation middleware
+func (siw *ServerInterfaceWrapper) KillCryptoAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params KillCryptoAgentParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KillCryptoAgent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseCryptoAgent operation middleware
+func (siw *ServerInterfaceWrapper) PauseCryptoAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PauseCryptoAgentParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseCryptoAgent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetCryptoKill operation middleware
+func (siw *ServerInterfaceWrapper) ResetCryptoKill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResetCryptoKillParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetCryptoKill(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartCryptoAgent operation middleware
+func (siw *ServerInterfaceWrapper) StartCryptoAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartCryptoAgentParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartCryptoAgent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopCryptoAgent operation middleware
+func (siw *ServerInterfaceWrapper) StopCryptoAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StopCryptoAgentParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopCryptoAgent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ForceClosePreview operation middleware
 func (siw *ServerInterfaceWrapper) ForceClosePreview(w http.ResponseWriter, r *http.Request) {
 
@@ -8034,6 +8570,292 @@ func (siw *ServerInterfaceWrapper) ListCredentials(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListCredentials(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCryptoAskJobs operation middleware
+func (siw *ServerInterfaceWrapper) ListCryptoAskJobs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCryptoAskJobsParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCryptoAskJobs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskCrypto operation middleware
+func (siw *ServerInterfaceWrapper) AskCrypto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AskCryptoParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskCrypto(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCryptoLever operation middleware
+func (siw *ServerInterfaceWrapper) GetCryptoLever(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCryptoLeverParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCryptoLever(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetCryptoLever operation middleware
+func (siw *ServerInterfaceWrapper) SetCryptoLever(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetCryptoLeverParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetCryptoLever(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SearchCrypto operation middleware
+func (siw *ServerInterfaceWrapper) SearchCrypto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchCryptoParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SearchCrypto(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCryptoWatchlist operation middleware
+func (siw *ServerInterfaceWrapper) ListCryptoWatchlist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCryptoWatchlistParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCryptoWatchlist(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddToCryptoWatchlist operation middleware
+func (siw *ServerInterfaceWrapper) AddToCryptoWatchlist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddToCryptoWatchlistParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddToCryptoWatchlist(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveFromCryptoWatchlist operation middleware
+func (siw *ServerInterfaceWrapper) RemoveFromCryptoWatchlist(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "instrumentId" -------------
+	var instrumentId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instrumentId", r.PathValue("instrumentId"), &instrumentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instrumentId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveFromCryptoWatchlistParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveFromCryptoWatchlist(w, r, instrumentId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10792,6 +11614,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/platform/{watchlistId}/import", wrapper.ImportPlatformWatchlist)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}/match/confirm", wrapper.ConfirmBrokerMatch)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/watchlist/{instrumentId}", wrapper.RemoveFromWatchlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/crypto/watchlist", wrapper.ListCryptoWatchlist)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/crypto/watchlist", wrapper.AddToCryptoWatchlist)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/crypto/watchlist/{instrumentId}", wrapper.RemoveFromCryptoWatchlist)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/crypto/search", wrapper.SearchCrypto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/crypto/ask", wrapper.ListCryptoAskJobs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/crypto/ask", wrapper.AskCrypto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/crypto/lever", wrapper.GetCryptoLever)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/crypto/lever", wrapper.SetCryptoLever)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/system/logs", wrapper.ListLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/reload", wrapper.ReloadSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/system/restart", wrapper.RestartServer)
@@ -10823,6 +11653,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/stop", wrapper.StopAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/kill", wrapper.KillAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/reset", wrapper.ResetKill)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/start", wrapper.StartCryptoAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/pause", wrapper.PauseCryptoAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/stop", wrapper.StopCryptoAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/kill", wrapper.KillCryptoAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/reset", wrapper.ResetCryptoKill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/reconcile", wrapper.ReconcileAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/orders/{requestId}/resolve", wrapper.ResolveOrder)

@@ -11,7 +11,10 @@ type AgentPosition struct {
 	OpenRequestID string
 	Instrument    InstrumentID
 	Direction     Direction
-	OpenedAt      time.Time
+	// Asset is the position's asset class, stored before the open is sent (the zero value
+	// reads as a share): the crypto agent closes only crypto, the share agent only shares.
+	Asset    AssetClass
+	OpenedAt time.Time
 	// ClosedAt is zero while the position is open.
 	ClosedAt time.Time
 	// CloseRequestID is the close order sent for it ("" = none yet).

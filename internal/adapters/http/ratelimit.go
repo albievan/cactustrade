@@ -70,13 +70,16 @@ func (l RateLimits) perMinute(c rateClass) int {
 	return 0
 }
 
-// neverThrottled are the routes that stop trading: the kill switch, pause, stop and (PLAN
-// 7.14) disarming real trading. They are never rate limited, whatever every bucket holds
+// neverThrottled are the routes that stop trading: the kill switch, pause, stop (of the share
+// agent and, R96, of the crypto agent) and (PLAN 7.14) disarming real trading. They are never rate limited, whatever every bucket holds
 // (CLAUDE.md §2.6: stopping must always work). Matched on the mux's route pattern.
 var neverThrottled = map[string]bool{
 	"POST /api/v1/agent/kill":                            true,
 	"POST /api/v1/agent/pause":                           true,
 	"POST /api/v1/agent/stop":                            true,
+	"POST /api/v1/agent/crypto/kill":                     true, // R96: the crypto agent's kill, pause and stop
+	"POST /api/v1/agent/crypto/pause":                    true,
+	"POST /api/v1/agent/crypto/stop":                     true,
 	"POST /api/v1/agent/force-close":                     true,
 	"POST /api/v1/agent/force-close-all":                 true,
 	"POST /api/v1/accounts/{accountId}/real-gate/disarm": true,

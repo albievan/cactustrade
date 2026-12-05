@@ -106,6 +106,19 @@ type Watchlist interface {
 	Watched(ctx context.Context) ([]domain.InstrumentID, error)
 }
 
+// CryptoWatchlist holds, per account, the crypto coins the crypto agent may trade (D91). It
+// is a list of its own, separate from Watchlist, so no share code path can ever see a coin;
+// it answers exactly as Watchlist does. Whether an instrument is a coin is the caller's check.
+type CryptoWatchlist interface {
+	// Add puts a cached instrument on an account's crypto list: ErrConflict when already there,
+	// ErrNotFound when the instrument is not cached or the account does not exist.
+	Add(ctx context.Context, accountID string, id domain.InstrumentID, addedBy string, at time.Time) error
+	Remove(ctx context.Context, accountID string, id domain.InstrumentID) error
+	List(ctx context.Context, accountID string) ([]domain.WatchItem, error) // by symbol
+	// Watched lists every instrument on any account's crypto list (for the price stream).
+	Watched(ctx context.Context) ([]domain.InstrumentID, error)
+}
+
 // Accounts stores eToro accounts and their shares.
 type Accounts interface {
 	Create(ctx context.Context, a domain.Account) error // ErrConflict on a duplicate id
@@ -496,9 +509,9 @@ type InstrumentMatches interface {
 }
 
 // ResetSpec is what a data reset wipes (PLAN R49): At is the reset's time (data_reset.at and
-// every account's history.since.<id>, OD38); WipeWatchlists also empties the watchlists and
-// their signals; AccountIDs are the accounts whose trade-history floor is set (all of them,
-// OD39).
+// every account's history.since.<id>, OD38); WipeWatchlists also empties the watchlists (the
+// share and the crypto ones) and their signals; AccountIDs are the accounts whose
+// trade-history floor is set (all of them, OD39).
 type ResetSpec struct {
 	At             time.Time
 	WipeWatchlists bool
@@ -530,6 +543,8 @@ type Store interface {
 	Settings() Settings
 	Instruments() Instruments
 	Watchlist() Watchlist
+	// CryptoWatchlist is the accounts' crypto watchlists (PLAN R96, D91).
+	CryptoWatchlist() CryptoWatchlist
 	Events() Events
 	Accounts() Accounts
 	Themes() Themes
@@ -793,6 +808,9 @@ type ReviewInput struct {
 	// domain.MaxReviewNotes recent notes. The adapter renders it only inside the delimited
 	// block (domain.RenderReviewContext); an empty one adds no block.
 	Context domain.ReviewContext
+	// Asset is the candidate's asset class (R96): a crypto candidate is named so in the
+	// prompt; the zero value is a share (nothing is added).
+	Asset domain.AssetClass
 }
 
 // Reviewer is the LLM. It has no tools and no broker access; it only returns a verdict,
@@ -843,6 +861,11 @@ type ResearchRequest struct {
 	// (R61, e.g. "the top 10 electric automotive companies"): the model answers it instead
 	// of looking for the themes' news.
 	Question string
+	// Crypto marks a question from the crypto watchlist (R96 96.14, D91): the model names
+	// crypto coins only (the coin itself, never a pair, fund, ETF, index or share), each with
+	// the exchange domain.CryptoResearchExchange, and the answer is parsed with
+	// domain.ParseCryptoAnswer.
+	Crypto bool
 }
 
 // ResearchResult is what web research returned after the strict parse

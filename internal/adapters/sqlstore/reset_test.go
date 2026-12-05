@@ -50,8 +50,8 @@ func TestResetClassifiesEveryTable(t *testing.T) {
 		if tb.count != "SELECT COUNT(*) FROM "+tb.name {
 			t.Errorf("kept %s: statement %q", tb.name, tb.count)
 		}
-		if tb.wipe != "" && (tb.name != "watchlist" || tb.wipe != "DELETE FROM watchlist") {
-			t.Errorf("kept %s is wiped by %q: only the watchlist is, and only when asked", tb.name, tb.wipe)
+		if tb.wipe != "" && ((tb.name != "watchlist" && tb.name != "crypto_watchlist") || tb.wipe != "DELETE FROM "+tb.name) {
+			t.Errorf("kept %s is wiped by %q: only the watchlists are, and only when asked", tb.name, tb.wipe)
 		}
 		if slices.Contains(classified, tb.name) {
 			t.Errorf("%s is both wiped and kept", tb.name)

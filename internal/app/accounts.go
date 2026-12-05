@@ -237,6 +237,13 @@ func (s *Service) quiescent(ctx context.Context, p Principal, v domain.AccountVi
 	case domain.AgentState(st) != domain.AgentStopped:
 		return fmt.Errorf("the agent of %s is %s: stop it before %s: %w", v.Name, st, what, domain.ErrConflict)
 	}
+	switch st, err := s.d.Store.Settings().Get(ctx, agentStateKeyOf(v.ID, domain.AgentCrypto)); {
+	case errors.Is(err, domain.ErrNotFound):
+	case err != nil:
+		return fmt.Errorf("reading the crypto agent state: %w: %w", err, domain.ErrUnavailable)
+	case domain.AgentState(st) != domain.AgentStopped:
+		return fmt.Errorf("the crypto agent of %s is %s: stop it (or reset its kill) before %s: %w", v.Name, st, what, domain.ErrConflict)
+	}
 	pos, err := s.d.Store.AgentPositions().ListOpen(ctx, v.ID)
 	if err != nil {
 		return fmt.Errorf("reading the open positions: %w: %w", err, domain.ErrUnavailable)

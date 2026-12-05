@@ -97,6 +97,19 @@ func (s *Service) strategyConfig(ctx context.Context, a domain.Account, l domain
 	return strategy.ConfigFor(s.effectiveAggressiveness(ctx, a), l.MaxShort > 0)
 }
 
+// cryptoStrategyConfig is the strategy's configuration for the crypto pass of account a (R96,
+// D87): the same aggressiveness as the share pass, shorts always off (a coin is long only),
+// whatever the account's short limit.
+func (s *Service) cryptoStrategyConfig(ctx context.Context, a domain.Account) strategy.Config {
+	return strategy.ConfigFor(s.effectiveAggressiveness(ctx, a), false)
+}
+
+// riskPerTrade is the share of min(trading budget, equity) one crypto entry may lose at its
+// stop (D90): the effective aggressiveness's RiskPerTrade, the one the strategy sizes with.
+func (s *Service) riskPerTrade(ctx context.Context, a domain.Account) domain.BasisPoints {
+	return s.effectiveAggressiveness(ctx, a).Params().RiskPerTrade
+}
+
 // ResearchMode is what the scanner and the web research may do with the shares they find for
 // an account (R28): propose them (low autonomy) or add them to the watchlist with an event
 // (medium and above). An unknown or view-only account, or one that cannot be read, is

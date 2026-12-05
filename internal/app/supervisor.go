@@ -34,6 +34,9 @@ type SupervisorReport struct {
 	// Killed: the kill switch is on (Tripped: it was tripped by this pass).
 	Killed  bool
 	Tripped bool
+	// CryptoKilled: the account's crypto agent is killed (R96 96.9): its crypto positions are
+	// closed and its pending crypto open orders cancelled, as Killed does for everything.
+	CryptoKilled bool
 	// Exits are the positions found due; Closing counts the closes sent or in flight.
 	Exits   []domain.Exit
 	Closing int
@@ -46,6 +49,9 @@ type SupervisorReport struct {
 	// flatten, when set, cancels every pending open order of ours at once with this reason,
 	// as Killed does (the kill switch and the force close, R24, set it).
 	flatten string
+	// only, when set, limits superviseOrders to the orders of that asset class (the crypto
+	// kill's flatten, R96 96.9); "" = every order.
+	only domain.AssetClass
 }
 
 func (r *SupervisorReport) fail(format string, args ...any) {
@@ -179,6 +185,11 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 	} else {
 		rep.Killed = k
 	}
+	if k, err := s.cryptoKilled(ctx, a.ID); err != nil {
+		rep.fail("reading the crypto kill: %v", err)
+	} else {
+		rep.CryptoKilled = k
+	}
 	pf, perr := s.d.Broker.Portfolio(ports.WithAccount(ctx, a))
 	if perr != nil {
 		rep.LocalPositions = true
@@ -240,6 +251,9 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		}
 		rep.Exits = kept
 	}
+	if rep.CryptoKilled && !rep.Killed {
+		rep.Exits = cryptoKillExits(rep.Exits, ours)
+	}
 	// Send every close first (no polling here: the next pass reads them), so a kill with
 	// many positions is not held up by the first one.
 	for _, ex := range rep.Exits {
@@ -257,6 +271,21 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		rep.Reconciled = true
 	}
 	return rep, nil
+}
+
+// cryptoKillExits adds to exits every crypto position of ours (the asset class as stored)
+// not already due, to be closed because the crypto agent was killed (R96 96.9).
+func cryptoKillExits(exits []domain.Exit, ours []domain.AgentPosition) []domain.Exit {
+	due := map[int64]bool{}
+	for _, ex := range exits {
+		due[ex.PositionID] = true
+	}
+	for _, ap := range ours {
+		if ap.Asset.Crypto() && !due[ap.PositionID] {
+			exits = append(exits, domain.Exit{PositionID: ap.PositionID, Instrument: ap.Instrument, Reason: domain.ExitKilled, Detail: "the crypto agent was killed"})
+		}
+	}
+	return exits
 }
 
 // leaseProblem takes or renews the lease and says why not ("" = held).
@@ -284,6 +313,9 @@ func (s *Service) superviseOrders(ctx context.Context, a domain.Account, rep *Su
 	}
 	now := s.d.Clock.Now()
 	for _, o := range orders {
+		if rep.only != "" && o.Asset.Norm() != rep.only.Norm() {
+			continue // another asset class (the crypto kill's flatten): the supervisor follows it
+		}
 		switch {
 		case o.Kind == domain.OrderClose && o.EtoroOrderID > 0:
 			if p := s.settleOrder(ctx, a, o, domain.Portfolio{}, orders); p != "" {
@@ -294,7 +326,8 @@ func (s *Service) superviseOrders(ctx context.Context, a domain.Account, rep *Su
 			if sent.IsZero() {
 				sent = o.CreatedAt
 			}
-			if !rep.Killed && rep.flatten == "" && now.Sub(sent) < pendingMax {
+			killed := rep.Killed || rep.CryptoKilled && o.Asset.Crypto()
+			if !killed && rep.flatten == "" && now.Sub(sent) < pendingMax {
 				continue // the executor is still following it
 			}
 			// Look up first: a cancel is only for what is still pending after the lookup.
@@ -318,6 +351,8 @@ func (s *Service) superviseOrders(ctx context.Context, a domain.Account, rep *Su
 				why = rep.flatten
 			case rep.Killed:
 				why = "the kill switch is on"
+			case killed:
+				why = "the crypto agent was killed"
 			}
 			if _, err := s.cancelOrder(ctx, a, cur, why); err != nil {
 				rep.fail("cancelling order %s: %v", cur.RequestID, err)
@@ -414,7 +449,8 @@ func (s *Service) cancelBlocked(ctx context.Context, a domain.Account, target do
 }
 
 // sessionsFor returns, per instrument of the positions, the calendar session of its own
-// market now. An instrument that is not cached, has no supported market, or whose calendar
+// market now (a coin's is CRYPTO, 01:00–22:00 UTC every day: its longs follow the same D84/D85
+// rules, flattened from 21:50 UTC; R96 96.12). An instrument that is not cached, has no supported market, or whose calendar
 // answer fails is left out: ExitsDue treats it as unknown (fail closed, D25). No market data
 // is read.
 func (s *Service) sessionsFor(ctx context.Context, ours []domain.AgentPosition, now time.Time) map[domain.InstrumentID]domain.MarketSession {
@@ -536,10 +572,11 @@ func (s *Service) tripLocked(ctx context.Context, a domain.Account, p Principal,
 	return already, announce, nil
 }
 
-// storeKillLocked latches the kill in memory, stores it (risk state and agent state) and
-// cancels the running agent tick; the caller holds the account's control lock. It leaves the
-// gate alone (tripLocked disarms it; a failed disarm calls this to make its refusal hold in
-// every process).
+// storeKillLocked latches the kill in memory, stores it (risk state and agent state), stops a
+// running or paused crypto agent (D94: the account's kill stops both agents; a killed one
+// stays killed) and cancels the running agent tick; the caller holds the account's control
+// lock. It leaves the gate alone (tripLocked disarms it; a failed disarm calls this to make
+// its refusal hold in every process).
 func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why string) (already bool, err error) {
 	// Latched in memory first: it holds even if neither write below reaches the database
 	// (review m3), until ResetKill.
@@ -548,6 +585,11 @@ func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why str
 	if serr := s.setAgentState(ctx, a.ID, domain.AgentKilled); serr != nil {
 		err = errors.Join(err, serr)
 		s.publishAgentState(a.ID, domain.AgentKilled) // latched in memory all the same
+	}
+	// The crypto agent's entries are refused by the account's kill all the same (startable,
+	// the tick's gate); the stop makes it visible and keeps it from resuming.
+	if cerr := s.stopCryptoAgent(ctx, a, Principal{}, "the account's kill switch is on"); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("stopping the crypto agent: %w", cerr))
 	}
 	s.rt.cancelEntries(a.ID)
 	return already, err

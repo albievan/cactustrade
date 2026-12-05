@@ -556,9 +556,21 @@ func (s *Service) instrumentTags(ctx context.Context) func(domain.InstrumentID) 
 		if err != nil {
 			in = domain.Instrument{}
 		}
+		in.Market = viewMarket(in)
 		seen[id] = in
 		return in
 	}
+}
+
+// viewMarket is a cached instrument's market for the views: its cached market, except that a
+// crypto instrument cached without one gets domain.MarketFor's answer (CRYPTO for a coin, none
+// for a pair; never the NYSE symbol rule, R96). A share keeps its cached market as before.
+func viewMarket(in domain.Instrument) domain.Market {
+	if in.Market == "" && in.Asset().Crypto() {
+		m, _ := domain.MarketFor(in.Type, in.ExchangeID, in.Symbol, in.Name)
+		return m
+	}
+	return in.Market
 }
 
 func (s *Service) symbols(ctx context.Context) func(domain.InstrumentID) string {

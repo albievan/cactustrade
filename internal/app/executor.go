@@ -65,6 +65,9 @@ type runtimeState struct {
 	// the account's running agent tick (nil when none).
 	agents      map[string]*agentLocks
 	entryCancel map[string]context.CancelFunc
+	// cryptoCancel is the context cancel of the account's running crypto pass (nil when
+	// none): the crypto kill cancels only it, never the share pass (review 2026-12-05).
+	cryptoCancel map[string]context.CancelFunc
 	// ticking marks accounts whose agent tick was started by AgentLoop and still runs.
 	ticking map[string]bool
 	// killed latches every kill in this process (review m3): even when neither kill write
@@ -99,6 +102,9 @@ type runtimeState struct {
 	// learning marks accounts whose learning after the close runs (R85: one at a time per
 	// account), created on first use.
 	learning map[string]bool
+	// cryptoATR is each coin's daily ATR for the crypto stop (R96 96.11), computed once per
+	// risk day; created on first use.
+	cryptoATR map[domain.InstrumentID]atrMemo
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other
@@ -115,7 +121,7 @@ type agentLocks struct {
 func newRuntimeState() *runtimeState {
 	return &runtimeState{
 		reconciled: map[string]Reconciliation{}, supervising: map[string]bool{},
-		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
+		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, cryptoCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
 		killed: map[string]bool{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
 	}
 }
@@ -188,6 +194,29 @@ func (r *runtimeState) cancelEntries(accountID string) {
 	}
 }
 
+// setCryptoCancel records (or, with nil, forgets) the cancel function of the account's
+// running crypto pass.
+func (r *runtimeState) setCryptoCancel(accountID string, cancel context.CancelFunc) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if cancel == nil {
+		delete(r.cryptoCancel, accountID)
+		return
+	}
+	r.cryptoCancel[accountID] = cancel
+}
+
+// cancelCrypto cancels the account's running crypto pass, if any (the crypto kill): the
+// share pass of the same tick goes on. cancelEntries ends a crypto pass too (its context is
+// the tick's child).
+func (r *runtimeState) cancelCrypto(accountID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c := r.cryptoCancel[accountID]; c != nil {
+		c()
+	}
+}
+
 // entryRequest is an entry the risk engine allowed: its size and the prices it rests on.
 type entryRequest struct {
 	Direction  domain.Direction
@@ -202,6 +231,10 @@ type entryRequest struct {
 	// RequestID is the order's x-request-id when the caller chose it first (the agent writes
 	// it into the pending decision before the order row, PLAN 5.5); "" = a new one.
 	RequestID string
+	// Asset is the instrument's asset class (the zero value is a share). It is stored with the
+	// order before the send, goes into the intent (the adapter's second guard) and onto every
+	// position the order opens (R96 96.10).
+	Asset domain.AssetClass
 }
 
 // mayMutate refuses an account change for a non-eToro account (before any broker call),
@@ -414,7 +447,7 @@ func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryReque
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: no request id (the decision must be stored first): %w", domain.ErrInvalid)
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: id, AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderOpen,
+		RequestID: id, AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderOpen, Asset: r.Asset,
 		Direction: r.Direction, Instrument: r.Instrument, Amount: r.Amount,
 		Entry: r.Entry, StopLoss: r.StopLoss, TakeProfit: r.TakeProfit,
 	}, s.d.Clock.Now().UTC())
@@ -676,7 +709,7 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 	for _, e := range st.Executions {
 		ap := domain.AgentPosition{
 			AccountID: a.ID, PositionID: e.PositionID, OpenRequestID: o.RequestID,
-			Instrument: o.Instrument, Direction: o.Direction, OpenedAt: now,
+			Instrument: o.Instrument, Direction: o.Direction, Asset: o.Asset, OpenedAt: now,
 		}
 		err := s.d.Store.AgentPositions().Add(ctx, ap)
 		switch {
@@ -755,7 +788,7 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 		}
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderClose,
+		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderClose, Asset: knownAsset(ap.Asset),
 		Direction: ap.Direction, Instrument: ap.Instrument, PositionID: ap.PositionID, Reason: why,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -946,7 +979,7 @@ func (s *Service) cancelOrder(ctx context.Context, a domain.Account, target doma
 		return domain.Order{}, domain.Invalid("target", "only a pending open order with an eToro id can be cancelled")
 	}
 	o, err := domain.NewOrder(domain.Order{
-		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel,
+		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel, Asset: knownAsset(target.Asset),
 		Direction: target.Direction, Instrument: target.Instrument, TargetOrderID: target.EtoroOrderID,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -992,6 +1025,16 @@ func (s *Service) cancelOrder(ctx context.Context, a domain.Account, target doma
 			return o, fmt.Errorf("executor.cancelOrder: %w", err)
 		}
 	}
+}
+
+// knownAsset is a for a close or cancel order: the asset class it copies from its position or
+// target, or the zero value when that is unknown (the store refuses an unknown class, and a
+// close must never fail for it: exits always work, CLAUDE.md §2.6).
+func knownAsset(a domain.AssetClass) domain.AssetClass {
+	if a.Known() {
+		return a
+	}
+	return ""
 }
 
 // setRealStarted marks (or clears) a real account's agent as started by hand in this process.

@@ -39,6 +39,7 @@ var dumpSelects = []string{
 	"SELECT * FROM `agent_positions`",
 	"SELECT * FROM `api_keys`",
 	"SELECT * FROM `audit_log`",
+	"SELECT * FROM `crypto_watchlist`",
 	"SELECT * FROM `decisions`",
 	"SELECT * FROM `equity_snapshots`",
 	"SELECT * FROM `events`",

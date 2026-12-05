@@ -220,6 +220,15 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 		if at, ok := learnt[t.PositionID]; ok && has && !at.After(latest.CreatedAt) {
 			continue
 		}
+		// Learning is off for crypto (R96): a coin's trade is never folded into the records
+		// the share agent reads (its playbooks' records are shares only).
+		if s.cryptoTrade(ctx, t, tags(t.Instrument)) {
+			if run.Skipped == nil {
+				run.Skipped = map[domain.OutcomeSkip]int{}
+			}
+			run.Skipped[domain.SkipCrypto]++
+			continue
+		}
 		d, err := s.d.Store.Decisions().ByRequestID(ctx, a.ID, t.OpenRequestID)
 		switch {
 		case errors.Is(err, domain.ErrNotFound):
@@ -268,6 +277,19 @@ func (s *Service) learnFrom(ctx context.Context, a domain.Account, now time.Time
 	s.emitFor(ctx, a.ID, by.Username, "knowledge.learned", domain.SeverityInfo, "Learnt after the close on "+a.Name,
 		fmt.Sprintf("Knowledge version %d: %d closed trade(s) of ours added to the track records (%s mode).", v.Seq, len(news), run.Mode))
 	return run, nil
+}
+
+// cryptoTrade reports whether a closed trade is crypto: its instrument (in, from the cache) is
+// crypto, or its open order is stored with the crypto asset class.
+func (s *Service) cryptoTrade(ctx context.Context, t domain.Trade, in domain.Instrument) bool {
+	if in.Asset().Crypto() || in.Market == domain.MarketCrypto {
+		return true
+	}
+	if t.OpenRequestID == "" {
+		return false
+	}
+	o, err := s.d.Store.Orders().Get(ctx, t.OpenRequestID)
+	return err == nil && o.Asset.Crypto()
 }
 
 // latestKnowledge returns the account's latest version (has = false when it has none).

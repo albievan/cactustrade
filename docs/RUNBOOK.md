@@ -2,7 +2,7 @@
 
 What to watch and what to do: the monitoring (PLAN 7.5), then the incident procedures (PLAN
 7.9): eToro API down, kill switch tripped, reconciliation mismatch, lease held by a dead
-process, restore, Vault unavailable, **disarm real trading now**, and
+process, restore, Vault unavailable, **disarm real trading now**, the crypto agent, and
 the operating notes (trusted proxies on k3s/k8s, releases).
 
 Two rules hold in every procedure: **never hold a position overnight** (if cactusTrade cannot
@@ -443,6 +443,56 @@ What the owner checks once, on a **practice** account, before relying on Trading
 7. Record what the run showed for T2b, T4, T5b, T7, T8, T11–T13 in `docs/trading212-api.md`. Only
    if fractions and stops on fractions worked does a reviewed code change set
    `domain.T212FractionsVerified`; the owner may then turn the fractional switch on.
+
+### Crypto agent (R96, ADR-011; eToro demo only)
+
+Each eToro account has two agents: the share agent and the **crypto agent** (D94). The crypto
+agent buys coins only (long, the coin itself, leverage 1), only in the CRYPTO session
+01:00–22:00 UTC every day, with a stop at least eToro's minimum (10 % today) below the entry.
+Real accounts are refused until the owner's review of a demo crypto run (96.19).
+
+**Switch crypto on** (the account's owner, in the web UI; an API key cannot):
+
+1. *Risk limits*: stop both agents (the limits lock), set the **Crypto cap** (% of the trading
+   budget for all crypto, open + pending; 0 = no crypto; presets 0/10/15/20 %), save.
+2. *Crypto watchlist*: search or Ask, add at least one coin (pairs such as BTCEUR are refused).
+3. *Risk limits*: switch the **Crypto trading** lever on (D92: the lever on AND at least one
+   coin).
+4. *Dashboard*, crypto agent card: **Start**. The card lists what is still missing and links to
+   the fix. Full autonomy never starts it.
+
+**Stop, kill, reset.**
+
+```sh
+# the crypto agent: GET /api/v1/agent → "crypto" (state, lever, cap, coins, missing, controls)
+curl -fsS -H "Authorization: Bearer $CT_KEY" "$CT/api/v1/agent?accountId=$ACCT"
+# stop new crypto entries (exits continue; the supervisor still flattens at 21:50 UTC)
+curl -fsS -X POST -H "Authorization: Bearer $CT_KEY" "$CT/api/v1/agent/crypto/pause?accountId=$ACCT"
+curl -fsS -X POST -H "Authorization: Bearer $CT_KEY" "$CT/api/v1/agent/crypto/stop?accountId=$ACCT"
+# kill: cancel cactusTrade's pending crypto orders and close only its crypto positions
+curl -fsS -X POST -H "Authorization: Bearer $CT_KEY" -H 'Content-Type: application/json' \
+  -d '{"reason":"runbook"}' "$CT/api/v1/agent/crypto/kill?accountId=$ACCT"
+```
+
+- Switching the lever off (Risk limits) also stops a running or paused crypto agent; its open
+  positions are still closed by the supervisor's rules.
+- The crypto kill leaves the share agent, its positions and the account's kill switch alone.
+  The account's kill switch (and the drawdown trip, a force close, a real-trading disarm) stops
+  both agents.
+- **Reset** a crypto kill: an admin, in a web session, types `RESET CRYPTO <account name>` on
+  the crypto agent card (`POST /api/v1/agent/crypto/reset`, API keys refused). The crypto agent
+  comes back stopped; start it again as a separate step.
+- A crypto long at a loss at 21:50 UTC is held with its stop (D84/D89) unless the account's
+  "close even at a loss" lever is set; coins trade at the weekend, so its stop can fill well
+  below the stop rate. To close it now: the crypto kill, Force close (closes everything
+  cactusTrade opened on the account) or eToro's web app.
+
+**Upgrades.** `deploy-check` (the trading check of `deploy.sh --upgrade`) counts as trading:
+an order in flight (it says how many are crypto), a running share agent with an open position
+or a watchlist market in session, and a running crypto agent while the CRYPTO session is open
+(01:00–22:00 UTC) or while it holds a crypto position (or one of unknown class); a state or
+session it cannot read counts as trading. Stop the crypto agent (or upgrade between 22:00 and
+01:00 UTC with no crypto position open) to upgrade.
 
 ## Operating notes
 

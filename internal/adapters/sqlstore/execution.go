@@ -67,7 +67,26 @@ type orders struct{ db *sql.DB }
 // orderCols: etoro_order_id holds the broker's order id for both platforms (migration 00016
 // kept its name).
 const orderCols = "request_id, account_id, mode, kind, direction, instrument_id, amount_cents, entry_micros, stop_micros, take_profit_micros, " +
-	"position_id, target_order_id, etoro_order_id, state, reason, sends, created_at, sent_at, updated_at, platform, ticker, quantity_micros, filled_micros"
+	"position_id, target_order_id, etoro_order_id, state, reason, sends, created_at, sent_at, updated_at, platform, ticker, quantity_micros, filled_micros, asset_class"
+
+// assetOf is the asset class stored for a ('share' for the zero value); an unknown class is
+// refused (ErrInvalid) before anything is written.
+func assetOf(a domain.AssetClass) (string, error) {
+	if !a.Known() {
+		return "", domain.Invalid("asset", "share or crypto")
+	}
+	return string(a.Norm()), nil
+}
+
+// assetFrom reads a stored asset class: 'share' is the zero value (a share, as every row
+// stored before crypto), 'crypto' is crypto, and anything else is kept as it came, unknown
+// (AssetClass.Known is false), for the caller to fail closed on.
+func assetFrom(s string) domain.AssetClass {
+	if s == string(domain.AssetShare) {
+		return ""
+	}
+	return domain.AssetClass(s)
+}
 
 // maxTicker is the longest Trading 212 ticker stored (VARCHAR(64)).
 const maxTicker = 64
@@ -93,11 +112,15 @@ func (r orders) Create(ctx context.Context, o domain.Order) error {
 	if len(o.Ticker) > maxTicker {
 		return fmt.Errorf("orders.Create: ticker: %w", domain.ErrInvalid)
 	}
-	_, err = r.db.ExecContext(ctx, "INSERT INTO orders ("+orderCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	asset, err := assetOf(o.Asset)
+	if err != nil {
+		return fmt.Errorf("orders.Create: %w", err)
+	}
+	_, err = r.db.ExecContext(ctx, "INSERT INTO orders ("+orderCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		o.RequestID, o.AccountID, string(o.Mode), string(o.Kind), string(o.Direction), int64(o.Instrument), int64(o.Amount),
 		int64(o.Entry), int64(o.StopLoss), int64(o.TakeProfit), o.PositionID, o.TargetOrderID, o.EtoroOrderID,
 		string(o.State), clip(o.Reason, maxReason), o.Sends, us(o.CreatedAt), usZ(o.SentAt), us(o.UpdatedAt),
-		platformOf(o.Platform), o.Ticker, int64(o.Quantity), int64(o.Filled))
+		platformOf(o.Platform), o.Ticker, int64(o.Quantity), int64(o.Filled), asset)
 	if isDuplicate(err) {
 		return fmt.Errorf("orders.Create: request id %s: %w", o.RequestID, domain.ErrConflict)
 	}
@@ -109,14 +132,15 @@ func (r orders) Create(ctx context.Context, o domain.Order) error {
 
 func scanOrder(sc interface{ Scan(...any) error }) (domain.Order, error) {
 	var o domain.Order
-	var mode, kind, dir, state, platform string
+	var mode, kind, dir, state, platform, asset string
 	var inst, amount, entry, stop, tp, created, sent, updated, qty, filled int64
 	err := sc.Scan(&o.RequestID, &o.AccountID, &mode, &kind, &dir, &inst, &amount, &entry, &stop, &tp,
 		&o.PositionID, &o.TargetOrderID, &o.EtoroOrderID, &state, &o.Reason, &o.Sends, &created, &sent, &updated,
-		&platform, &o.Ticker, &qty, &filled)
+		&platform, &o.Ticker, &qty, &filled, &asset)
 	if err != nil {
 		return domain.Order{}, err
 	}
+	o.Asset = assetFrom(asset)
 	o.Platform, o.Quantity, o.Filled = domain.Platform(platform), domain.Micros(qty), domain.Micros(filled)
 	o.Mode, o.Kind, o.Direction, o.State = domain.TradingMode(mode), domain.OrderKind(kind), domain.Direction(dir), domain.OrderState(state)
 	o.Instrument, o.Amount = domain.InstrumentID(inst), domain.Cents(amount)
@@ -204,13 +228,13 @@ func (r orders) ListSince(ctx context.Context, accountID string, since time.Time
 
 type agentPositions struct{ db *sql.DB }
 
-const agentPosCols = "account_id, position_id, open_request_id, instrument_id, direction, opened_at, closed_at, close_request_id, ticker, quantity_micros"
+const agentPosCols = "account_id, position_id, open_request_id, instrument_id, direction, opened_at, closed_at, close_request_id, ticker, quantity_micros, asset_class"
 
 // agentPosSelect reads a position with its Sold: the share quantity our own Trading 212 stops
 // and sales of it have filled (migration 00017), summed from the orders, so it is exactly what
 // was stored with each order's state (D44). eToro positions have no such orders (0).
 const agentPosSelect = "SELECT p.account_id, p.position_id, p.open_request_id, p.instrument_id, p.direction, p.opened_at, p.closed_at, p.close_request_id, " +
-	"p.ticker, p.quantity_micros, (SELECT COALESCE(SUM(o.filled_micros), 0) FROM orders o WHERE o.account_id = p.account_id AND o.position_id = p.position_id " +
+	"p.ticker, p.quantity_micros, p.asset_class, (SELECT COALESCE(SUM(o.filled_micros), 0) FROM orders o WHERE o.account_id = p.account_id AND o.position_id = p.position_id " +
 	"AND o.platform = 'trading212' AND o.kind IN ('stop', 'close')) FROM agent_positions p "
 
 func (r agentPositions) Add(ctx context.Context, p domain.AgentPosition) error {
@@ -224,9 +248,13 @@ func (r agentPositions) Add(ctx context.Context, p domain.AgentPosition) error {
 	if len(p.Ticker) > maxTicker {
 		return fmt.Errorf("agentPositions.Add: ticker: %w", domain.ErrInvalid)
 	}
-	_, err = r.db.ExecContext(ctx, "INSERT INTO agent_positions ("+agentPosCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	asset, err := assetOf(p.Asset)
+	if err != nil {
+		return fmt.Errorf("agentPositions.Add: %w", err)
+	}
+	_, err = r.db.ExecContext(ctx, "INSERT INTO agent_positions ("+agentPosCols+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		p.AccountID, p.PositionID, p.OpenRequestID, int64(p.Instrument), string(p.Direction), us(p.OpenedAt), usZ(p.ClosedAt), p.CloseRequestID,
-		p.Ticker, int64(p.Quantity))
+		p.Ticker, int64(p.Quantity), asset)
 	if isDuplicate(err) {
 		return fmt.Errorf("agentPositions.Add: position %d: %w", p.PositionID, domain.ErrConflict)
 	}
@@ -239,10 +267,11 @@ func (r agentPositions) Add(ctx context.Context, p domain.AgentPosition) error {
 func scanAgentPos(sc interface{ Scan(...any) error }) (domain.AgentPosition, error) {
 	var p domain.AgentPosition
 	var inst, opened, closed, qty, sold int64
-	var dir string
-	if err := sc.Scan(&p.AccountID, &p.PositionID, &p.OpenRequestID, &inst, &dir, &opened, &closed, &p.CloseRequestID, &p.Ticker, &qty, &sold); err != nil {
+	var dir, asset string
+	if err := sc.Scan(&p.AccountID, &p.PositionID, &p.OpenRequestID, &inst, &dir, &opened, &closed, &p.CloseRequestID, &p.Ticker, &qty, &asset, &sold); err != nil {
 		return domain.AgentPosition{}, err
 	}
+	p.Asset = assetFrom(asset)
 	p.Quantity, p.Sold = domain.Micros(qty), domain.Micros(sold)
 	p.Instrument, p.Direction, p.OpenedAt, p.ClosedAt = domain.InstrumentID(inst), domain.Direction(dir), fromUS(opened), fromUSZ(closed)
 	return p, nil

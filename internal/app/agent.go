@@ -42,6 +42,7 @@ const (
 	StepSession      TraceStep = "session"      // the instrument's market takes entries and is in session
 	StepCandles      TraceStep = "candles"      // closed 5-minute bars, the forming one dropped
 	StepSignal       TraceStep = "signal"       // the strategy proposes a candidate
+	StepStop         TraceStep = "stop"         // crypto only (R96): the stop from the coin's daily ATR, within eToro's bounds
 	StepRecord       TraceStep = "record"       // the track record (R85): observe or apply, skip or a size factor
 	StepCosts        TraceStep = "costs"        // eToro's costs below the gross gain at the target (OD8)
 	StepReview       TraceStep = "review"       // the LLM reviewer's verdict (OD7)
@@ -60,6 +61,8 @@ type TraceCheck struct {
 
 // InstrumentTrace is one instrument's way through an agent tick.
 type InstrumentTrace struct {
+	// Kind is the agent that considered it: the share agent, or the crypto agent (R96).
+	Kind       domain.AgentKind
 	Instrument domain.InstrumentID
 	Symbol     string
 	Market     domain.Market
@@ -93,8 +96,15 @@ type AgentTrace struct {
 	At        time.Time
 	// Skipped says why the tick did nothing ("" = it ran): not running, not reconciled,
 	// killed, real mode, no calendar, no lease, no budget…
-	Skipped     string
-	Instruments []InstrumentTrace
+	Skipped string
+	// CryptoSkipped says why the crypto pass (R96, D94) did nothing ("" = it ran, or the
+	// crypto agent is not running). Its instruments are in Instruments with Kind crypto.
+	CryptoSkipped string
+	// CryptoPass: the crypto pass ran (the crypto agent read running after the share pass);
+	// CryptoErrors is how many of Errors it added (the trading light keeps the two apart).
+	CryptoPass   bool
+	CryptoErrors int
+	Instruments  []InstrumentTrace
 	// Entries counts the orders placed.
 	Entries int
 	// Killed: the risk engine found the drawdown limit breached and the kill switch was
@@ -123,9 +133,10 @@ func (s *Service) AgentLoop(ctx context.Context) {
 	}
 }
 
-// agentTickAll starts one tick per running account that is not still ticking: every demo
-// account, and a real-money one only while realEntryBlocked says nothing (S9, PLAN 7.22;
-// AgentTick checks it again, and each entry takes a fresh permit).
+// agentTickAll starts one tick per account whose share agent or crypto agent (R96, D94) is
+// running and that is not still ticking: every demo account, and a real-money one only while
+// realEntryBlocked says nothing (S9, PLAN 7.22; AgentTick checks it again, and each entry
+// takes a fresh permit). One tick runs both passes under the account's entry lock.
 func (s *Service) agentTickAll(ctx context.Context, wg *sync.WaitGroup) {
 	as, err := s.d.Store.Accounts().List(ctx)
 	if err != nil {
@@ -140,7 +151,7 @@ func (s *Service) agentTickAll(ctx context.Context, wg *sync.WaitGroup) {
 			continue // a Trading 212 practice account ticks too (R45.7); a real one never
 		case a.Mode == domain.ModeReal && (!s.rt.realStartedHere(a.ID) || s.realEntryBlocked(ctx, a) != ""):
 			continue
-		case s.agentState(ctx, a.ID) != domain.AgentRunning || !s.rt.claimTick(a.ID):
+		case !s.anyAgentRunning(ctx, a) || !s.rt.claimTick(a.ID):
 			continue
 		}
 		wg.Go(func() {
@@ -157,6 +168,15 @@ func (s *Service) agentTickAll(ctx context.Context, wg *sync.WaitGroup) {
 			}
 		})
 	}
+}
+
+// anyAgentRunning reports whether the account's share agent, or on eToro its crypto agent, is
+// running.
+func (s *Service) anyAgentRunning(ctx context.Context, a domain.Account) bool {
+	if s.agentState(ctx, a.ID) == domain.AgentRunning {
+		return true
+	}
+	return a.OnPlatform() != domain.PlatformTrading212 && s.agentStateOf(ctx, a.ID, domain.AgentCrypto) == domain.AgentRunning
 }
 
 func (r *runtimeState) claimTick(accountID string) bool {
@@ -206,8 +226,10 @@ func (s *Service) AgentTick(ctx context.Context, accountID string) (AgentTrace, 
 	return tr, nil
 }
 
-// agentTickLocked is the tick under the account's entry lock. It returns why the kill switch
-// must be tripped ("" = it need not).
+// agentTickLocked is the tick under the account's entry lock: the share pass, then the crypto
+// pass when the crypto agent is running (R96 96.11). Both passes run under the same lock, so
+// two agents never pass the cash and budget checks against the same cash (CLAUDE.md §2.2,
+// §2.4). It returns why the kill switch must be tripped ("" = it need not).
 func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *AgentTrace) string {
 	locks := s.rt.agent(a.ID)
 	if !locks.entry.TryLock() {
@@ -221,6 +243,30 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 		s.rt.setEntryCancel(a.ID, nil)
 		cancel()
 	}()
+	if killWhy := s.sharePass(ctx, a, tr); killWhy != "" {
+		return killWhy
+	}
+	if s.agentStateOf(ctx, a.ID, domain.AgentCrypto) != domain.AgentRunning {
+		return ""
+	}
+	tr.CryptoPass = true
+	n := len(tr.Errors)
+	// The crypto pass has its own child context: the crypto kill cancels it alone (review
+	// 2026-12-05), the account's kill the whole tick.
+	cctx, ccancel := context.WithCancel(ctx)
+	s.rt.setCryptoCancel(a.ID, ccancel)
+	defer func() {
+		s.rt.setCryptoCancel(a.ID, nil)
+		ccancel()
+	}()
+	killWhy := s.cryptoPass(cctx, a, tr)
+	tr.CryptoErrors = len(tr.Errors) - n
+	return killWhy
+}
+
+// sharePass is the share agent's round (PLAN 4.10), unchanged by crypto. It returns why the
+// kill switch must be tripped ("" = it need not).
+func (s *Service) sharePass(ctx context.Context, a domain.Account, tr *AgentTrace) string {
 	if tr.Skipped = s.agentGate(ctx, a); tr.Skipped != "" {
 		return ""
 	}
@@ -284,7 +330,7 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 			tr.Errors = append(tr.Errors, "the agent became "+string(st))
 			return ""
 		}
-		it := InstrumentTrace{Instrument: w.Instrument.ID, Symbol: w.Instrument.Symbol, Market: w.Instrument.Market}
+		it := InstrumentTrace{Kind: domain.AgentShares, Instrument: w.Instrument.ID, Symbol: w.Instrument.Symbol, Market: w.Instrument.Market}
 		killWhy := s.consider(ctx, a, l, cfg, lt, w.Instrument, elig[w.Instrument.ID], pf, sizing, &it)
 		tr.Instruments = append(tr.Instruments, it)
 		if it.DecisionErr != "" {
@@ -300,8 +346,15 @@ func (s *Service) agentTickLocked(ctx context.Context, a domain.Account, tr *Age
 	return ""
 }
 
-// agentGate says why the account's agent may not enter now ("" = it may).
+// agentGate says why the account's share agent may not enter now ("" = it may).
 func (s *Service) agentGate(ctx context.Context, a domain.Account) string {
+	return s.agentGateKind(ctx, a, domain.AgentShares)
+}
+
+// agentGateKind says why the account's agent of kind k may not enter now ("" = it may): the
+// account's own conditions (tradable, a mode, the clients, real-money rules, a calendar, the
+// account's kill switch, reconciled, the lease) and the agent of kind k running.
+func (s *Service) agentGateKind(ctx context.Context, a domain.Account, k domain.AgentKind) string {
 	switch {
 	case !a.Tradable():
 		return "view-only account"
@@ -321,8 +374,8 @@ func (s *Service) agentGate(ctx context.Context, a domain.Account) string {
 	if s.d.Calendar == nil {
 		return "no market calendar: entries need one (D25)"
 	}
-	if st := s.agentState(ctx, a.ID); st != domain.AgentRunning {
-		return "the agent is " + string(st)
+	if st := s.agentStateOf(ctx, a.ID, k); st != domain.AgentRunning {
+		return "the " + agentNoun(k) + " is " + string(st)
 	}
 	switch killed, err := s.isKilled(ctx, a.ID); {
 	case err != nil:
@@ -343,6 +396,12 @@ func (s *Service) agentGate(ctx context.Context, a domain.Account) string {
 func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskLimits, cfg strategy.Config, lt learnTick, in domain.Instrument, el domain.Eligibility, pf domain.Portfolio, sizing domain.Cents, it *InstrumentTrace) string {
 	bctx := ports.WithAccount(ctx, a)
 	now := s.d.Clock.Now()
+	// (0) Never a coin: crypto is the crypto agent's alone (D94; review 2026-12-05), even when
+	// one is found on the share watchlist (domain.EntriesAllowed allows the CRYPTO market).
+	if in.Market == domain.MarketCrypto || in.Asset() == domain.AssetCrypto {
+		it.fail(StepSession, "%s is crypto: only the crypto agent trades it", in.Symbol)
+		return ""
+	}
 	// (1) The instrument's own market is in session, and not too close to its end.
 	if _, ok := s.entrySession(in, now, l, it); !ok {
 		return ""
@@ -373,9 +432,29 @@ func (s *Service) consider(ctx context.Context, a domain.Account, l domain.RiskL
 	dl := &decisionLog{d: domain.Decision{
 		ID: s.d.Random.ID(), AccountID: a.ID, At: now.UTC(), Signal: domain.SignalFromCandidate(c, in.Symbol),
 	}}
-	killWhy := s.decide(ctx, a, l, lt, in, el, c, sizing, bars, pf, dl, it)
+	killWhy := s.decide(ctx, a, l, lt, in, el, c, sizing, bars, pf, dl, it, entryPass{kind: domain.AgentShares})
 	s.finishDecision(ctx, dl, it)
 	return killWhy
+}
+
+// entryPass is what differs between the share pass and the crypto pass in decide: the
+// agent's kind and, for crypto, the per-trade risk (D90). The share pass's zero value of
+// riskPerTrade is never read.
+type entryPass struct {
+	kind         domain.AgentKind
+	riskPerTrade domain.BasisPoints
+}
+
+// crypto reports whether this is the crypto pass.
+func (p entryPass) crypto() bool { return p.kind == domain.AgentCrypto }
+
+// asset is the asset class the pass's entries carry: crypto, or the zero value (a share, as
+// before R96).
+func (p entryPass) asset() domain.AssetClass {
+	if p.crypto() {
+		return domain.AssetCrypto
+	}
+	return ""
 }
 
 // decisionLog is the decision being made about one candidate. stored: it was written as
@@ -447,7 +526,7 @@ func (s *Service) finishDecision(ctx context.Context, dl *decisionLog, it *Instr
 
 // decide runs steps (4)–(9) for a candidate and records each answer in dl. It returns why
 // the kill switch must be tripped ("" = it need not).
-func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLimits, lt learnTick, in domain.Instrument, el domain.Eligibility, c domain.Candidate, sizing domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) string {
+func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLimits, lt learnTick, in domain.Instrument, el domain.Eligibility, c domain.Candidate, sizing domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace, ep entryPass) string {
 	bctx := ports.WithAccount(ctx, a)
 	size := min(c.SuggestedSize, sizing)
 	// (3b) The track record (R85): in apply mode it may skip the candidate or scale its size
@@ -458,13 +537,13 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 		dl.end(domain.DecisionRejectedRecord, "") // the decision log shows dl.learn
 		return ""
 	}
-	// (4) Costs below the gross gain at the take-profit (OD8).
-	if !s.costGate(bctx, c, size, c.Entry, it) {
+	// (4) Costs below the gross gain at the take-profit (OD8); a coin's fee counted twice.
+	if !s.costGateFor(bctx, ep, c, size, c.Entry, it) {
 		dl.end(domain.DecisionRejectedCost, lastDetail(it))
 		return ""
 	}
 	// (5) The LLM reviewer, when reviewing is on (OD7): it can only shrink or reject.
-	size, ok = s.agentReview(ctx, a, lt, in, c, size, bars, pf, dl, it)
+	size, ok = s.agentReviewAsset(ctx, a, lt, in, c, size, bars, pf, dl, it, ep.asset())
 	if !ok {
 		dl.end(domain.DecisionRejectedReviewer, "")
 		return ""
@@ -488,6 +567,14 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	res, err := s.reservations(ctx, a.ID, fresh, now)
 	if err != nil {
 		it.fail(StepReservations, "reading our orders failed: %v", err)
+		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
+		return ""
+	}
+	// Open crypto positions count against the crypto cap through the asset class cactusTrade
+	// stored with them, or for positions held by hand their instrument's (eToro's portfolio
+	// does not say; R96 96.10, review 2026-12-05).
+	if fresh, err = s.withOwnAssets(ctx, a, fresh, ep.crypto()); err != nil {
+		it.fail(StepReservations, "%v", err)
 		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 		return ""
 	}
@@ -521,6 +608,11 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 		Entry: entry, QuoteAt: q.At, StopLoss: c.StopLossRate, Requested: size, Limits: l, State: rs.State,
 		Reconciled: s.Reconciled(a.ID).OK, Blocked: blocked,
 	})
+	if ep.crypto() {
+		// A coin (R96): long only, the crypto cap, the loss to the stop within the per-trade
+		// risk, eToro's stop bounds (domain.AssessEntry).
+		rin.Asset, rin.RiskPerTrade = domain.AssetCrypto, ep.riskPerTrade
+	}
 	dec := domain.AssessEntry(rin)
 	if dec.Kill || !dec.Allowed {
 		it.fail(StepRisk, "%s", dec.Reason)
@@ -533,16 +625,16 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	}
 	dl.d.Risk = domain.DecisionRisk{Allowed: true, Size: dec.Size, Reason: cmpOr(dec.Reason, fmt.Sprintf("allowed $%s of $%s requested", dec.Size, size))}
 	// The cost gate again when the engine shrank the size: fixed fees weigh more.
-	if dec.Size < size && !s.costGate(bctx, c, dec.Size, entry, it) {
+	if dec.Size < size && !s.costGateFor(bctx, ep, c, dec.Size, entry, it) {
 		dl.end(domain.DecisionRejectedCost, lastDetail(it))
 		return ""
 	}
 	it.pass(StepRisk, fmt.Sprintf("allowed $%s of $%s requested", dec.Size, size))
 	// (9) The executor: the decision first (pending, with the request id), then the order
 	// row, then the send (PLAN 5.5; CLAUDE.md §2.7).
-	if st := s.agentState(ctx, a.ID); st != domain.AgentRunning {
-		it.fail(StepOrder, "the agent became %s", st)
-		dl.end(domain.DecisionOrderFailed, "not sent: the agent became "+string(st))
+	if st := s.agentStateOf(ctx, a.ID, ep.kind); st != domain.AgentRunning {
+		it.fail(StepOrder, "the %s became %s", agentNoun(ep.kind), st)
+		dl.end(domain.DecisionOrderFailed, "not sent: the "+agentNoun(ep.kind)+" became "+string(st))
 		return ""
 	}
 	dl.d.Outcome, dl.d.OrderRequestID = domain.DecisionPending, s.d.Random.ID()
@@ -556,6 +648,7 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	o, err := s.placeEntry(ctx, a, entryRequest{
 		Direction: c.Direction, Instrument: in.ID, Amount: dec.Size, Entry: entry,
 		StopLoss: c.StopLossRate, TakeProfit: c.TakeProfitRate, PortfolioAt: fresh.AsOf, RequestID: dl.d.OrderRequestID,
+		Asset: ep.asset(),
 	}, l)
 	it.RequestID, it.OrderState, it.Amount = o.RequestID, o.State, o.Amount
 	it.Entered = o.RequestID != "" && o.Sends > 0
@@ -631,7 +724,12 @@ func (s *Service) reservations(ctx context.Context, accountID string, pf domain.
 
 // signal runs step (3): the strategy's candidate, checked for shape.
 func (s *Service) signal(in domain.Instrument, bars []domain.Candle, sizing domain.Cents, l domain.RiskLimits, cfg strategy.Config, it *InstrumentTrace) (domain.Candidate, bool) {
-	d := s.evaluate(in.ID, bars, sizing, cfg)
+	return checkSignal(s.evaluate(in.ID, bars, sizing, cfg), in, l, it)
+}
+
+// checkSignal checks the strategy's decision d for instrument in: a candidate of the right
+// shape (step 3).
+func checkSignal(d strategy.Decision, in domain.Instrument, l domain.RiskLimits, it *InstrumentTrace) (domain.Candidate, bool) {
 	if d.Candidate == nil {
 		return domain.Candidate{}, it.fail(StepSignal, "no signal: %s", d.Reason)
 	}
@@ -651,6 +749,14 @@ func (s *Service) signal(in domain.Instrument, bars []domain.Candle, sizing doma
 	}
 	it.pass(StepSignal, c.Playbook+": "+c.Reason)
 	return c, true
+}
+
+// costGateFor is the cost gate of the pass: costGate for a share, cryptoCostGate for a coin.
+func (s *Service) costGateFor(bctx context.Context, ep entryPass, c domain.Candidate, size domain.Cents, entry domain.Micros, it *InstrumentTrace) bool {
+	if ep.crypto() {
+		return s.cryptoCostGate(bctx, c, size, entry, it)
+	}
+	return s.costGate(bctx, c, size, entry, it)
 }
 
 // costGate runs step (4) for size at entry: eToro's costs must stay below the gross gain at
@@ -687,6 +793,12 @@ func (s *Service) costGate(bctx context.Context, c domain.Candidate, size domain
 // then reject the trade (D78, fail closed). Observe and off send no context (D76: observe
 // changes no order); observe only notes in the trace what would have been shown.
 func (s *Service) agentReview(ctx context.Context, a domain.Account, lt learnTick, in domain.Instrument, c domain.Candidate, size domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace) (domain.Cents, bool) {
+	return s.agentReviewAsset(ctx, a, lt, in, c, size, bars, pf, dl, it, "")
+}
+
+// agentReviewAsset is agentReview for a candidate of asset class asset: a crypto candidate is
+// named so in the reviewer's prompt (R96); the zero value is a share, as before.
+func (s *Service) agentReviewAsset(ctx context.Context, a domain.Account, lt learnTick, in domain.Instrument, c domain.Candidate, size domain.Cents, bars []domain.Candle, pf domain.Portfolio, dl *decisionLog, it *InstrumentTrace, asset domain.AssetClass) (domain.Cents, bool) {
 	reject := func(format string, args ...any) (domain.Cents, bool) {
 		it.fail(StepReview, format, args...)
 		dl.d.Verdict.Kind, dl.d.Verdict.SizeBp, dl.d.Verdict.Reason = domain.VerdictReject, 0, lastDetail(it)
@@ -734,7 +846,7 @@ func (s *Service) agentReview(ctx context.Context, a domain.Account, lt learnTic
 	start := s.d.Clock.Now()
 	v, call, err := s.d.LLM.Review(rctx, pr.LLMConfig, key, ports.ReviewInput{
 		Instructions: instructions, Candidate: c, RecentCandles: recent, Positions: slices.Clone(pf.Positions), TodayPnL: today,
-		Context: rc,
+		Context: rc, Asset: asset,
 	})
 	if err == nil && rctx.Err() != nil {
 		err = rctx.Err() // an answer after the time limit is not used

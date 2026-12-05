@@ -25,7 +25,7 @@ var (
 )
 
 // Counts returns the rows of the in-memory tables the reset wipes, plus those it keeps that
-// the app reads (settings, real_gates, risk_state, watchlist).
+// the app reads (settings, real_gates, risk_state, the watchlists).
 func (r dataResetRepo) Counts(context.Context) (map[string]int64, error) {
 	s := r.s
 	s.mu.Lock()
@@ -35,12 +35,15 @@ func (r dataResetRepo) Counts(context.Context) (map[string]int64, error) {
 	}
 	s.exec.init()
 	s.log.init()
-	positions, watch, trades := 0, 0, 0
+	positions, watch, cwatch, trades := 0, 0, 0, 0
 	for _, m := range s.exec.positions {
 		positions += len(m)
 	}
 	for _, m := range s.watch {
 		watch += len(m)
+	}
+	for _, m := range s.cwatch {
+		cwatch += len(m)
 	}
 	for _, m := range s.trades {
 		trades += len(m)
@@ -51,7 +54,7 @@ func (r dataResetRepo) Counts(context.Context) (map[string]int64, error) {
 		"decisions": int64(len(s.log.decisions)), "llm_calls": int64(len(s.log.calls)),
 		"equity_snapshots": int64(len(s.equity)), "events": int64(len(s.events)), "reviews": int64(len(s.reviews)),
 		"settings": int64(len(s.settings)), "real_gates": int64(len(s.exec.gates)), "risk_state": int64(len(s.exec.risk)),
-		"watchlist": int64(watch), "users": int64(len(s.users)), "accounts": int64(len(s.accounts)),
+		"watchlist": int64(watch), "crypto_watchlist": int64(cwatch), "users": int64(len(s.users)), "accounts": int64(len(s.accounts)),
 		"audit_log":      int64(len(s.audit)),
 		"trade_outcomes": int64(outcomes), "knowledge_versions": int64(versions), "track_records": int64(records),
 	}, nil
@@ -108,6 +111,12 @@ func (r dataResetRepo) Reset(_ context.Context, spec ports.ResetSpec) (_ map[str
 		}
 		out["watchlist"] = int64(w)
 		s.watch = map[string]map[domain.InstrumentID]domain.WatchItem{}
+		cw := 0
+		for _, m := range s.cwatch {
+			cw += len(m)
+		}
+		out["crypto_watchlist"] = int64(cw)
+		s.cwatch = map[string]map[domain.InstrumentID]domain.WatchItem{}
 		prefixes = append(append([]string(nil), resetDerived...), resetWatchDerived...)
 	}
 	maps.DeleteFunc(s.settings, func(k, _ string) bool {

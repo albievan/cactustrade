@@ -185,6 +185,14 @@ func (s *Store) lock() func() {
 
 type orderRepo struct{ s *Store }
 
+// storedAsset is an asset class as the SQL store reads it back: a share is the zero value.
+func storedAsset(a domain.AssetClass) domain.AssetClass {
+	if a == domain.AssetShare {
+		return ""
+	}
+	return a
+}
+
 func (r orderRepo) Create(_ context.Context, o domain.Order) error {
 	defer r.s.lock()()
 	if r.s.OrdersErr != nil {
@@ -196,7 +204,11 @@ func (r orderRepo) Create(_ context.Context, o domain.Order) error {
 	if _, ok := r.s.exec.orders[o.RequestID]; ok {
 		return domain.ErrConflict
 	}
+	if !o.Asset.Known() { // refused as the SQL store does
+		return domain.ErrInvalid
+	}
 	o.Platform = o.OnPlatform() // stored as the SQL store does: "" reads back as eToro
+	o.Asset = storedAsset(o.Asset)
 	r.s.exec.orders[o.RequestID] = o
 	return nil
 }
@@ -297,6 +309,10 @@ func (r agentPosRepo) Add(_ context.Context, p domain.AgentPosition) error {
 	if _, ok := r.s.exec.positions[p.AccountID][p.PositionID]; ok {
 		return domain.ErrConflict
 	}
+	if !p.Asset.Known() { // refused as the SQL store does
+		return domain.ErrInvalid
+	}
+	p.Asset = storedAsset(p.Asset)
 	if r.s.exec.positions[p.AccountID] == nil {
 		r.s.exec.positions[p.AccountID] = map[int64]domain.AgentPosition{}
 	}

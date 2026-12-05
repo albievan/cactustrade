@@ -34,6 +34,12 @@ func toWatchItem(w domain.WatchItem) WatchItem {
 	if !w.Eligibility.CheckedAt.IsZero() {
 		el.CheckedAt = ptr(w.Eligibility.CheckedAt)
 	}
+	if b := w.Eligibility.LongStop; b.Min > 0 { // R96: a coin's stop minimum
+		el.LongStopMinBp = ptr(int(b.Min))
+	}
+	if b := w.Eligibility.LongStop; b.Max > 0 {
+		el.LongStopMaxBp = ptr(int(b.Max))
+	}
 	return WatchItem{
 		Instrument: toInstrument(w.Instrument), Eligibility: el, AddedBy: w.AddedBy, AddedAt: w.AddedAt,
 		Origin: WatchItemOrigin(domain.WatchOrigin(w.AddedBy)),

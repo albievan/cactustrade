@@ -189,6 +189,10 @@ func TestAssessEntryProperties(t *testing.T) {
 		} else {
 			in.StopLoss = in.Entry - Micros(r.Int64N(int64(in.Entry)))
 		}
+		if r.IntN(4) == 0 { // eToro's stop bounds (R96): every allowed entry must respect them
+			in.Eligibility.LongStop = StopRange{Min: BasisPoints(r.Int64N(1_500)), Max: BasisPoints(r.Int64N(10_001))}
+			in.Eligibility.ShortStop = StopRange{Min: BasisPoints(r.Int64N(1_500)), Max: BasisPoints(r.Int64N(10_001))}
+		}
 		forbidden := ""
 		switch r.IntN(14) {
 		case 0:
@@ -254,6 +258,9 @@ func TestAssessEntryProperties(t *testing.T) {
 			t.Fatalf("a short breaches the short cap: %d + %d > %d", shortOpen, d.Size, l.MaxShort.of(min(l.TradingBudget, eq)))
 		case in.Direction == Short && in.StopLoss <= in.Entry, in.Direction == Long && in.StopLoss >= in.Entry:
 			t.Fatalf("the stop is on the wrong side")
+		}
+		if ok, why := StopWithinBounds(in.Entry, in.StopLoss, in.Direction, in.Eligibility); !ok {
+			t.Fatalf("allowed with a stop outside eToro's bounds: %s", why)
 		}
 		if in.Direction == Short {
 			shorts++

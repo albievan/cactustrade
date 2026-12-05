@@ -164,8 +164,10 @@ func (w instrumentWire) domain() domain.Instrument {
 		ID: domain.InstrumentID(w.InstrumentID), Symbol: w.Symbol, Name: w.DisplayName,
 		Type: w.Type, ExchangeID: w.ExchangeID,
 	}
-	if domain.IsShare(w.Type) {
-		in.Market, _ = domain.MarketForSymbol(w.Symbol)
+	// A share gets its market from the symbol; a crypto coin the CRYPTO market; a crypto pair
+	// (BTCEUR, "Bitcoin/Euro") and every other type none (domain.MarketFor).
+	if domain.IsShare(w.Type) || domain.AssetClassOf(w.Type, w.ExchangeID).Crypto() {
+		in.Market, _ = domain.MarketFor(w.Type, w.ExchangeID, w.Symbol, w.DisplayName)
 	}
 	return in
 }
@@ -293,6 +295,43 @@ type leverageConfigWire struct {
 	MinPositionAmount  float64 `json:"minPositionAmount"`
 	AllowEditStopLoss  bool    `json:"allowEditStopLoss"`
 	AllowStopLossTakeP bool    `json:"allowStopLossTakeProfit"`
+	// The stop's distance bounds in percent of the entry (CU6: shares 0–100 long, crypto
+	// 10–100 long; 0–50 on a share's CFD short).
+	MinStopLossPercentage float64 `json:"minStopLossPercentage"`
+	MaxStopLossPercentage float64 `json:"maxStopLossPercentage"`
+}
+
+// maxStopBP is a stop at 100 % of the entry, the farthest any bound can be.
+const maxStopBP domain.BasisPoints = 10_000
+
+// percentToBP converts eToro's percentage to basis points, clamped to 0–100 %: up when ceil
+// (a minimum is never understated), down otherwise (a maximum is never overstated). A value
+// within a millionth of a basis point of a whole one is that one (10.0 % is exactly 1 000 bp
+// despite float rounding). Not a number reads as 0 (no bound).
+func percentToBP(pct float64, ceil bool) domain.BasisPoints {
+	v := pct * 100
+	if math.IsNaN(v) || v <= 0 {
+		return 0
+	}
+	if v >= float64(maxStopBP) {
+		return maxStopBP
+	}
+	r := math.Round(v)
+	switch {
+	case math.Abs(v-r) < 1e-6:
+		v = r
+	case ceil:
+		v = math.Ceil(v)
+	default:
+		v = math.Floor(v)
+	}
+	return domain.BasisPoints(v)
+}
+
+// stopRange is the config's stop bounds in basis points: the minimum rounded up, the maximum
+// rounded down, so a stop inside them is inside eToro's.
+func (lc leverageConfigWire) stopRange() domain.StopRange {
+	return domain.StopRange{Min: percentToBP(lc.MinStopLossPercentage, true), Max: percentToBP(lc.MaxStopLossPercentage, false)}
 }
 
 // leverageConfig finds the configuration for an unleveraged position: settlement "real" and
@@ -308,7 +347,8 @@ func leverageConfig(cfgs []leverageConfigWire, settlement string, dirs ...string
 	return leverageConfigWire{}, false
 }
 
-// Eligibility asks eToro whether each instrument can be opened as a real, long, x1 share.
+// Eligibility asks eToro whether each instrument can be opened as a real, long, x1 position
+// (a share or a crypto coin) and as a CFD, short, x1 one, with the stop bounds of each.
 func (c *Client) Eligibility(ctx context.Context, ids []domain.InstrumentID) ([]domain.Eligibility, error) {
 	now := c.cfg.Now().UTC()
 	var out []domain.Eligibility
@@ -335,13 +375,15 @@ func (c *Client) Eligibility(ctx context.Context, ids []domain.InstrumentID) ([]
 				el.Reason = "eToro does not allow opening positions in this instrument"
 				el.ShortReason = el.Reason
 			default:
+				// The stop bounds come from the config actually chosen (real long x1, cfd short
+				// x1): a leveraged config (crypto's long cfd x2/x5) is never read.
 				if okLong {
-					el.RealLong, el.MinPositionAmount = true, toCents(lc.MinPositionAmount)
+					el.RealLong, el.MinPositionAmount, el.LongStop = true, toCents(lc.MinPositionAmount), lc.stopRange()
 				} else {
 					el.Reason = "not offered as a real share, long, at leverage 1"
 				}
 				if okShort {
-					el.ShortCFD, el.MinShortAmount = true, toCents(sc.MinPositionAmount)
+					el.ShortCFD, el.MinShortAmount, el.ShortStop = true, toCents(sc.MinPositionAmount), sc.stopRange()
 				} else {
 					el.ShortReason = "not offered as a CFD short at leverage 1"
 				}

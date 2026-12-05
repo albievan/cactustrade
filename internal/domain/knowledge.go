@@ -135,6 +135,7 @@ const (
 	SkipNoCloseTime      OutcomeSkip = "no_close_time"     // the trade has no close time
 	SkipInvalidDirection OutcomeSkip = "invalid_direction" // the decision's direction is neither long nor short
 	SkipNoPositionID     OutcomeSkip = "no_position_id"    // the trade has no position id
+	SkipCrypto           OutcomeSkip = "crypto"            // a crypto trade: learning is off for crypto (R96)
 )
 
 // TradeOutcome is one of cactusTrade's closed trades joined with the decision that opened it:

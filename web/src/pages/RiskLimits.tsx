@@ -9,6 +9,7 @@ import { ForceCloseDialog, forceCloseNote } from "../components/ForceCloseDialog
 import { RiskPresets } from "../components/RiskPresets";
 import { AgentStylePanel } from "../components/AgentStylePanel";
 import { LongExitLever } from "../components/LongExitLever";
+import { CryptoLever } from "../components/CryptoLever";
 import { TradeMinimums } from "../components/TradeMinimums";
 
 // The owner's limits. The risk engine enforces them on every entry; they can be changed only
@@ -146,6 +147,7 @@ export function RiskLimits() {
         ...l, tradingBudgetCents: toMinor(budget, meta.currency),
         // Trading 212: long only (no short fields), a required minimum order value, the fractional switch
         maxShortBp: t212 ? 0 : l.maxShortBp,
+        maxCryptoBp: t212 ? undefined : l.maxCryptoBp, // R96: no crypto on Trading 212 (absent = 0)
         minOrderValueCents: t212 ? toMinor(minOrder, meta.currency) : undefined,
         t212Fractional: t212 ? l.t212Fractional === true : undefined,
       });
@@ -189,6 +191,8 @@ export function RiskLimits() {
       {agents}
       <AgentStylePanel reloadKey={`${accountId}-${agentState}`} />
       <LongExitLever reloadKey={accountId ?? ""} />
+      {/* R96 (D92): crypto is eToro only; on Trading 212 there is no lever */}
+      {!t212 && <CryptoLever reloadKey={`${accountId}-${agentState}`} />}
       <h2 className="h5">Limits</h2>
       {status?.account && <p className="small">Account: <strong>{status.account.name}</strong> ({status.account.mode}).</p>}
       <InfoCard id="risk-states" title="When the limits can change">
@@ -264,6 +268,18 @@ export function RiskLimits() {
         {field("flattenBeforeCloseMinutes", "Close before the close", "Minutes before the session ends: every short, and every long at no loss (a long at a loss is kept with its stop unless set below, D84).", "min")}
         {field("maxPortfolioAgeSeconds", "Freshest cash figure", "The available cash must be at most this old when an order is sized.", "s")}
         {field("maxQuoteAgeSeconds", "Freshest price", "The entry price must be at most this old.", "s")}
+        {!t212 && (
+          <div className="col-md-6 col-xl-4">
+            <label className="form-label fw-semibold" htmlFor="maxCryptoPct">Crypto cap</label>
+            <div className="input-group">
+              <input id="maxCryptoPct" type="number" step="0.01" min="0" className="form-control" value={(l.maxCryptoBp ?? 0) / 100}
+                onChange={(e) => { setL({ ...l, maxCryptoBp: Math.round(Number(e.target.value) * 100) }); setEdited(true); }} disabled={!editable} required />
+              <span className="input-group-text">%</span>
+            </div>
+            <div className="form-text">All crypto together (open and pending, the coin itself at leverage 1, long only) as a share of the
+              trading budget. 0 = no crypto. Crypto also needs the crypto lever on and a coin on the crypto watchlist (D92, D93).</div>
+          </div>
+        )}
         {!t212 && field("maxShortBp", "Short selling", "All shorts together (CFDs at leverage 1, each with a stop above the entry) as a share of the trading budget. 0 = no shorts; at most 2500 bp = 25 %.", "bp")}
         {editable && <div className="col-12"><button className="btn btn-success">Save limits</button></div>}
       </div></form>
@@ -278,7 +294,7 @@ function limitsOf(v: Limits): Limits {
     tradingBudgetCents: v.tradingBudgetCents, dailyLossBp: v.dailyLossBp, drawdownBp: v.drawdownBp, maxPositionBp: v.maxPositionBp,
     maxOpenPositions: v.maxOpenPositions, noEntryBeforeCloseMinutes: v.noEntryBeforeCloseMinutes,
     flattenBeforeCloseMinutes: v.flattenBeforeCloseMinutes, maxPortfolioAgeSeconds: v.maxPortfolioAgeSeconds,
-    maxQuoteAgeSeconds: v.maxQuoteAgeSeconds, maxShortBp: v.maxShortBp,
+    maxQuoteAgeSeconds: v.maxQuoteAgeSeconds, maxShortBp: v.maxShortBp, maxCryptoBp: v.maxCryptoBp,
     minOrderValueCents: v.minOrderValueCents, t212Fractional: v.t212Fractional,
   };
 }
@@ -295,4 +311,4 @@ function toMinor(units: string, currency: string): number {
 }
 
 // NumKey is a numeric limit (every limit but the Trading 212 fractional switch).
-type NumKey = Exclude<keyof Limits, "t212Fractional">;
+type NumKey = Exclude<keyof Limits, "t212Fractional" | "maxCryptoBp">;

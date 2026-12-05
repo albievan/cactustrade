@@ -70,7 +70,7 @@ type ExchangeInvested struct {
 // InvestedByExchange sums, per exchange, the entries among orders filled (in full or in
 // part) at or after since, and the open positions; markets gives each instrument's exchange
 // (a missing one is ""). Exchanges with neither are left out; the order is Markets', then
-// "". Sums saturate at the int64 range.
+// CryptoMarkets' (the "Crypto" row, R96), then "". Sums saturate at the int64 range.
 func InvestedByExchange(orders []Order, since time.Time, positions []Position, markets map[InstrumentID]Market) []ExchangeInvested {
 	type sums struct {
 		trades, positions int
@@ -105,7 +105,10 @@ func InvestedByExchange(orders []Order, since time.Time, positions []Position, m
 		if i := slices.Index(Markets, m); i >= 0 {
 			return i
 		}
-		return len(Markets)
+		if i := slices.Index(CryptoMarkets, m); i >= 0 {
+			return len(Markets) + i
+		}
+		return len(Markets) + len(CryptoMarkets)
 	}
 	slices.SortFunc(out, func(a, b ExchangeInvested) int {
 		return cmp.Or(cmp.Compare(rank(a.Market), rank(b.Market)), cmp.Compare(a.Market, b.Market))

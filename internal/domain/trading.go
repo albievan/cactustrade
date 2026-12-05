@@ -96,6 +96,8 @@ func (m Market) Label() string {
 		return "New York (NYSE/NASDAQ)"
 	case MarketASX:
 		return "Sydney (ASX)"
+	case MarketCrypto:
+		return "Crypto (01:00–22:00 UTC daily)"
 	}
 	return ""
 }
@@ -174,7 +176,23 @@ type Eligibility struct {
 	ShortCFD       bool
 	ShortReason    string
 	MinShortAmount Cents
-	CheckedAt      time.Time
+	// LongStop and ShortStop are eToro's bounds on the stop's distance from the entry for a
+	// long (the real x1 config) and a short (the CFD x1 config); the zero value bounds nothing
+	// (CU6: shares 0 %, crypto at least 10 %).
+	LongStop  StopRange
+	ShortStop StopRange
+	CheckedAt time.Time
+}
+
+// StopFor is eToro's stop bounds for direction d (the zero value for an unknown direction).
+func (e Eligibility) StopFor(d Direction) StopRange {
+	switch d {
+	case Long:
+		return e.LongStop
+	case Short:
+		return e.ShortStop
+	}
+	return StopRange{}
 }
 
 // Allows reports whether the instrument may be opened in direction d, and why not.
@@ -279,6 +297,10 @@ type Position struct {
 	CFD            bool // settlementTypeID == 0
 	Long           bool // isBuy
 	Leverage       int
+	// Asset is the position's asset class as cactusTrade recorded it (AgentPosition.Asset;
+	// eToro's portfolio does not say): set by the caller before an entry decision, so crypto
+	// positions count against the crypto cap. The zero value reads as a share.
+	Asset AssetClass
 }
 
 // Direction of the position.
@@ -328,6 +350,9 @@ type OrderIntent struct {
 	Amount         Cents
 	StopLossRate   Micros
 	TakeProfitRate Micros
+	// Asset is the instrument's asset class (the zero value reads as a share). It chooses no
+	// order shape: the adapter refuses a short on crypto (second guard after the risk engine).
+	Asset AssetClass
 }
 
 // Settlement is how eToro settles a position: the real share or a CFD. Only two values
@@ -458,3 +483,25 @@ const (
 	AgentPaused  AgentState = "paused"
 	AgentKilled  AgentState = "killed" // drawdown or manual kill: admin reset required
 )
+
+// AgentKind names one of an account's agents (owner's decision D94): the share agent and the
+// crypto agent are started, stopped and killed on their own.
+type AgentKind string
+
+// Agent kinds.
+const (
+	AgentShares AgentKind = "shares"
+	AgentCrypto AgentKind = "crypto"
+)
+
+// Valid reports whether k is one of the two agent kinds.
+func (k AgentKind) Valid() bool { return k == AgentShares || k == AgentCrypto }
+
+// Asset is the asset class the agent of kind k trades (crypto for the crypto agent, shares
+// otherwise).
+func (k AgentKind) Asset() AssetClass {
+	if k == AgentCrypto {
+		return AssetCrypto
+	}
+	return AssetShare
+}

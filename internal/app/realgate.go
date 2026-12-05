@@ -564,6 +564,9 @@ func (s *Service) disarmQuietly(ctx context.Context, a domain.Account, p Princip
 			s.audit(ctx, p, "agent.stop", a.ID, "from "+string(st)+": real trading disarmed")
 		}
 	}
+	if serr := s.stopCryptoAgent(ctx, a, p, "real trading disarmed"); serr != nil {
+		err = errors.Join(err, fmt.Errorf("stopping the crypto agent: %w", serr))
+	}
 	if err != nil {
 		s.audit(ctx, p, "real.disarm_failed", a.ID, why)
 		if !s.rt.killLatched(a.ID) { // a kill being tripped (tripLocked) is stored by it

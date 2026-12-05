@@ -1566,6 +1566,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/crypto/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coins an eToro account's crypto agent may trade (viewer; R96, D91)
+         * @description The crypto watchlist is its own list per eToro account (no share code path sees it). Each coin's `eligibility.longStopMinBp` is eToro's smallest stop distance below the entry for it (about 10 % for every coin probed). 400 on a Trading 212 account (no crypto there).
+         */
+        get: operations["listCryptoWatchlist"];
+        put?: never;
+        /**
+         * Add a coin after eToro confirms it can be bought as the coin itself, long, leverage 1 (trade access; R96, D91)
+         * @description Only crypto coins: shares, ETFs, indices and pairs (e.g. Bitcoin/Euro) are refused (400). Nothing is traded; the crypto agent trades a coin only with the crypto lever on.
+         */
+        post: operations["addToCryptoWatchlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crypto/watchlist/{instrumentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrumentId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a coin from the crypto watchlist (trade access; R96)
+         * @description The share watchlist's rule (R69): refused (409) while cactusTrade holds a position in the coin or an order of it is in flight; 503 when that cannot be read (fail closed).
+         */
+        delete: operations["removeFromCryptoWatchlist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crypto/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search eToro for crypto coins by name or symbol (trade access; R96, D91)
+         * @description The share search on the text as typed, keeping coins only (no pairs, ETFs, indices or shares).
+         */
+        get: operations["searchCrypto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crypto/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An eToro account's latest crypto questions, newest first (trade access; R96)
+         * @description At most 5, kept by this process apart from the share watchlist's; a running one has no answer yet.
+         */
+        get: operations["listCryptoAskJobs"];
+        put?: never;
+        /**
+         * Start answering a plain-language question with crypto coins (trade access; R96, D91)
+         * @description As POST /api/v1/instruments/ask, limited to coins: the web research profile names coins, each is checked and looked up on eToro and kept only when it is a coin. Runs in the background (202 with the running job); the answer appears in GET /api/v1/crypto/ask and as an event (ask.crypto_done or ask.crypto_failed). Nothing is added or traded. Shares the account's limits with the share Ask (one at a time, at most 50 in 24 hours).
+         */
+        post: operations["askCrypto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crypto/lever": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An eToro account's crypto lever (viewer; R96, D92)
+         * @description Owner's decision D92: crypto is traded on the account only when the lever is on AND its
+         *     crypto watchlist has at least one coin (and the crypto cap of the risk limits is above
+         *     0). Off by default; unreadable reads as off.
+         */
+        get: operations["getCryptoLever"];
+        /**
+         * Switch crypto trading on or off (the account's owner, web UI only — never an API key; eToro only)
+         * @description Any agent state. Switching it off stops a running or paused crypto agent (a killed one
+         *     stays killed); its positions are still closed by the supervisor. 400 on Trading 212.
+         */
+        put: operations["setCryptoLever"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/logs": {
         parameters: {
             query?: never;
@@ -2114,6 +2231,110 @@ export interface paths {
          *     stopped. 422 when the phrase is wrong, 409 when the kill switch is not on.
          */
         post: operations["resetKill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/crypto/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the crypto agent (operator with trade access, web session only — never an API key; R96, D94)
+         * @description eToro demo accounts only for now (real crypto waits for the owner's demo review: 403).
+         *     Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
+         *     kill, the crypto lever on, at least one coin on the crypto watchlist and a crypto cap
+         *     above 0 (`maxCryptoBp`). 400 on Trading 212; 409 for the kill switch, the crypto kill,
+         *     the lever off, no coin or no reconciliation; 422 without a budget or a crypto cap; 503
+         *     without the account's eToro keys. The crypto agent's `missing` (GET /api/v1/agent)
+         *     lists what is missing.
+         */
+        post: operations["startCryptoAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/crypto/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96) */
+        post: operations["pauseCryptoAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/crypto/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the crypto agent — no new crypto entries, exits continue (operator; session or API key; R96) */
+        post: operations["stopCryptoAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/crypto/kill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kill the crypto agent (operator with trade access; session or API key; R96, D94)
+         * @description Stores the crypto kill first, then cancels cactusTrade's pending crypto orders and closes
+         *     only the crypto positions cactusTrade opened. The share agent, its positions and the
+         *     account's kill switch are left alone. Only an admin can reset it (typed phrase "RESET
+         *     CRYPTO <account name>"). Killing again flattens again. 400 on Trading 212.
+         */
+        post: operations["killCryptoAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/crypto/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset the crypto kill (admin, web session only, typed phrase "RESET CRYPTO <account name>"; R96)
+         * @description The crypto agent comes back stopped; the account's kill switch and risk state are
+         *     untouched. 422 when the phrase is wrong, 409 when the crypto agent is not killed.
+         */
+        post: operations["resetCryptoKill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3146,6 +3367,89 @@ export interface components {
          * @enum {string}
          */
         Missing: "trading_budget" | "account_keys" | "account" | "watchlist" | "reconcile" | "kill_reset" | "llm_profile" | "email_server" | "public_url";
+        /**
+         * @description the share agent or the crypto agent of an eToro account (R96, D94)
+         * @enum {string}
+         */
+        AgentKind: "shares" | "crypto";
+        /**
+         * @description what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+         * @enum {string}
+         */
+        AssetClass: "share" | "crypto";
+        /**
+         * @description What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+         * @enum {string}
+         */
+        CryptoMissing: "crypto_platform" | "crypto_real" | "account_keys" | "kill_reset" | "trading_budget" | "reconcile" | "crypto_killed" | "crypto_lever" | "crypto_coin" | "crypto_cap";
+        CryptoMissingItem: {
+            what: components["schemas"]["CryptoMissing"];
+            /** @description what is missing, for people */
+            text: string;
+            /** @description the caller may fix it */
+            canFix: boolean;
+        };
+        /** @description The crypto agent actions the caller may take on this account (decided by the server) */
+        CryptoControls: {
+            /** @description web session, trade access, an eToro demo account, the agent loop running */
+            start: boolean;
+            pause: boolean;
+            stop: boolean;
+            /** @description session or API key, trade access */
+            kill: boolean;
+            /** @description an admin in a web session */
+            reset: boolean;
+            /** @description why start is false although the caller could otherwise start it (real money, the agent loop); absent when nothing blocks it */
+            startBlockedReason?: string;
+        };
+        /**
+         * @description An account's crypto agent (R96, D94), separate from its share agent: started, stopped and
+         *     killed on its own; its kill closes only crypto positions. `available` is false on
+         *     Trading 212 (no crypto there): `missing` then says so and nothing else is set. Learning
+         *     is off for crypto (`learning` says so).
+         */
+        CryptoAgent: {
+            /** @description the account can have a crypto agent (an eToro account) */
+            available: boolean;
+            state: components["schemas"]["AgentState"];
+            /**
+             * Format: date-time
+             * @description when the crypto agent entered this state; absent when unknown
+             */
+            stateSince?: string;
+            /** @description the crypto kill is on (unreadable reads as killed) */
+            killed: boolean;
+            /** @description the account's crypto lever (D92; unreadable reads as off) */
+            lever: boolean;
+            /** @description the crypto cap of the risk limits: open + pending crypto as a share of the trading budget (bp; 0 = no crypto) */
+            capBp: number;
+            /** @description coins on the crypto watchlist (-1 when it cannot be read) */
+            coins: number;
+            /** @description crypto positions cactusTrade opened that are open */
+            openPositions: number;
+            /** @description crypto orders of ours that are not final */
+            pendingOrders: number;
+            controls: components["schemas"]["CryptoControls"];
+            /** @description what an admin types to reset the crypto kill (empty on Trading 212) */
+            resetPhrase: string;
+            /** @description what keeps the crypto agent from starting (empty while it runs) */
+            missing: components["schemas"]["CryptoMissingItem"][];
+            lastRound?: components["schemas"]["AgentRound"];
+            /** @description how the crypto agent learns: it does not (yet) */
+            learning: string;
+        };
+        CryptoLever: {
+            accountId: string;
+            /** @description crypto may be traded on the account (with at least one coin on its crypto watchlist and a crypto cap above 0) */
+            on: boolean;
+            /** @description the caller may switch it (the account's owner, in a web session, on eToro) */
+            canEdit: boolean;
+            /** @description why not, for people (absent when canEdit) */
+            editBlockedReason?: string;
+        };
+        CryptoLeverChange: {
+            on: boolean;
+        };
         MissingItem: {
             what: components["schemas"]["Missing"];
             /** @description the caller may fix it */
@@ -3325,6 +3629,8 @@ export interface components {
             /** @description the supervisor is expected to pass over it */
             supervised: boolean;
             agentState: components["schemas"]["AgentState"];
+            /** @description the account's crypto agent (R96; stopped on Trading 212) */
+            cryptoAgentState?: components["schemas"]["AgentState"];
             killed: boolean;
             reconciled: boolean;
             /**
@@ -3462,10 +3768,10 @@ export interface components {
         /** @description An exact decimal (prices and units, up to 6 places) */
         Decimal: string;
         /**
-         * @description LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
+         * @description LSE, NYSE (NYSE and NASDAQ share a calendar), ASX, CRYPTO (an eToro crypto coin; R96, 01:00–22:00 UTC every day) or "" when not tradable here
          * @enum {string}
          */
-        Market: "" | "LSE" | "NYSE" | "ASX";
+        Market: "" | "LSE" | "NYSE" | "ASX" | "CRYPTO";
         BrokerCheck: {
             mode: components["schemas"]["TradingMode"];
             ok: boolean;
@@ -3585,6 +3891,10 @@ export interface components {
             minPositionCents?: components["schemas"]["Cents"];
             /** Format: date-time */
             checkedAt?: string;
+            /** @description eToro's smallest stop distance below the entry for a long (bp; R96: about 1000 = 10 % for a coin); absent = no bound or not read */
+            longStopMinBp?: number;
+            /** @description eToro's largest stop distance below the entry for a long (bp); absent = no bound or not read */
+            longStopMaxBp?: number;
         };
         WatchItem: {
             instrument: components["schemas"]["Instrument"];
@@ -3859,6 +4169,8 @@ export interface components {
             maxQuoteAgeSeconds: number;
             /** @description all short exposure as a share of the trading budget (bp; 0 = no shorts; at most 2500 = 25 %) */
             maxShortBp: number;
+            /** @description R96, D93: open + pending crypto as a share of the trading budget (bp; 0 or absent = no crypto; at most 10000 on demo, 2000 on real; always 0 on Trading 212) */
+            maxCryptoBp?: number;
             /**
              * Format: int64
              * @description Trading 212: the smallest order value, in the account's minor units (required, > 0 and at most the budget when the budget is set); eToro: absent or 0
@@ -3911,6 +4223,8 @@ export interface components {
             maxPortfolioAgeSeconds?: number;
             maxQuoteAgeSeconds?: number;
             maxShortBp?: number;
+            /** @description the crypto cap (bp; absent = 0, no crypto) */
+            maxCryptoBp?: number;
             /**
              * Format: int64
              * @description Trading 212 (required there); absent or 0 on eToro
@@ -3930,6 +4244,8 @@ export interface components {
             maxPositionBp: number;
             maxOpenPositions: number;
             maxShortBp: number;
+            /** @description the preset's crypto cap (bp; R96) */
+            maxCryptoBp?: number;
         };
         RiskPresetList: {
             presets: components["schemas"]["RiskPreset"][];
@@ -4559,6 +4875,7 @@ export interface components {
         AgentStatusResult: {
             accountId: string;
             state: components["schemas"]["AgentState"];
+            kind?: components["schemas"]["AgentKind"];
         };
         KillRequest: {
             /** @description why (kept in the audit log and the event) */
@@ -5007,6 +5324,7 @@ export interface components {
              * @description when cactusTrade created its newest order on the account (absent: none)
              */
             lastOrderAt?: string;
+            crypto?: components["schemas"]["CryptoAgent"];
         };
         /** @description The agent's latest round in this server process (absent after a restart until the next round; kept in memory only, R56) */
         AgentRound: {
@@ -5127,6 +5445,7 @@ export interface components {
             pendingOrders: number;
             /** @description what must be set up before the agent can start (empty while it runs and on a real-money account) */
             missing: components["schemas"]["MissingItem"][];
+            crypto?: components["schemas"]["CryptoAgent"];
         };
         Order: {
             /** @description our x-request-id, stored before the order is sent (Trading 212 never sees it) */
@@ -5150,7 +5469,7 @@ export interface components {
             /** Format: int64 */
             instrumentId: number;
             symbol: string;
-            /** @description the exchange's calendar market of the order's share (LSE, NYSE, ASX); empty when the instrument is not cached */
+            /** @description the exchange's calendar market of the order's instrument (LSE, NYSE, ASX, CRYPTO); empty when the instrument is not cached */
             market: string;
             /** @description the exchange named for people, e.g. Sydney (ASX); empty when unknown */
             exchange: string;
@@ -5177,6 +5496,7 @@ export interface components {
             sentAt?: string;
             /** Format: date-time */
             updatedAt: string;
+            asset?: components["schemas"]["AssetClass"];
         };
         /** @description US dollars to the micro-dollar (absent = unknown, OD13) */
         UsdCost: string;
@@ -5530,6 +5850,7 @@ export interface components {
             flattenAt?: string;
             /** @description ours, a long open past a close of its market (D84: kept at a loss until back to no loss); absent = no */
             held?: boolean;
+            asset?: components["schemas"]["AssetClass"];
         };
         LiveRegime: {
             /** Format: int64 */
@@ -5587,6 +5908,8 @@ export interface components {
             /** @description the market moods explained (R28) */
             regimeLegend?: components["schemas"]["RegimeText"][];
             state: components["schemas"]["AgentState"];
+            /** @description the account's crypto agent (R96, D94; stopped on Trading 212) */
+            cryptoState?: components["schemas"]["AgentState"];
             reconciliation: components["schemas"]["Reconciliation"];
             killed: boolean;
             killReason?: string;
@@ -5602,7 +5925,7 @@ export interface components {
         };
         /** @description One exchange's invested amounts (R88) */
         ExchangeInvested: {
-            /** @description LSE, NYSE, ASX or empty (not known) */
+            /** @description LSE, NYSE, ASX, CRYPTO (R96) or empty (not known) */
             market: string;
             /** @description the exchange named for people, e.g. London (LSE); empty when not known */
             exchange: string;
@@ -5635,6 +5958,8 @@ export interface components {
             orders: number;
             /** @description why the round did nothing (empty = it ran) */
             skipped: string;
+            /** @description why the round's crypto pass did nothing (R96; absent = it ran or the crypto agent is not running) */
+            cryptoSkipped?: string;
             /** @description shares that led to no order, by the step that stopped them (session, candles, signal, costs, review, prices, reservations, risk, order) */
             reasons: {
                 [key: string]: number;
@@ -5656,6 +5981,7 @@ export interface components {
             step: string;
             /** @description the last step's answer (at most 200 characters) */
             detail: string;
+            kind?: components["schemas"]["AgentKind"];
         };
         /** @description A decision of the agent with its outcome (the `decision` message) */
         LiveDecision: {
@@ -8278,6 +8604,242 @@ export interface operations {
             503: components["responses"]["Problem"];
         };
     };
+    listCryptoWatchlist: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coins, by symbol */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchItem"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    addToCryptoWatchlist: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Added */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchItem"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    removeFromCryptoWatchlist: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path: {
+                instrumentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    searchCrypto: {
+        parameters: {
+            query: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coins found; `market` is CRYPTO */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instrument"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listCryptoAskJobs: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskJob"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    askCrypto: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description The question is being answered */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskJob"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getCryptoLever: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lever */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoLever"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    setCryptoLever: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CryptoLeverChange"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CryptoLever"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     listLogs: {
         parameters: {
             query?: {
@@ -9074,6 +9636,126 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["AgentStatus"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    startCryptoAgent: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AgentStatus"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    pauseCryptoAgent: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AgentStatus"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    stopCryptoAgent: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AgentStatus"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    killCryptoAgent: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["KillRequest"];
+            };
+        };
+        responses: {
+            /** @description Killed; what was sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KillReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resetCryptoKill: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetKillRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["AgentStatus"];
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
@@ -10266,7 +10948,7 @@ export interface operations {
                 from?: string;
                 scope?: components["schemas"]["StatementScope"];
                 accountId?: string;
-                exchange?: "LSE" | "NYSE" | "ASX" | "Other";
+                exchange?: "LSE" | "NYSE" | "ASX" | "CRYPTO" | "Other";
                 /** @description only that schedule's accounts (its owner or an admin) */
                 scheduleId?: string;
             };

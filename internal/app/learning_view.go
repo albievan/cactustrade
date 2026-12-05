@@ -93,6 +93,9 @@ type KnowledgeView struct {
 	// true when it is no more than 60 days ahead ("FOMC dates need updating").
 	FOMCDatesUntil  time.Time
 	FOMCNeedsUpdate bool
+	// CryptoNote says that learning is off for crypto (R96; eToro accounts only, "" on
+	// Trading 212, which has no crypto).
+	CryptoNote string
 }
 
 // recordView is r with its action and label.
@@ -163,6 +166,9 @@ func (s *Service) knowledgeView(ctx context.Context, p Principal, v domain.Accou
 	out := KnowledgeView{
 		Account: v, Settings: set, ResetPhrase: KnowledgeResetPhrase(v.Name),
 		FOMCDatesUntil: domain.FOMCDatesUntil(), FOMCNeedsUpdate: domain.FOMCNeedsUpdate(s.d.Clock.Now()),
+	}
+	if v.OnPlatform() != domain.PlatformTrading212 {
+		out.CryptoNote = msgCryptoLearning
 	}
 	names := s.userNames(ctx)
 	latest, has, err := s.latestKnowledge(ctx, v.ID)

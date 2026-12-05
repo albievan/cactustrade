@@ -83,7 +83,10 @@ func problemFor(w http.ResponseWriter, r *http.Request, err error, status int, t
 // fail maps an error to problem+json. Unexpected errors are logged with their detail and
 // answered with a generic 500 (no internals leak to the client).
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	var ve *domain.ValidationError
+	var (
+		ve *domain.ValidationError
+		pe *domain.PlatformError
+	)
 	switch {
 	case errors.As(err, &ve):
 		problemFor(w, r, err, http.StatusBadRequest, "Invalid input", ve.Error(), ve.Field)
@@ -115,6 +118,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrUnavailable):
 		s.log.WarnContext(r.Context(), "unavailable", "path", r.URL.Path, "err", err, "error_id", newErrorID(r))
 		problemFor(w, r, err, http.StatusServiceUnavailable, "Unavailable", detail(err, domain.ErrUnavailable), "")
+	case errors.As(err, &pe):
+		// Last before default (review 2026-12-05): a sentinel it wraps keeps its own status.
+		// A bare ErrInvalid is an internal invariant and stays a logged 500.
+		problemFor(w, r, err, http.StatusBadRequest, "Not on this platform", pe.Msg, "")
 	default:
 		s.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err, "error_id", newErrorID(r))
 		problemFor(w, r, err, http.StatusInternalServerError, "Internal error", "", "")

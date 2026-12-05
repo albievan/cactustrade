@@ -40,16 +40,19 @@ type PresetLimits struct {
 	MaxPosition      BasisPoints
 	MaxOpenPositions int
 	MaxShort         BasisPoints
+	MaxCrypto        BasisPoints // R96: 0 (no crypto) on the two most careful presets
 }
 
 // presetTable is the owner's table (R28; recorded in docs/PLAN.md). Every row passes
-// RiskLimits.Validate and stays within the hard limits (HardMaxOpenPositions, HardMaxShort).
+// RiskLimits.Validate and stays within the hard limits (HardMaxOpenPositions, HardMaxShort,
+// HardMaxCrypto). The crypto cap (R96 design: 0 / 10 / 15 / 20 %) follows the short cap: none
+// on the two most careful presets.
 var presetTable = map[RiskPreset]PresetLimits{
-	PresetLow:        {DailyLoss: 50, Drawdown: 300, MaxPosition: 500, MaxOpenPositions: 3, MaxShort: 0},
-	PresetLowMedium:  {DailyLoss: 100, Drawdown: 500, MaxPosition: 1_000, MaxOpenPositions: 5, MaxShort: 0},
-	PresetMedium:     {DailyLoss: 200, Drawdown: 1_000, MaxPosition: 2_000, MaxOpenPositions: 8, MaxShort: 1_000},
-	PresetMediumHigh: {DailyLoss: 300, Drawdown: 1_500, MaxPosition: 2_500, MaxOpenPositions: 12, MaxShort: 2_000},
-	PresetHigh:       {DailyLoss: 400, Drawdown: 2_000, MaxPosition: 3_000, MaxOpenPositions: HardMaxOpenPositions, MaxShort: HardMaxShort},
+	PresetLow:        {DailyLoss: 50, Drawdown: 300, MaxPosition: 500, MaxOpenPositions: 3, MaxShort: 0, MaxCrypto: 0},
+	PresetLowMedium:  {DailyLoss: 100, Drawdown: 500, MaxPosition: 1_000, MaxOpenPositions: 5, MaxShort: 0, MaxCrypto: 0},
+	PresetMedium:     {DailyLoss: 200, Drawdown: 1_000, MaxPosition: 2_000, MaxOpenPositions: 8, MaxShort: 1_000, MaxCrypto: 1_000},
+	PresetMediumHigh: {DailyLoss: 300, Drawdown: 1_500, MaxPosition: 2_500, MaxOpenPositions: 12, MaxShort: 2_000, MaxCrypto: 1_500},
+	PresetHigh:       {DailyLoss: 400, Drawdown: 2_000, MaxPosition: 3_000, MaxOpenPositions: HardMaxOpenPositions, MaxShort: HardMaxShort, MaxCrypto: 2_000},
 }
 
 // Valid reports whether p is one of RiskPresets.
@@ -87,6 +90,7 @@ func PresetFor(p RiskPreset, m TradingMode) (PresetLimits, bool) {
 		v.MaxPosition = min(v.MaxPosition, c.MaxPosition)
 		v.MaxOpenPositions = min(v.MaxOpenPositions, c.MaxOpenPositions)
 		v.MaxShort = min(v.MaxShort, c.MaxShort)
+		v.MaxCrypto = min(v.MaxCrypto, c.MaxCrypto)
 	}
 	return v, true
 }
@@ -103,7 +107,7 @@ func ApplyPreset(cur RiskLimits, p RiskPreset, m TradingMode) (RiskLimits, error
 	d := DefaultRiskLimits
 	next := cur
 	next.DailyLoss, next.Drawdown, next.MaxPosition = v.DailyLoss, v.Drawdown, v.MaxPosition
-	next.MaxOpenPositions, next.MaxShort = v.MaxOpenPositions, v.MaxShort
+	next.MaxOpenPositions, next.MaxShort, next.MaxCrypto = v.MaxOpenPositions, v.MaxShort, v.MaxCrypto
 	next.NoEntryBeforeClose = max(cur.NoEntryBeforeClose, d.NoEntryBeforeClose)
 	next.FlattenBeforeClose = max(cur.FlattenBeforeClose, d.FlattenBeforeClose)
 	next.MaxPortfolioAge = positiveMin(cur.MaxPortfolioAge, d.MaxPortfolioAge)
@@ -123,12 +127,16 @@ func positiveMin(a, b time.Duration) time.Duration {
 }
 
 // MatchPreset names the preset limits l correspond to on an account in mode m (the five
-// preset fields are equal), or PresetCustom.
+// preset fields are equal, and the crypto cap is at most the preset's), or PresetCustom. The
+// crypto cap may be lower than the preset's: limits stored before the contract carries
+// maxCryptoBp (PLAN 96.15) have it at 0, and less crypto never makes a set bolder than its
+// preset.
 func MatchPreset(l RiskLimits, m TradingMode) RiskPreset {
 	for _, p := range RiskPresets {
 		v, _ := PresetFor(p, m)
 		if l.DailyLoss == v.DailyLoss && l.Drawdown == v.Drawdown && l.MaxPosition == v.MaxPosition &&
-			l.MaxOpenPositions == v.MaxOpenPositions && l.MaxShort == v.MaxShort {
+			l.MaxOpenPositions == v.MaxOpenPositions && l.MaxShort == v.MaxShort &&
+			l.MaxCrypto >= 0 && l.MaxCrypto <= v.MaxCrypto {
 			return p
 		}
 	}
@@ -140,6 +148,9 @@ func (v PresetLimits) Summary() string {
 	shorts := "no shorts"
 	if v.MaxShort > 0 {
 		shorts = "shorts up to " + PercentText(v.MaxShort) + " of the budget"
+	}
+	if v.MaxCrypto > 0 {
+		shorts += ", crypto up to " + PercentText(v.MaxCrypto) + " of the budget"
 	}
 	return fmt.Sprintf("stops buying after a %s loss in a day, stops everything after a %s fall, each share at most %s of the account, at most %d positions, %s",
 		PercentText(v.DailyLoss), PercentText(v.Drawdown), PercentText(v.MaxPosition), v.MaxOpenPositions, shorts)

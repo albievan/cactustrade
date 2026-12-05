@@ -132,6 +132,10 @@ type Order struct {
 	// Filled is the Trading 212 share quantity Trading 212 reports filled so far (0 ≤ Filled ≤
 	// Quantity; 0 for eToro). It is stored with the order's state in the same write.
 	Filled Micros
+	// Asset is the asset class of the instrument (the zero value reads as a share). It is
+	// persisted with the order before the send; an open of crypto reserves against the
+	// crypto cap (Reservations).
+	Asset AssetClass
 	// Direction of the position opened (open) or closed (close).
 	Direction  Direction
 	Instrument InstrumentID
@@ -194,6 +198,12 @@ func (o Order) validate() error {
 	}
 	switch o.Kind {
 	case OrderOpen:
+		if !o.Asset.Known() {
+			return Invalid("asset", "share or crypto")
+		}
+		if o.Asset.Crypto() && o.Direction != Long {
+			return Invalid("direction", "crypto is long only (the coin itself)")
+		}
 		return validEntry(o.Direction, o.Instrument, o.Amount, o.Entry, o.StopLoss, o.TakeProfit)
 	case OrderClose:
 		if o.PositionID <= 0 || o.Instrument <= 0 {
@@ -272,7 +282,7 @@ func IntentFor(o Order, permit RealPermit) (OrderIntent, error) {
 	}
 	return OrderIntent{
 		RequestID: o.RequestID, Direction: o.Direction, Instrument: o.Instrument, Amount: o.Amount,
-		StopLossRate: o.StopLoss, TakeProfitRate: o.TakeProfit,
+		StopLossRate: o.StopLoss, TakeProfitRate: o.TakeProfit, Asset: o.Asset,
 	}, nil
 }
 
@@ -281,6 +291,7 @@ type Reservation struct {
 	Amount Cents // cash reserved by open orders that are not final
 	Count  int   // how many such open orders (they count against the position cap)
 	Short  Cents // the part of Amount for shorts
+	Crypto Cents // the part of Amount for crypto
 	// Unknown counts orders of any kind whose outcome is unknown: entries wait for them.
 	Unknown int
 	// Instruments with any order of ours in flight (any kind), sorted, without repeats.
@@ -307,6 +318,9 @@ func Reservations(orders []Order) Reservation {
 			r.Count++
 			if o.Direction == Short {
 				r.Short += o.Amount
+			}
+			if o.Asset.Crypto() {
+				r.Crypto += o.Amount
 			}
 		}
 	}
@@ -364,6 +378,9 @@ func (r Reservation) WithUnseenFills(orders []Order, ours []AgentPosition, pf Po
 		r.Count++
 		if o.Direction == Short {
 			r.Short += o.Amount
+		}
+		if o.Asset.Crypto() {
+			r.Crypto += o.Amount
 		}
 		if o.Instrument != 0 && !slices.Contains(r.Instruments, o.Instrument) {
 			r.Instruments = append(r.Instruments, o.Instrument)
@@ -436,6 +453,7 @@ func AdoptUnrecorded(orders []Order, unrecorded []Position, now time.Time) []Ado
 // Apply puts the reservation into an entry decision's input.
 func (r Reservation) Apply(in RiskInput) RiskInput {
 	in.State.Reserved, in.State.ReservedOrders, in.State.ReservedShort = r.Amount, r.Count, r.Short
+	in.State.ReservedCrypto = r.Crypto
 	in.PendingInstruments = slices.Clone(r.Instruments)
 	in.UnknownOrders = r.Unknown
 	return in

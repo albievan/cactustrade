@@ -183,3 +183,53 @@ func TestResearchModeConfigOrigin(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateCryptoPick (R96 96.14): a crypto answer's coin is a bare symbol on the CRYPTO
+// "exchange", with the share pick's text rules.
+func TestValidateCryptoPick(t *testing.T) {
+	ok := ResearchPick{Symbol: " btc ", Exchange: "crypto", Name: "Bitcoin", Reason: "The  largest\ncoin.", Sources: []string{"https://example.com/btc", "javascript:alert(1)"}}
+	p, err := ValidateCryptoPick(ok)
+	if err != nil || p.Symbol != "BTC" || p.Exchange != CryptoResearchExchange || p.Reason != "The largest coin." || len(p.Sources) != 1 || p.EToroSymbol() != "BTC" {
+		t.Fatalf("pick = %+v %v", p, err)
+	}
+	for _, tt := range []struct {
+		name  string
+		edit  func(*ResearchPick)
+		field string
+	}{
+		{"a share's exchange", func(p *ResearchPick) { p.Exchange = "NASDAQ" }, "exchange"},
+		{"no exchange", func(p *ResearchPick) { p.Exchange = "" }, "exchange"},
+		{"a dotted symbol", func(p *ResearchPick) { p.Symbol = "BTC.EUR" }, "symbol"},
+		{"a pair's slash", func(p *ResearchPick) { p.Symbol = "BTC/EUR" }, "symbol"},
+		{"too long", func(p *ResearchPick) { p.Symbol = "ABCDEFGHIJK" }, "symbol"},
+		{"no name", func(p *ResearchPick) { p.Name = " " }, "name"},
+		{"no source", func(p *ResearchPick) { p.Sources = nil }, "sources"},
+		{"no reason", func(p *ResearchPick) { p.Reason = "" }, "reason"},
+		{"a long theme", func(p *ResearchPick) { p.Theme = strings.Repeat("x", 61) }, "theme"},
+	} {
+		p := ok
+		tt.edit(&p)
+		if _, err := ValidateCryptoPick(p); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tt.field) {
+			t.Errorf("%s: %v", tt.name, err)
+		}
+	}
+}
+
+// TestParseCryptoAnswer: as strict as the share answer; a share or a pair in it is refused,
+// the coins are kept.
+func TestParseCryptoAnswer(t *testing.T) {
+	text := "```json\n" + `[{"symbol":"BTC","exchange":"CRYPTO","name":"Bitcoin","theme":"","reason":"r","sources":["https://a.b/btc"]},
+{"symbol":"NVDA","exchange":"NASDAQ","name":"NVIDIA","reason":"r","sources":["https://a.b/n"]},
+{"symbol":"btc","exchange":"CRYPTO","name":"Bitcoin","reason":"again","sources":["https://a.b/btc"]}]` + "\n```"
+	picks, refused, err := ParseCryptoAnswer(text, 5)
+	if err != nil || len(picks) != 1 || picks[0].Symbol != "BTC" || len(refused) != 2 || refused[0].Symbol != "NVDA" || refused[1].Reason != "listed twice" {
+		t.Fatalf("picks %+v refused %+v err %v", picks, refused, err)
+	}
+	if _, _, err := ParseCryptoAnswer(`[{"symbol":"BTC","exchange":"CRYPTO","name":"B","reason":"r","sources":["https://a.b"],"order":"buy"}]`, 5); !errors.Is(err, ErrResearchAnswer) {
+		t.Fatalf("unknown field = %v", err)
+	}
+	// the share parser refuses a coin on the CRYPTO "exchange"
+	if picks, refused, err := ParseResearchAnswer(`[{"symbol":"BTC","exchange":"CRYPTO","name":"B","reason":"r","sources":["https://a.b"]}]`, 5); err != nil || len(picks) != 0 || len(refused) != 1 {
+		t.Fatalf("share parser: %+v %+v %v", picks, refused, err)
+	}
+}

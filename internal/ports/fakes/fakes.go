@@ -150,6 +150,7 @@ type Store struct {
 	settings map[string]string
 	instr    map[domain.InstrumentID]instrRec
 	watch    map[string]map[domain.InstrumentID]domain.WatchItem // account → instrument
+	cwatch   map[string]map[domain.InstrumentID]domain.WatchItem // the crypto watchlists (D91)
 	events   []domain.Event
 	accounts map[string]domain.Account
 	themes   map[string]domain.Theme
@@ -204,6 +205,7 @@ func NewStore() *Store {
 		keys: map[string]domain.APIKey{}, secrets: map[string]ports.SecretRecord{},
 		settings: map[string]string{}, instr: map[domain.InstrumentID]instrRec{},
 		watch:    map[string]map[domain.InstrumentID]domain.WatchItem{},
+		cwatch:   map[string]map[domain.InstrumentID]domain.WatchItem{},
 		accounts: map[string]domain.Account{}, shares: map[string]map[string]domain.AccountShare{},
 		themes: map[string]domain.Theme{}, reviews: map[string]domain.Review{},
 		resets: map[string]domain.PasswordReset{},
@@ -234,7 +236,11 @@ func (s *Store) Settings() ports.Settings { return settings{s} }
 func (s *Store) Instruments() ports.Instruments { return instrRepo{s} }
 
 // Watchlist returns the watchlist.
-func (s *Store) Watchlist() ports.Watchlist { return watchRepo{s} }
+func (s *Store) Watchlist() ports.Watchlist { return watchRepo{s, false} }
+
+// CryptoWatchlist returns the crypto watchlist (D91): the same answers as the watchlist, over
+// a list of its own.
+func (s *Store) CryptoWatchlist() ports.CryptoWatchlist { return watchRepo{s, true} }
 
 // Events returns the event feed.
 func (s *Store) Events() ports.Events { return eventRepo{s} }
@@ -633,7 +639,19 @@ func (r instrRepo) Get(_ context.Context, id domain.InstrumentID) (domain.Instru
 	return x.in, x.el, nil
 }
 
-type watchRepo struct{ s *Store }
+// watchRepo is the share watchlist, or the crypto one when crypto is set.
+type watchRepo struct {
+	s      *Store
+	crypto bool
+}
+
+// lists is the repository's table (the caller holds the lock).
+func (r watchRepo) lists() map[string]map[domain.InstrumentID]domain.WatchItem {
+	if r.crypto {
+		return r.s.cwatch
+	}
+	return r.s.watch
+}
 
 func (r watchRepo) Add(_ context.Context, acct string, id domain.InstrumentID, by string, at time.Time) error {
 	r.s.mu.Lock()
@@ -642,31 +660,32 @@ func (r watchRepo) Add(_ context.Context, acct string, id domain.InstrumentID, b
 	if _, acctOK := r.s.accounts[acct]; !ok || !acctOK {
 		return domain.ErrNotFound
 	}
-	if r.s.watch[acct] == nil {
-		r.s.watch[acct] = map[domain.InstrumentID]domain.WatchItem{}
+	l := r.lists()
+	if l[acct] == nil {
+		l[acct] = map[domain.InstrumentID]domain.WatchItem{}
 	}
-	if _, dup := r.s.watch[acct][id]; dup {
+	if _, dup := l[acct][id]; dup {
 		return domain.ErrConflict
 	}
-	r.s.watch[acct][id] = domain.WatchItem{Instrument: x.in, AddedBy: by, AddedAt: at}
+	l[acct][id] = domain.WatchItem{Instrument: x.in, AddedBy: by, AddedAt: at}
 	return nil
 }
 
 func (r watchRepo) Remove(_ context.Context, acct string, id domain.InstrumentID) error {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
-	if _, ok := r.s.watch[acct][id]; !ok {
+	if _, ok := r.lists()[acct][id]; !ok {
 		return domain.ErrNotFound
 	}
-	delete(r.s.watch[acct], id)
+	delete(r.lists()[acct], id)
 	return nil
 }
 
 func (r watchRepo) List(_ context.Context, acct string) ([]domain.WatchItem, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
-	out := make([]domain.WatchItem, 0, len(r.s.watch[acct]))
-	for id, w := range r.s.watch[acct] {
+	out := make([]domain.WatchItem, 0, len(r.lists()[acct]))
+	for id, w := range r.lists()[acct] {
 		x := r.s.instr[id]
 		w.Instrument, w.Eligibility = x.in, x.el
 		out = append(out, w)
@@ -679,7 +698,7 @@ func (r watchRepo) Watched(context.Context) ([]domain.InstrumentID, error) {
 	r.s.mu.Lock()
 	defer r.s.mu.Unlock()
 	seen := map[domain.InstrumentID]bool{}
-	for _, m := range r.s.watch {
+	for _, m := range r.lists() {
 		for id := range m {
 			seen[id] = true
 		}
@@ -775,6 +794,7 @@ func (r accountRepo) Delete(_ context.Context, id string) error {
 	delete(r.s.accounts, id)
 	delete(r.s.shares, id)
 	delete(r.s.watch, id)
+	delete(r.s.cwatch, id)
 	r.s.equity = slices.DeleteFunc(r.s.equity, func(e domain.EquitySnapshot) bool { return e.AccountID == id })
 	r.s.exec.deleteAccount(id)
 	r.s.log.deleteAccount(id)

@@ -114,3 +114,15 @@ func (e *ValidationError) Unwrap() error { return ErrInvalid }
 
 // Invalid builds a ValidationError.
 func Invalid(field, reason string) error { return &ValidationError{Field: field, Reason: reason} }
+
+// PlatformError refuses an action the account's platform does not offer, e.g. crypto on a
+// Trading 212 account (R96): a refusal for people, never an internal invariant. Msg says why.
+// errors.Is(err, ErrInvalid) is true; the HTTP adapter answers it 400 on every route.
+type PlatformError struct {
+	Msg string
+}
+
+func (e *PlatformError) Error() string { return e.Msg }
+
+// Unwrap makes every PlatformError match ErrInvalid.
+func (e *PlatformError) Unwrap() error { return ErrInvalid }
