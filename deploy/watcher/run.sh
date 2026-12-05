@@ -14,7 +14,7 @@ if [[ "${1:-}" == health ]]; then
   exit
 fi
 
-: "${REPO:?REPO (the repository's host path) is required}"
+: "${REPO:?REPO, the host path of the repository, is required}"
 mkdir -p "$STATE/runs" "$STATE/summaries"
 [[ -s /run/secrets/claude_token ]] || { echo "missing secret claude_token"; exit 1; }
 export CLAUDE_CODE_OAUTH_TOKEN="$(cat /run/secrets/claude_token)"
