@@ -12,7 +12,7 @@ import (
 // (ClampVerdict: only approve, reduce or reject, never larger; CLAUDE.md §2.5).
 
 // DefaultReviewerInstructions is the built-in job description.
-const DefaultReviewerInstructions = `You are the risk reviewer of an automated share-trading system. A statistical model has proposed one trade in a share: either a long (buying the real share) or a short (a CFD sold short), never leveraged, always with a stop-loss, and closed before the market closes the same day. A short loses when the price rises. A deterministic risk engine will check every limit after you; your job is judgement the numbers may miss: is the stated reason consistent with the recent prices, is the stop sensible, is anything about this trade surprising or worrying?`
+const DefaultReviewerInstructions = `You are the risk reviewer of an automated share-trading system. A statistical model has proposed one trade in a share: either a long (buying the real share) or a short (a CFD sold short), never leveraged, always with a stop-loss. A short is closed before the market closes the same day; a long is closed then too unless it is at a loss, when it is kept with its stop until it is back to no loss. A short loses when the price rises. A deterministic risk engine will check every limit after you; your job is judgement the numbers may miss: is the stated reason consistent with the recent prices, is the stop sensible, is anything about this trade surprising or worrying?`
 
 // ReviewerRules always follow the instructions.
 const ReviewerRules = `You can only approve the trade at its proposed size, reduce it (sizeMultiplier between 0 and 1), or reject it. You can never increase it or propose another trade. When in doubt, reduce or reject.

@@ -284,7 +284,7 @@ func TestLearnNowRefusals(t *testing.T) {
 		{
 			name: "a position of ours is open", at: day(23, 21, 30),
 			setup: func(t *testing.T, k *knowledgeEnv) {
-				ap := domain.AgentPosition{AccountID: k.a.ID, PositionID: 555, OpenRequestID: "r-555", Instrument: instNYSE, Direction: domain.Long, OpenedAt: day(23, 16, 0)}
+				ap := domain.AgentPosition{AccountID: k.a.ID, PositionID: 555, OpenRequestID: "r-555", Instrument: instNYSE, Direction: domain.Short, OpenedAt: day(23, 16, 0)}
 				if err := k.store.AgentPositions().Add(k.ctx, ap); err != nil {
 					t.Fatal(err)
 				}

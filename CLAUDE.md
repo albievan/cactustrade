@@ -57,7 +57,7 @@ Each rule has a test; a change that breaks one is a BLOCKER.
    a long is `buy` + settlementType `real` (the share itself); a short is `sellShort` +
    settlementType `cfd` (owner's written decision, 2026-11-23: shorts on demo and real
    accounts, real still behind the phase-7 gate). Every short must carry a stop-loss above
-   the entry, is closed before the session ends like every position, and all shorts together
+   the entry, is closed before the session ends, and all shorts together
    (open + pending) may use at most 25 % of the account's trading budget. Check eligibility
    (real/long/x1 for a long, cfd/short/x1 for a short) before the first trade in an
    instrument; refuse any other settlement type, direction or leverage.
@@ -77,6 +77,17 @@ Each rule has a test; a change that breaks one is a BLOCKER.
    Trading 212 takes no request id: the order is persisted before sending, sent once and never
    resent; a lost answer stops new orders on that account until it is matched (ticker,
    quantity, time) in the open orders or order history.
+
+**Long exits at no loss (owner's decision D84, 2026-12-05).** On eToro the session rule closes
+a long (the real share, x1, with a sound stop) only when its unrealised P&L as eToro reports it is
+≥ 0 (unknown = held; the close is a market order, so the fill can still be lower): a long at a
+loss at the flatten time is kept open with its stop past the close and closed as soon as it is
+back to no loss while its market trades (`ExitRecovered`); no long close is sent while its
+market is shut. Shorts and Trading 212 positions are still closed before every close. The kill
+switch, a force close, a missing or wrong-side stop, a non-conforming position and an unknown
+session still close every long at once. **Lever (D85):** per eToro account the owner may set
+"close even at a loss" (the rule before D84) at any time in the web UI; holding is the default.
+ADR-010.
 
 **Demo by default.** Real mode only through the gated switch (≥ N qualifying days of demo
 history, N set per real account by its admin, 1–60, default 5 — owner's decisions D36 and
@@ -150,7 +161,7 @@ commit.
 - Log secrets, API keys, session tokens or passwords — log IDs. Secrets are write-only.
 - Put secrets in `.env` (non-secret defaults only), the image, fixtures or commits.
 - Edit a committed migration — add a new one (to both dialects).
-- Use `float64` for money; hold a position overnight; send an order without a persisted
+- Use `float64` for money; hold a short or a Trading 212 position overnight; send an order without a persisted
   request id; let the LLM originate or enlarge a trade.
 - Claim profitability anywhere — code comments, UI or docs.
 

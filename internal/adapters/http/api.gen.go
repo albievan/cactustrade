@@ -3959,6 +3959,23 @@ type LoginRequest struct {
 	Username string `json:"username"`
 }
 
+// LongExitChange defines model for LongExitChange.
+type LongExitChange struct {
+	CloseAtLoss bool `json:"closeAtLoss"`
+}
+
+// LongExitPolicy defines model for LongExitPolicy.
+type LongExitPolicy struct {
+	// CanEdit the caller may change it (the account's owner, in a web session, on eToro)
+	CanEdit bool `json:"canEdit"`
+
+	// CloseAtLoss true: a long at a loss at the flatten time is closed; false: kept open with its stop until it is back to no loss (D84, the default)
+	CloseAtLoss bool `json:"closeAtLoss"`
+
+	// EditBlockedReason why not, for people (absent when canEdit)
+	EditBlockedReason *string `json:"editBlockedReason,omitempty"`
+}
+
 // Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
 type Market string
 
@@ -5877,6 +5894,9 @@ type RequestUsernameReminderJSONRequestBody = UsernameReminderRequest
 // SetRiskLimitsJSONRequestBody defines body for SetRiskLimits for application/json ContentType.
 type SetRiskLimitsJSONRequestBody = RiskLimitsChange
 
+// SetLongExitsJSONRequestBody defines body for SetLongExits for application/json ContentType.
+type SetLongExitsJSONRequestBody = LongExitChange
+
 // DecideTradeMinimumsJSONRequestBody defines body for DecideTradeMinimums for application/json ContentType.
 type DecideTradeMinimumsJSONRequestBody DecideTradeMinimumsJSONBody
 
@@ -6287,6 +6307,12 @@ type ServerInterface interface {
 	// SetRiskLimits Change the risk limits (owner, web UI, only while the agent is stopped)
 	// (PUT /api/v1/risk/limits)
 	SetRiskLimits(w http.ResponseWriter, r *http.Request)
+	// GetLongExits The long-exit lever of the current account (viewer)
+	// (GET /api/v1/risk/long-exits)
+	GetLongExits(w http.ResponseWriter, r *http.Request)
+	// SetLongExits Change the long-exit lever (owner, web UI, any agent state; eToro only)
+	// (PUT /api/v1/risk/long-exits)
+	SetLongExits(w http.ResponseWriter, r *http.Request)
 	// GetTradeMinimums The trade minimums of the current account's platform, checked against its limits (viewer)
 	// (GET /api/v1/risk/minimums)
 	GetTradeMinimums(w http.ResponseWriter, r *http.Request)
@@ -9471,6 +9497,34 @@ func (siw *ServerInterfaceWrapper) SetRiskLimits(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetLongExits operation middleware
+func (siw *ServerInterfaceWrapper) GetLongExits(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLongExits(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetLongExits operation middleware
+func (siw *ServerInterfaceWrapper) SetLongExits(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetLongExits(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetTradeMinimums operation middleware
 func (siw *ServerInterfaceWrapper) GetTradeMinimums(w http.ResponseWriter, r *http.Request) {
 
@@ -10747,6 +10801,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/events/seen", wrapper.MarkEventsSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/risk/limits", wrapper.GetRiskLimits)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/risk/limits", wrapper.SetRiskLimits)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/risk/long-exits", wrapper.GetLongExits)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/risk/long-exits", wrapper.SetLongExits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/risk/presets", wrapper.GetRiskPresets)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/risk/minimums", wrapper.GetTradeMinimums)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/risk/minimums/check", wrapper.CheckTradeMinimums)

@@ -284,7 +284,10 @@ func (s *Service) latestKnowledge(ctx context.Context, accountID string) (domain
 
 // learnDue says why the account may not learn at now ("" = it may): a market it trades is
 // in session or closed less than LearnAfterClose ago, no market closed recently, it learnt
-// after the latest close already, or a position or order of ours is open.
+// after the latest close already, or a position or order of ours is open. On an eToro account
+// whose lever holds longs at a loss (D84/D85) an open long does not hold learning up (it is
+// learnt from once it is closed); a short, a Trading 212 position, a long on an account that
+// closes longs at a loss, or any order not final (a close in flight) does.
 func (s *Service) learnDue(ctx context.Context, a domain.Account, now time.Time, latest domain.KnowledgeVersion, has bool) (string, error) {
 	if s.d.Calendar == nil {
 		return "no market calendar", nil
@@ -316,8 +319,16 @@ func (s *Service) learnDue(ctx context.Context, a domain.Account, now time.Time,
 	if err != nil {
 		return "", fmt.Errorf("reading our positions: %w", err)
 	}
-	if len(ours) > 0 {
-		return fmt.Sprintf("%d position(s) of ours are open", len(ours)), nil
+	hold := !a.T212Trading() && s.holdLosingLongs(ctx, a.ID) // the lever (D85)
+	blocking := 0
+	for _, p := range ours {
+		if p.Direction == domain.Long && hold {
+			continue // D84: held past the close at a loss (a close in flight is an order, below)
+		}
+		blocking++
+	}
+	if blocking > 0 {
+		return fmt.Sprintf("%d position(s) of ours are open", blocking), nil
 	}
 	open, err := s.d.Store.Orders().ListOpen(ctx, a.ID)
 	if err != nil {

@@ -132,7 +132,8 @@ func TestLogLinesNameAccountAndMode(t *testing.T) {
 		}},
 		{"supervisor: demo flatten", func(t *testing.T, x *execEnv) (string, string, domain.TradingMode) {
 			x.b.OpenScript = []fakes.SimOutcome{fakes.SimFill}
-			if _, err := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Long), domain.DefaultRiskLimits); err != nil {
+			// a short: flattened whatever its P&L (a long only at no loss, D84)
+			if _, err := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Short), domain.DefaultRiskLimits); err != nil {
 				t.Fatal(err)
 			}
 			x.clock.Advance(6 * time.Hour) // past NYSE close − 10 min

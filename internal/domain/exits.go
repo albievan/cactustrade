@@ -21,6 +21,9 @@ const (
 	// ExitForceClosed: an admin force-closed the account (R24); every position cactusTrade
 	// opened is closed, without the kill switch.
 	ExitForceClosed ExitReason = "force_close"
+	// ExitRecovered: a long held past a close at a loss (D84) is back to no loss while its
+	// market trades.
+	ExitRecovered ExitReason = "recovered"
 )
 
 // MarketSession is a calendar answer for one instrument's market at the moment of the check.
@@ -45,26 +48,37 @@ type Exit struct {
 // less, even with limits that would not validate.
 const minFlatten = 5 * time.Minute
 
-// ExitsDue returns the positions that must be closed now. The caller passes only the
+// ExitsDue returns the eToro positions that must be closed now. The caller passes only the
 // positions cactusTrade opened (OD1: others are never closed by it) and, per instrument, the
 // session of that instrument's own market. A position is due when it does not conform, has
-// no stop or a stop on the wrong side of its open rate, has no known session, or its
-// session is not trading, has not opened yet, or ends within FlattenBeforeClose. Nothing is
-// held overnight.
-func ExitsDue(positions []Position, sessions map[InstrumentID]MarketSession, now time.Time, l RiskLimits) []Exit {
+// no stop or a stop on the wrong side of its open rate, or has no known session. A short is
+// also due when its session is not trading, has not opened yet, or ends within
+// FlattenBeforeClose: no short is held overnight.
+//
+// A long (a real share at leverage 1 with a sound stop) is closed by the session rule only
+// when no money is lost (owner's decision D84, 2026-12-05): within FlattenBeforeClose of
+// the close it is due when its unrealised P&L is ≥ 0, and otherwise held, with its stop, past
+// the close. While its market is shut (closed, not open yet, a holiday) a long is never
+// due: no close is sent that the market cannot fill. A long held from an earlier session is
+// due as soon as it is back to no loss (P&L ≥ 0) while its market trades (ExitRecovered).
+// The kill switch, a force close and the checks above still close every long.
+//
+// holdLosingLongs is the account's lever (D85): false closes every long like a short (at the
+// flatten time whatever its P&L, and while its market is shut), the rule before D84.
+func ExitsDue(positions []Position, sessions map[InstrumentID]MarketSession, now time.Time, l RiskLimits, holdLosingLongs bool) []Exit {
 	if l.FlattenBeforeClose < minFlatten {
 		l.FlattenBeforeClose = DefaultRiskLimits.FlattenBeforeClose
 	}
 	var out []Exit
 	for _, p := range positions {
-		if r, why := exitReason(p, sessions[p.Instrument], now, l); r != "" {
+		if r, why := exitReason(p, sessions[p.Instrument], now, l, holdLosingLongs); r != "" {
 			out = append(out, Exit{PositionID: p.ID, Instrument: p.Instrument, Reason: r, Detail: why})
 		}
 	}
 	return out
 }
 
-func exitReason(p Position, s MarketSession, now time.Time, l RiskLimits) (ExitReason, string) {
+func exitReason(p Position, s MarketSession, now time.Time, l RiskLimits, holdLosingLongs bool) (ExitReason, string) {
 	switch {
 	case !p.Conforms():
 		return ExitNonConforming, fmt.Sprintf("position %d is not a real share long or a CFD short at leverage 1", p.ID)
@@ -74,18 +88,82 @@ func exitReason(p Position, s MarketSession, now time.Time, l RiskLimits) (ExitR
 		return ExitStopWrongSide, fmt.Sprintf("position %d: stop %s on the wrong side of the open rate %s", p.ID, p.StopLossRate, p.OpenRate)
 	case !s.Known:
 		return ExitNoSession, fmt.Sprintf("no market session known for instrument %d", p.Instrument)
+	case p.Long && holdLosingLongs:
+		return longExit(p, s, now, l)
 	case !s.Trading || now.Before(s.Open) || FlattenDue(now, s.Close, s.Trading, l):
 		return ExitFlatten, fmt.Sprintf("the session ends at %s (flatten %s before)", s.Close.UTC().Format(time.RFC3339), l.FlattenBeforeClose)
 	}
 	return "", ""
 }
 
-// SessionExitsDue is ExitsDue for when eToro's portfolio cannot be read: only the locally
-// recorded positions are known, without their stops or settlement, so only the session rule
-// applies (no known session, not trading, not open yet, or within FlattenBeforeClose of the
-// close). The stop and shape checks wait for the next successful portfolio read; a transient
-// read failure therefore never closes a position that is not due by the clock.
-func SessionExitsDue(positions []AgentPosition, sessions map[InstrumentID]MarketSession, now time.Time, l RiskLimits) []Exit {
+// longExit is the session rule for a sound long (D84): see ExitsDue.
+func longExit(p Position, s MarketSession, now time.Time, l RiskLimits) (ExitReason, string) {
+	inSession := s.Trading && !now.Before(s.Open) && now.Before(s.Close)
+	switch {
+	case !inSession, p.PnLUnknown, p.UnrealisedPnL < 0:
+		return "", "" // held (LongsHeld says why); an unknown P&L is never read as no loss
+	case FlattenDue(now, s.Close, s.Trading, l):
+		return ExitFlatten, fmt.Sprintf("the session ends at %s (flatten %s before); the long is at no loss (P&L $%s)", s.Close.UTC().Format(time.RFC3339), l.FlattenBeforeClose, p.UnrealisedPnL)
+	case Carried(p, s):
+		return ExitRecovered, fmt.Sprintf("open since an earlier session, now at no loss as read (P&L $%s)", p.UnrealisedPnL)
+	}
+	return "", ""
+}
+
+// Carried reports whether p was opened before its market's current session opened (held
+// past a close, D84).
+func Carried(p Position, s MarketSession) bool {
+	return !p.OpenedAt.IsZero() && p.OpenedAt.Before(s.Open)
+}
+
+// LongHeld is a long the session rule would have closed before D84 that is kept open: at a
+// loss at or after its flatten time, or while its market is shut. Why says so for people.
+type LongHeld struct {
+	PositionID int64
+	Instrument InstrumentID
+	Why        string
+}
+
+// LongsHeld returns the positions ExitsDue keeps open under D84 that the session rule
+// would have closed (for the activity log; nothing is decided on it). None when the account's
+// lever closes longs at a loss (holdLosingLongs false, D85).
+func LongsHeld(positions []Position, sessions map[InstrumentID]MarketSession, now time.Time, l RiskLimits, holdLosingLongs bool) []LongHeld {
+	if !holdLosingLongs {
+		return nil
+	}
+	if l.FlattenBeforeClose < minFlatten {
+		l.FlattenBeforeClose = DefaultRiskLimits.FlattenBeforeClose
+	}
+	var out []LongHeld
+	for _, p := range positions {
+		s := sessions[p.Instrument]
+		if !p.Long || !s.Known {
+			continue
+		}
+		if r, _ := exitReason(p, s, now, l, true); r != "" {
+			continue
+		}
+		inSession := s.Trading && !now.Before(s.Open) && now.Before(s.Close)
+		switch {
+		case inSession && FlattenDue(now, s.Close, s.Trading, l) && p.PnLUnknown:
+			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("eToro reported no P&L at the flatten time: kept open with its stop at %s until a read shows it at no loss", p.StopLossRate)})
+		case inSession && FlattenDue(now, s.Close, s.Trading, l):
+			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("at a loss (P&L $%s) at the flatten time: kept open past the close with its stop at %s, and closed once it is back to no loss", p.UnrealisedPnL, p.StopLossRate)})
+		case !inSession:
+			out = append(out, LongHeld{p.ID, p.Instrument, fmt.Sprintf("its market is shut: kept open with its stop at %s until the market trades again", p.StopLossRate)})
+		}
+	}
+	return out
+}
+
+// SessionExitsDue is ExitsDue for when the portfolio cannot be read: only the locally
+// recorded positions are known, without their stops, settlement or P&L, so only the session
+// rule applies (no known session, not trading, not open yet, or within FlattenBeforeClose of
+// the close). The stop and shape checks wait for the next successful portfolio read; a
+// transient read failure therefore never closes a position that is not due by the clock.
+// With holdLongs (eToro, D84) a long is left to the next read, which knows its P&L: only an
+// unknown session closes it; Trading 212 passes false (its rule is unchanged).
+func SessionExitsDue(positions []AgentPosition, sessions map[InstrumentID]MarketSession, now time.Time, l RiskLimits, holdLongs bool) []Exit {
 	if l.FlattenBeforeClose < minFlatten {
 		l.FlattenBeforeClose = DefaultRiskLimits.FlattenBeforeClose
 	}
@@ -98,6 +176,8 @@ func SessionExitsDue(positions []AgentPosition, sessions map[InstrumentID]Market
 		switch {
 		case !s.Known:
 			out = append(out, Exit{PositionID: p.PositionID, Instrument: p.Instrument, Reason: ExitNoSession, Detail: fmt.Sprintf("no market session known for instrument %d", p.Instrument)})
+		case holdLongs && p.Direction == Long:
+			// D84: the P&L is not known; the next portfolio read decides.
 		case !s.Trading || now.Before(s.Open) || FlattenDue(now, s.Close, s.Trading, l):
 			out = append(out, Exit{PositionID: p.PositionID, Instrument: p.Instrument, Reason: ExitFlatten, Detail: fmt.Sprintf("the session ends at %s (flatten %s before)", s.Close.UTC().Format(time.RFC3339), l.FlattenBeforeClose)})
 		}

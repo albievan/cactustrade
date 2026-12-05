@@ -244,7 +244,10 @@ export function LivePositions({ snapshot }: { snapshot: LiveSnapshot | null }) {
         </div>
       )}
       <p className="small text-secondary mt-3 mb-0">
-        Every position in the account. cactusTrade closes only the ones it opened, before the market closes; the others are left alone.
+        Every position in the account. cactusTrade closes only the ones it opened; the others are left alone. A short is
+        closed before the market closes; a long too when it is at no loss, else it is kept open with its stop past the close
+        and closed once it is back to no loss while its market trades (D84; Risk limits can set "close it anyway"). The kill
+        switch closes every one.
       </p>
     </div></div>
   );

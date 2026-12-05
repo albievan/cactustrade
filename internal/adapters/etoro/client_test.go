@@ -262,10 +262,10 @@ func TestPortfolio(t *testing.T) {
 	if !sh.CFD || sh.Long || !sh.Conforms() || sh.Direction() != domain.Short || sh.StopLossRate != 52_000_000 {
 		t.Fatalf("short CFD x1 = %+v", sh)
 	}
-	if a.ID != 1001 || a.OpenRate != 189123456 || a.Units != 2643793 || a.Amount != 50000 || a.UnrealisedPnL != 1025 || !a.Conforms() {
+	if a.ID != 1001 || a.OpenRate != 189123456 || a.Units != 2643793 || a.Amount != 50000 || a.UnrealisedPnL != 1025 || a.PnLUnknown || !a.Conforms() {
 		t.Fatalf("position a = %+v", a)
 	}
-	if b.Conforms() || b.RealAsset || b.Leverage != 2 || b.UnrealisedPnL != 0 {
+	if b.Conforms() || b.RealAsset || b.Leverage != 2 || b.UnrealisedPnL != 0 || !b.PnLUnknown { // "unrealizedPnL": null (D84)
 		t.Fatalf("position b (CFD x2) = %+v", b)
 	}
 	// equity = cash + pending + Σ(amount + pnl)

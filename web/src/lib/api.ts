@@ -36,6 +36,7 @@ export type EventFeed = components["schemas"]["EventFeed"];
 export type AppEvent = components["schemas"]["Event"];
 export type RiskLimits = components["schemas"]["RiskLimits"];
 export type RiskLimitsView = components["schemas"]["RiskLimitsView"];
+export type LongExitPolicy = components["schemas"]["LongExitPolicy"];
 export type RiskPreset = components["schemas"]["RiskPreset"];
 export type RiskPresetId = components["schemas"]["RiskPresetId"];
 export type RiskPresetList = components["schemas"]["RiskPresetList"];
@@ -324,6 +325,9 @@ export const api = {
   eventsSeen: () => request<void>("POST", "/api/v1/events/seen"),
   riskLimits: () => request<RiskLimitsView>("GET", "/api/v1/risk/limits"),
   setRiskLimits: (l: RiskLimits) => request<RiskLimitsView>("PUT", "/api/v1/risk/limits", l),
+  // D85: the long-exit lever (owner, any agent state).
+  longExits: () => request<LongExitPolicy>("GET", "/api/v1/risk/long-exits"),
+  setLongExits: (closeAtLoss: boolean) => request<LongExitPolicy>("PUT", "/api/v1/risk/long-exits", { closeAtLoss }),
   // R28: presets, aggressiveness and autonomy. The server applies every rule.
   riskPresets: () => request<RiskPresetList>("GET", "/api/v1/risk/presets"),
   // R38: the platform's trade minimums against the limits; only the owner's approval changes them.

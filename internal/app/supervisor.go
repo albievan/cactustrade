@@ -208,6 +208,8 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		byID[ap.PositionID] = ap
 	}
 	sessions := s.sessionsFor(ctx, ours, now)
+	hold := s.holdLosingLongs(ctx, a.ID) // the account's lever (D85)
+	unread := s.unreadInstruments(ctx, ours, hold)
 	switch {
 	case rep.Killed:
 		for _, ap := range ours {
@@ -220,9 +222,23 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 				mine = append(mine, p)
 			}
 		}
-		rep.Exits = domain.ExitsDue(mine, sessions, now, l)
+		rep.Exits = domain.ExitsDue(mine, sessions, now, l, hold)
+		s.announceHeld(ctx, a, domain.LongsHeld(mine, sessions, now, l, hold), now)
 	default:
-		rep.Exits = domain.SessionExitsDue(ours, sessions, now, l)
+		rep.Exits = domain.SessionExitsDue(ours, sessions, now, l, hold)
+	}
+	// A long held under D84 is not closed for "no known session" when only the store read of
+	// its instrument failed (a transient error): the next pass decides (review minor 4).
+	if len(unread) > 0 && !rep.Killed {
+		kept := rep.Exits[:0]
+		for _, ex := range rep.Exits {
+			if ex.Reason == domain.ExitNoSession && unread[ex.Instrument] != nil && byID[ex.PositionID].Direction == domain.Long {
+				rep.fail("reading instrument %d for held long %d: %v (decided next pass)", ex.Instrument, ex.PositionID, unread[ex.Instrument])
+				continue
+			}
+			kept = append(kept, ex)
+		}
+		rep.Exits = kept
 	}
 	// Send every close first (no polling here: the next pass reads them), so a kill with
 	// many positions is not held up by the first one.
@@ -423,6 +439,24 @@ func (s *Service) sessionsFor(ctx context.Context, ours []domain.AgentPosition, 
 	return out
 }
 
+// unreadInstruments returns the instruments of our open longs whose store read failed with an
+// error other than not found (only when the account holds losing longs, D84).
+func (s *Service) unreadInstruments(ctx context.Context, ours []domain.AgentPosition, hold bool) map[domain.InstrumentID]error {
+	if !hold {
+		return nil
+	}
+	out := map[domain.InstrumentID]error{}
+	for _, ap := range ours {
+		if ap.Direction != domain.Long || out[ap.Instrument] != nil {
+			continue
+		}
+		if _, _, err := s.d.Store.Instruments().Get(ctx, ap.Instrument); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			out[ap.Instrument] = err
+		}
+	}
+	return out
+}
+
 // observe folds the portfolio's equity into the account's risk state and stores it when it
 // changed (versioned: a concurrent write is re-read and re-applied, so a kill is never lost).
 func (s *Service) observe(ctx context.Context, a domain.Account, pf domain.Portfolio, l domain.RiskLimits, now time.Time) (domain.AccountRiskState, error) {
@@ -545,4 +579,18 @@ func (s *Service) persistKill(ctx context.Context, accountID, why string, now ti
 		}
 	}
 	return false, fmt.Errorf("the risk state kept changing: %w", domain.ErrConflict)
+}
+
+// announceHeld records, once per position and risk day, that a long is kept open under D84
+// (at a loss at its flatten time, or while its market is shut) in the activity log.
+func (s *Service) announceHeld(ctx context.Context, a domain.Account, held []domain.LongHeld, now time.Time) {
+	for _, h := range held {
+		key := fmt.Sprintf("%d/%s", h.PositionID, domain.RiskDay(now))
+		if !s.rt.firstWarning("position.held", key) {
+			continue
+		}
+		sym := s.instrumentLabel(ctx, h.Instrument)
+		s.orderEvent(ctx, a, domain.Long, "position.held", domain.SeverityInfo,
+			"Long "+sym+" kept open", fmt.Sprintf("Position %d (%s): %s (owner's decision D84: a long is closed by the session rule only at no loss)", h.PositionID, sym, h.Why))
+	}
 }

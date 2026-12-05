@@ -117,7 +117,8 @@ Three paths act on an eToro demo account. Only the executor (`app/executor.go`) 
   takes the lease, reads the portfolio (or, when that fails, uses the recorded agent positions
   with the session rule only), folds the equity into the risk state (risk day from 22:00 UTC,
   high-water mark, daily latch), trips the kill switch on a drawdown, closes positions due
-  (flatten 10 min before their own market's close, non-conforming, bad stop, killed) and
+  (flatten 10 min before their own market's close — an eToro long only at no loss, else held
+  with its stop and closed once back to no loss, D84/ADR-010 — non-conforming, bad stop, killed) and
   cancels open orders pending for over a minute — looked up first, and at most one cancel per
   order while one is in flight or was accepted (refused ones: at most 3, a minute apart); a
   cancel still unconfirmed raises one warning, not one per pass. It needs no LLM, no prices

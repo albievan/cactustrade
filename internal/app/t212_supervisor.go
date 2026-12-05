@@ -79,7 +79,7 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 	} else {
 		// The session rule (flatten before the close, no unknown session). The stop rule is
 		// Trading 212's own: checked below against its open orders.
-		rep.Exits = domain.SessionExitsDue(ours, s.sessionsFor(ctx, ours, now), now, l)
+		rep.Exits = domain.SessionExitsDue(ours, s.sessionsFor(ctx, ours, now), now, l, false)
 	}
 	due := map[int64]bool{}
 	for _, ex := range rep.Exits {

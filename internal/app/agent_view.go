@@ -449,8 +449,8 @@ type OrderView struct {
 }
 
 // investedLookback is how far before the oldest close or stop withInvested looks for their
-// entries (positions are never held overnight; two days cover a weekend-free gap).
-const investedLookback = 48 * time.Hour
+// entries: a long at a loss may be held past several closes (D84), weekends included.
+const investedLookback = 30 * 24 * time.Hour
 
 // withInvested sets Invested on every order of the account: entries from their own fields,
 // closes and stops from their entries, found among vs or else in the account's orders from

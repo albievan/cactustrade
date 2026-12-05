@@ -246,7 +246,7 @@ func (s *Service) quiescent(ctx context.Context, p Principal, v domain.AccountVi
 		return fmt.Errorf("reading the open orders: %w: %w", err, domain.ErrUnavailable)
 	}
 	if len(pos) > 0 || len(ords) > 0 {
-		return fmt.Errorf("%s has %d open position(s) and %d order(s) in flight opened by cactusTrade: wait until they are closed before %s: %w",
+		return fmt.Errorf("%s has %d open position(s) and %d order(s) in flight opened by cactusTrade: wait until they are closed (a long at a loss may be kept open for days: Force close closes it now) before %s: %w",
 			v.Name, len(pos), len(ords), what, domain.ErrConflict)
 	}
 	return nil

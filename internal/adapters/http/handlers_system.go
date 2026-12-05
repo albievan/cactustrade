@@ -239,3 +239,36 @@ func optTime(t time.Time) *time.Time {
 	u := t.UTC()
 	return &u
 }
+
+// GetLongExits returns the current account's long-exit lever (D85).
+func (s *Server) GetLongExits(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.LongExits(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLongExitPolicy(v))
+}
+
+// SetLongExits changes the current account's long-exit lever (D85); the use case applies
+// every rule.
+func (s *Server) SetLongExits(w http.ResponseWriter, r *http.Request) {
+	var req LongExitChange
+	if !decode(w, r, &req) {
+		return
+	}
+	v, err := s.svc.SetLongExits(r.Context(), state(r).principal, req.CloseAtLoss)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLongExitPolicy(v))
+}
+
+func toLongExitPolicy(v app.LongExitPolicy) LongExitPolicy {
+	out := LongExitPolicy{CloseAtLoss: v.CloseAtLoss, CanEdit: v.CanEdit}
+	if v.EditBlocked != "" {
+		out.EditBlockedReason = ptr(v.EditBlocked)
+	}
+	return out
+}

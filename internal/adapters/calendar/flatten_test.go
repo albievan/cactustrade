@@ -67,7 +67,7 @@ func TestFlattenAndRiskDayAcrossTheCalendar(t *testing.T) {
 			}
 			pos := []domain.Position{{ID: 1, Instrument: 1, OpenRate: 100_000_000, StopLossRate: 98_000_000, RealAsset: true, Long: true, Leverage: 1}}
 			sess := map[domain.InstrumentID]domain.MarketSession{1: {Known: true, Trading: true, Open: open, Close: closeAt}}
-			if len(domain.ExitsDue(pos, sess, closeAt.Add(-10*time.Minute), l)) != 1 || len(domain.ExitsDue(pos, sess, closeAt.Add(-11*time.Minute), l)) != 0 {
+			if len(domain.ExitsDue(pos, sess, closeAt.Add(-10*time.Minute), l, true)) != 1 || len(domain.ExitsDue(pos, sess, closeAt.Add(-11*time.Minute), l, true)) != 0 {
 				t.Errorf("%s %s: ExitsDue disagrees with FlattenDue", m, day)
 			}
 

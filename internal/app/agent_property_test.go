@@ -52,6 +52,8 @@ type propStats struct {
 	// refNotFound counts lookups by request id answered 404 in scenarios played with eToro's
 	// live lookup (live findings 2026-11-24: 404 by request id, found by order id).
 	refNotFound int
+	// heldLongs counts longs of ours seen open at a loss past their flatten time (D84).
+	heldLongs int
 }
 
 func (p *propStats) add(o propStats) {
@@ -72,6 +74,7 @@ func (p *propStats) add(o propStats) {
 	p.partialCloses += o.partialCloses
 	p.duplicateArmed += o.duplicateArmed
 	p.refNotFound += o.refNotFound
+	p.heldLongs += o.heldLongs
 }
 
 // unexercised names the behaviours no scenario exercised.
@@ -79,7 +82,7 @@ func (p propStats) unexercised() []string {
 	var out []string
 	for name, n := range map[string]int{
 		"shorts": p.shorts, "429s": p.rateLimits, "manual kills": p.manualKills, "drawdown trips": p.trips,
-		"resets": p.resets, "daily latches": p.latches, "stop-outs": p.stopOuts, "unreadable portfolios": p.faults,
+		"resets": p.resets, "daily latches": p.latches, "stop-outs": p.stopOuts, "longs held at a loss (D84)": p.heldLongs, "unreadable portfolios": p.faults,
 		"limit changes": p.limitChanges, "lookup lag": p.laggedLookups, "portfolio lag at an open": p.hiddenAtOpen,
 		"fills without executions": p.emptyFills, "processed 429s": p.processed429s, "partial closes": p.partialCloses,
 		"duplicate-filling broker": p.duplicateArmed, "lookups by request id answered 404": p.refNotFound,
@@ -794,9 +797,11 @@ func (s *propScenario) ours() []domain.Position {
 	return out
 }
 
-// checkAfterSupervisor: after a pass with a readable portfolio, no position of ours is open
-// past its market's close − flatten (or outside its session), none fails to conform, and
-// none is open while the kill switch is on.
+// checkAfterSupervisor: after a pass with a readable portfolio, no short of ours is open
+// past its market's close − flatten (or outside its session); a long is open there only at a
+// loss or while its market is shut (D84), and one held from an earlier session is not open at
+// no loss while its market trades; none fails to conform, and none is open while the kill
+// switch is on.
 func (s *propScenario) checkAfterSupervisor() {
 	s.t.Helper()
 	if s.faulty {
@@ -806,13 +811,32 @@ func (s *propScenario) checkAfterSupervisor() {
 	now := ae.clock.Now()
 	l := ae.svc.riskLimits(ae.ctx, ae.a.ID)
 	killed, _ := ae.svc.isKilled(ae.ctx, ae.a.ID)
+	pf, perr := ae.b.Portfolio(ports.WithAccount(ae.ctx, ae.a))
+	pnl := map[int64]domain.Cents{}
+	if perr == nil {
+		for _, p := range pf.Positions {
+			pnl[p.ID] = p.UnrealisedPnL
+		}
+	}
 	for _, p := range s.ours() {
 		inst, _, _ := ae.store.Instruments().Get(ae.ctx, p.Instrument)
 		open, closeAt, trading, err := testCalendar{}.Session(inst.Market, now)
+		inSession := err == nil && trading && !now.Before(open) && now.Before(closeAt)
+		loss := pnl[p.ID] < 0
+		pastFlatten := err != nil || !trading || now.Before(open) || !now.Before(closeAt.Add(-l.FlattenBeforeClose))
 		switch {
 		case killed:
 			s.fail("position %d (%s) still open while the kill switch is on", p.ID, inst.Symbol)
-		case err != nil || !trading || now.Before(open) || !now.Before(closeAt.Add(-l.FlattenBeforeClose)):
+		case p.Long && p.Conforms() && err == nil && pastFlatten && inSession && !loss:
+			s.fail("long %d (%s) at no loss still open at %s, past %s's close − flatten (%s)", p.ID, inst.Symbol, now, inst.Market, closeAt)
+		case p.Long && p.Conforms() && err == nil && inSession && !loss && !p.OpenedAt.IsZero() && p.OpenedAt.Before(open):
+			s.fail("long %d (%s) held from an earlier session still open at no loss at %s", p.ID, inst.Symbol, now)
+		case p.Long && p.Conforms() && err == nil && p.StopLossRate > 0 && p.StopLossRate < p.OpenRate:
+			// D84: a sound long held at a loss, or its market is shut
+			if pastFlatten && loss {
+				s.stats.heldLongs++
+			}
+		case pastFlatten:
 			s.fail("position %d (%s) still open at %s, past %s's close − flatten (%s)", p.ID, inst.Symbol, now, inst.Market, closeAt)
 		case !p.Conforms():
 			s.fail("position %d (%s) does not conform: %+v", p.ID, inst.Symbol, p)

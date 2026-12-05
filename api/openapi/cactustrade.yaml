@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.14.0
+  version: 0.15.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -1970,6 +1970,40 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/risk/long-exits:
+    get:
+      tags: [risk]
+      operationId: getLongExits
+      summary: The long-exit lever of the current account (viewer)
+      description: |
+        Owner's decision D85: an eToro long at a loss at the flatten time is kept open with its
+        stop until it is back to no loss (D84, the default), or closed like every short even at
+        a loss (`closeAtLoss`). A long at no loss is always closed before the close.
+      responses:
+        "200":
+          description: The lever
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LongExitPolicy" }
+        "401": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [risk]
+      operationId: setLongExits
+      summary: Change the long-exit lever (owner, web UI, any agent state; eToro only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LongExitChange" }
+      responses:
+        "200":
+          description: Stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LongExitPolicy" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/risk/presets:
     get:
       tags: [risk]
@@ -4307,6 +4341,18 @@ components:
             platform: { $ref: "#/components/schemas/Platform" }
             currency: { type: string, description: "the currency of the money figures (USD on eToro; the Trading 212 account's own; absent when it could not be read)" }
             fractionsVerified: { type: boolean, description: "Trading 212 fractional quantities are verified, so the switch may be turned on" }
+    LongExitPolicy:
+      type: object
+      required: [closeAtLoss, canEdit]
+      properties:
+        closeAtLoss: { type: boolean, description: "true: a long at a loss at the flatten time is closed; false: kept open with its stop until it is back to no loss (D84, the default)" }
+        canEdit: { type: boolean, description: "the caller may change it (the account's owner, in a web session, on eToro)" }
+        editBlockedReason: { type: string, description: "why not, for people (absent when canEdit)" }
+    LongExitChange:
+      type: object
+      required: [closeAtLoss]
+      properties:
+        closeAtLoss: { type: boolean }
     RiskPresetId:
       type: string
       enum: [low, low_medium, medium, medium_high, high]

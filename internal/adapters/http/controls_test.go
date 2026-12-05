@@ -64,3 +64,28 @@ func TestTradeMinimumsEndpoints(t *testing.T) {
 		t.Fatalf("stored %d %v", code, m)
 	}
 }
+
+// D85: the long-exit lever reads hold by default, changes in any agent state (CSRF needed),
+// and back.
+func TestLongExitsLever(t *testing.T) {
+	x := newAgentTC(t)
+	code, m, _ := x.do("GET", "/api/v1/risk/long-exits", "")
+	if code != 200 || m["closeAtLoss"] != false || m["canEdit"] != true {
+		t.Fatalf("lever %d %v", code, m)
+	}
+	if code, _, _ := x.do("PUT", "/api/v1/risk/long-exits", `{"closeAtLoss":true}`); code != 403 {
+		t.Fatalf("without CSRF %d", code)
+	}
+	if code, m, _ := x.do("POST", "/api/v1/agent/kill", `{"reason":"test"}`, x.csrfHdr()...); code != 200 {
+		t.Fatalf("kill %d %v", code, m)
+	}
+	if code, m, _ := x.do("PUT", "/api/v1/risk/long-exits", `{"closeAtLoss":true}`, x.csrfHdr()...); code != 200 || m["closeAtLoss"] != true {
+		t.Fatalf("set while killed %d %v", code, m)
+	}
+	if code, m, _ := x.do("GET", "/api/v1/risk/long-exits", ""); code != 200 || m["closeAtLoss"] != true {
+		t.Fatalf("read back %d %v", code, m)
+	}
+	if code, m, _ := x.do("PUT", "/api/v1/risk/long-exits", `{"closeAtLoss":false}`, x.csrfHdr()...); code != 200 || m["closeAtLoss"] != false {
+		t.Fatalf("back to hold %d %v", code, m)
+	}
+}

@@ -263,13 +263,16 @@ type Candle struct {
 
 // Position is an open long position on eToro.
 type Position struct {
-	ID             int64 // eToro positionId: positions are closed by it
-	Instrument     InstrumentID
-	OpenedAt       time.Time
-	OpenRate       Micros
-	Units          Micros
-	Amount         Cents // invested
-	UnrealisedPnL  Cents
+	ID            int64 // eToro positionId: positions are closed by it
+	Instrument    InstrumentID
+	OpenedAt      time.Time
+	OpenRate      Micros
+	Units         Micros
+	Amount        Cents // invested
+	UnrealisedPnL Cents
+	// PnLUnknown: eToro sent no unrealised P&L (null); UnrealisedPnL is then 0 and means
+	// nothing. The long-exit rule (D84) never reads an unknown P&L as no loss.
+	PnLUnknown     bool
 	StopLossRate   Micros
 	TakeProfitRate Micros
 	RealAsset      bool // settlementTypeID == 1

@@ -206,9 +206,31 @@ func TestLearnDue(t *testing.T) {
 			why: "ASX has not closed",
 		},
 		{
-			name: "a position of ours is open", at: day(23, 21, 30),
+			name: "a short of ours is open", at: day(23, 21, 30),
 			setup: func(t *testing.T, ae *agentEnv) {
-				ap := domain.AgentPosition{AccountID: ae.a.ID, PositionID: 555, OpenRequestID: "r-555", Instrument: instNYSE, Direction: domain.Long, OpenedAt: day(23, 16, 0)}
+				ap := domain.AgentPosition{AccountID: ae.a.ID, PositionID: 555, OpenRequestID: "r-555", Instrument: instNYSE, Direction: domain.Short, OpenedAt: day(23, 16, 0)}
+				if err := ae.store.AgentPositions().Add(ae.ctx, ap); err != nil {
+					t.Fatal(err)
+				}
+			},
+			why: "position(s) of ours are open",
+		},
+		{
+			name: "a long held at a loss past the close (D84) does not hold learning up", at: day(23, 21, 30),
+			setup: func(t *testing.T, ae *agentEnv) {
+				ap := domain.AgentPosition{AccountID: ae.a.ID, PositionID: 556, OpenRequestID: "r-556", Instrument: instNYSE, Direction: domain.Long, OpenedAt: day(23, 16, 0)}
+				if err := ae.store.AgentPositions().Add(ae.ctx, ap); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "a long on an account that closes longs at a loss (D85) holds learning up", at: day(23, 21, 30),
+			setup: func(t *testing.T, ae *agentEnv) {
+				if _, err := ae.svc.SetLongExits(ae.ctx, ae.admin, true); err != nil {
+					t.Fatal(err)
+				}
+				ap := domain.AgentPosition{AccountID: ae.a.ID, PositionID: 557, OpenRequestID: "r-557", Instrument: instNYSE, Direction: domain.Long, OpenedAt: day(23, 16, 0)}
 				if err := ae.store.AgentPositions().Add(ae.ctx, ap); err != nil {
 					t.Fatal(err)
 				}

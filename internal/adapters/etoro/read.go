@@ -277,6 +277,8 @@ func (c *Client) Portfolio(ctx context.Context) (domain.Portfolio, error) {
 		}
 		if w.UnrealizedPnL != nil {
 			pos.UnrealisedPnL = toCents(w.UnrealizedPnL.PnL)
+		} else {
+			pos.PnLUnknown = true // D84: never read as no loss
 		}
 		p.Positions = append(p.Positions, pos)
 	}

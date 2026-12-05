@@ -168,8 +168,10 @@ func TestSuperviseExitsWhateverTheAgentDoes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			x := supEnv(t, closeAt.Add(-2*time.Hour))
-			x.openPosition(t, instNYSE, domain.Long)
-			x.openPosition(t, instLSE, domain.Long) // LSE has closed by now: due at once
+			// shorts: every one is flattened (a long is closed by the session rule only at no
+			// loss, D84: TestSuperviseHoldsLosingLongs)
+			x.openPosition(t, instNYSE, domain.Short)
+			x.openPosition(t, instLSE, domain.Short) // LSE has closed by now: due at once
 			tt.setup(t, x)
 			x.clock.Advance(closeAt.Add(-10 * time.Minute).Sub(x.clock.Now()))
 			rep := x.supervise(t)
@@ -183,6 +185,164 @@ func TestSuperviseExitsWhateverTheAgentDoes(t *testing.T) {
 	}
 	if mkt.calls != 0 || rev.calls != 0 {
 		t.Fatalf("the supervisor used market data (%d) or the LLM (%d)", mkt.calls, rev.calls)
+	}
+}
+
+// TestSuperviseHoldsLosingLongs (D84): at the flatten time a long at a loss is kept open
+// with its stop (announced once), one at no loss is closed; while its market is shut no long
+// is closed; without a portfolio read no long is closed; a long held from an earlier session
+// is closed once it is back to no loss while its market trades. Shorts are flattened as
+// before, and the kill switch closes every long.
+func TestSuperviseHoldsLosingLongs(t *testing.T) {
+	closeAt := time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC)
+	x := supEnv(t, closeAt.Add(-2*time.Hour))
+	losing := x.openPosition(t, instNYSE, domain.Long)
+	winning := x.openPosition(t, instNYSE, domain.Long)
+	short := x.openPosition(t, instNYSE, domain.Short)
+	setPnL := func(id int64, v domain.Cents) {
+		for i := range x.b.Positions {
+			if x.b.Positions[i].ID == id {
+				x.b.Positions[i].UnrealisedPnL = v
+			}
+		}
+	}
+	open := func(id int64) bool {
+		for _, p := range x.b.Positions {
+			if p.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	setPnL(losing.PositionID, -150)
+	setPnL(winning.PositionID, 75)
+	x.clock.Advance(closeAt.Add(-10 * time.Minute).Sub(x.clock.Now()))
+	rep := x.supervise(t)
+	if len(rep.Exits) != 2 || !open(losing.PositionID) || open(winning.PositionID) || open(short.PositionID) {
+		t.Fatalf("flatten = %+v", rep.Exits)
+	}
+	held := func() int {
+		evs, err := x.store.Events().List(x.ctx, []string{x.a.ID}, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range evs {
+			if e.Kind == "position.held" {
+				n++
+			}
+		}
+		return n
+	}
+	x.clock.Advance(SupervisorInterval)
+	if rep := x.supervise(t); len(rep.Exits) != 0 || !open(losing.PositionID) || held() != 1 {
+		t.Fatalf("second pass = %+v, held events %d", rep.Exits, held())
+	}
+	// after the close and overnight: never closed while the market is shut
+	x.clock.Advance(4 * time.Hour)
+	setPnL(losing.PositionID, 20)
+	if rep := x.supervise(t); len(rep.Exits) != 0 || !open(losing.PositionID) {
+		t.Fatalf("shut market = %+v", rep.Exits)
+	}
+	// the portfolio cannot be read: the next read decides
+	x.b.PortfolioErr = domain.ErrUnavailable
+	if rep := x.supervise(t); !rep.LocalPositions || len(rep.Exits) != 0 {
+		t.Fatalf("local = %+v", rep)
+	}
+	x.b.PortfolioErr = nil
+	// the next session: still at a loss, held; back to no loss, closed as recovered
+	x.clock.Advance(time.Date(2026, 11, 24, 15, 0, 0, 0, time.UTC).Sub(x.clock.Now()))
+	setPnL(losing.PositionID, -5)
+	if rep := x.supervise(t); len(rep.Exits) != 0 {
+		t.Fatalf("next session at a loss = %+v", rep.Exits)
+	}
+	setPnL(losing.PositionID, 0)
+	x.clock.Advance(SupervisorInterval)
+	if rep := x.supervise(t); len(rep.Exits) != 1 || rep.Exits[0].Reason != domain.ExitRecovered || open(losing.PositionID) {
+		t.Fatalf("recovered = %+v", rep.Exits)
+	}
+}
+
+// TestSuperviseLongExitLever (D85): with the lever on "close even at a loss" the losing long
+// is flattened; the change is audited and announced; a viewer or an API key cannot change it.
+func TestSuperviseLongExitLever(t *testing.T) {
+	closeAt := time.Date(2026, 11, 23, 21, 0, 0, 0, time.UTC)
+	x := supEnv(t, closeAt.Add(-2*time.Hour))
+	losing := x.openPosition(t, instNYSE, domain.Long)
+	for i := range x.b.Positions {
+		x.b.Positions[i].UnrealisedPnL = -150
+	}
+	if v, err := x.svc.LongExits(x.ctx, x.admin); err != nil || v.CloseAtLoss || !v.CanEdit {
+		t.Fatalf("default = %+v %v", v, err)
+	}
+	if _, err := x.svc.SetLongExits(x.ctx, apiKey(x.admin), true); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("API key: %v", err)
+	}
+	if v, err := x.svc.SetLongExits(x.ctx, x.admin, true); err != nil || !v.CloseAtLoss {
+		t.Fatalf("set = %+v %v", v, err)
+	}
+	x.clock.Advance(closeAt.Add(-10 * time.Minute).Sub(x.clock.Now()))
+	rep := x.supervise(t)
+	if len(rep.Exits) != 1 || rep.Exits[0].PositionID != losing.PositionID || rep.Exits[0].Reason != domain.ExitFlatten {
+		t.Fatalf("exits = %+v", rep.Exits)
+	}
+	evs, err := x.store.Events().List(x.ctx, []string{x.a.ID}, 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range evs {
+		found = found || e.Kind == "risk.long_exits_changed"
+	}
+	if !found {
+		t.Fatal("the change was not announced")
+	}
+}
+
+// instrErrStore fails every instrument read.
+type instrErrStore struct{ *fakes.Store }
+
+func (s instrErrStore) Instruments() ports.Instruments { return instrErrRepo{s.Store.Instruments()} }
+
+type instrErrRepo struct{ ports.Instruments }
+
+func (instrErrRepo) Get(context.Context, domain.InstrumentID) (domain.Instrument, domain.Eligibility, error) {
+	return domain.Instrument{}, domain.Eligibility{}, errors.New("database gone")
+}
+
+// TestSuperviseHeldLongSurvivesAStoreError (review minor 4): a failed instrument read does
+// not close a long held under D84 as "no known session"; the pass reports it. A short is
+// still closed (fail closed).
+func TestSuperviseHeldLongSurvivesAStoreError(t *testing.T) {
+	x := supEnv(t, time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC))
+	long := x.openPosition(t, instNYSE, domain.Long)
+	short := x.openPosition(t, instLSE, domain.Short)
+	x.svc.d.Store = instrErrStore{x.store}
+	rep := x.supervise(t)
+	if len(rep.Exits) != 1 || rep.Exits[0].PositionID != short.PositionID || rep.Exits[0].Reason != domain.ExitNoSession || len(rep.Errors) == 0 {
+		t.Fatalf("report = %+v", rep)
+	}
+	open := map[int64]bool{}
+	for _, p := range x.b.Positions {
+		open[p.ID] = true
+	}
+	if open[short.PositionID] || !open[long.PositionID] {
+		t.Fatalf("open = %v", open)
+	}
+}
+
+func TestSuperviseKillClosesLosingLongs(t *testing.T) {
+	x := supEnv(t, time.Date(2026, 11, 23, 15, 0, 0, 0, time.UTC))
+	ap := x.openPosition(t, instNYSE, domain.Long)
+	for i := range x.b.Positions {
+		x.b.Positions[i].UnrealisedPnL = -500
+	}
+	if err := x.svc.trip(x.ctx, x.a, "test"); err != nil {
+		t.Fatal(err)
+	}
+	rep := x.supervise(t)
+	if len(rep.Exits) != 1 || rep.Exits[0].Reason != domain.ExitKilled || rep.Exits[0].PositionID != ap.PositionID {
+		t.Fatalf("kill = %+v", rep.Exits)
 	}
 }
 

@@ -1778,6 +1778,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk/long-exits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The long-exit lever of the current account (viewer)
+         * @description Owner's decision D85: an eToro long at a loss at the flatten time is kept open with its
+         *     stop until it is back to no loss (D84, the default), or closed like every short even at
+         *     a loss (`closeAtLoss`). A long at no loss is always closed before the close.
+         */
+        get: operations["getLongExits"];
+        /** Change the long-exit lever (owner, web UI, any agent state; eToro only) */
+        put: operations["setLongExits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk/presets": {
         parameters: {
             query?: never;
@@ -3856,6 +3879,17 @@ export interface components {
             currency?: string;
             /** @description Trading 212 fractional quantities are verified, so the switch may be turned on */
             fractionsVerified?: boolean;
+        };
+        LongExitPolicy: {
+            /** @description true: a long at a loss at the flatten time is closed; false: kept open with its stop until it is back to no loss (D84, the default) */
+            closeAtLoss: boolean;
+            /** @description the caller may change it (the account's owner, in a web session, on eToro) */
+            canEdit: boolean;
+            /** @description why not, for people (absent when canEdit) */
+            editBlockedReason?: string;
+        };
+        LongExitChange: {
+            closeAtLoss: boolean;
         };
         /** @enum {string} */
         RiskPresetId: "low" | "low_medium" | "medium" | "medium_high" | "high";
@@ -8570,6 +8604,54 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getLongExits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lever */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongExitPolicy"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    setLongExits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LongExitChange"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongExitPolicy"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     getRiskPresets: {
