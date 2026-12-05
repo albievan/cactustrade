@@ -353,7 +353,7 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R93 | **Held trades tile** (owner, 2026-12-05: "Add a tile on the dashboard to show any trades being held and not closed. I want to see the invested value and the current value and the loss value in the tile. I also want to know how long the trades are held for"). `LivePosition.held` (`domain.HeldPastClose`: ours, a long whose market is shut now or that was opened before the current session); the dashboard's "Held past the close" tile lists each with invested, now worth (invested + P&L), loss or gain and held for (since it opened), and the totals. | `internal/domain/exits.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestHeldPastClose`, `TestLiveSnapshot`, `TestOrderInvestedInTheContract`, web `LiveStats.test.tsx` | done (2026-12-05; version 0.16.0) |
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
 | R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
-| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | in progress |
+| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | built on r96-crypto; merge/deploy next; 96.18–96.19 wait for the owner |
 
 ### R75 — Web and trader services (D65–D74, proposed 2026-12-02; waits for the owner's go-ahead)
 
@@ -3182,7 +3182,7 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | done (2026-12-05) |
 | 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | done (2026-12-05) |
 | 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | done (2026-12-05) |
-| 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
+| 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | done (2026-12-05, docs part: CLAUDE.md, ADR-011, ARCHITECTURE, RUNBOOK; the reviewer pass runs separately) |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
 | 96.19 | Real crypto (D92) after 96.18: lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (owner-gated) |
 
@@ -3515,6 +3515,19 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   `CryptoWatchlist.test.tsx` (7), `CryptoAgentCard.test.tsx` (7), a "crypto cap and lever" block in
   `RiskLimits.test.tsx` (4). Existing tests: `RealBanner.test.tsx` lists the new route (the test exists to
   force that), `RiskLimits.test.tsx` gained an import; no existing assertion changed.
+
+### Decisions while writing 96.17 (coder, 2026-12-05)
+
+- **CLAUDE.md.** The intro names crypto coins long on eToro (D87); §2.1 says crypto needs no path
+  of its own and that `/crypto` and `wallet` are forbidden (allowlist test); §2.3 gains a "Crypto on
+  eToro (D87–D94)" paragraph; the D84 paragraph covers crypto longs (D89); §7 adds "short a coin, or
+  buy a coin as a CFD or with leverage". The heading "exactly two order shapes" is kept: a coin
+  uses the long shape.
+- **ADR-011** records CU1–CU9 as context; CU3 and CU10 stay open until 96.18. The stop ceiling is
+  written as the code has it: a stop beyond 25 % is refused, never narrowed.
+- **This branch lacks main's 96.1 commit** (`ae7a7d9`: the 96.1 row and CU9 in `docs/etoro-api.md`);
+  the merge brings it (the 96.1 row may conflict with this branch's status edits nearby: keep
+  main's text for 96.1).
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend

@@ -36,7 +36,7 @@ Dependency rule, enforced by depguard: `domain ← app ← ports ← adapters �
 | `PasswordHasher` | `argon2` (argon2id, 64 MiB, t=3) |
 | `Clock`, `Random` | `system` |
 | `EventBus` | `eventbus` (in-process, never blocks a publisher) |
-| `MarketCalendar` | `calendar` (LSE, NYSE/NASDAQ, ASX; tables 2026–2027) |
+| `MarketCalendar` | `calendar` (LSE, NYSE/NASDAQ, ASX; tables 2026–2027; CRYPTO 01:00–22:00 UTC every day, R96) |
 | `MarketData` | `etoro.Feed` (WebSocket stream, REST fallback) |
 | `Broker` | `etoro.Client`: reads, plus open / close / cancel for **demo accounts only** (phase 4.6); `fakes.SimBroker` simulates a demo account for executor tests |
 | `Orders`, `AgentPositions`, `RiskStates`, `InstrumentBlocks`, `AgentLeases` (repository) | `sqlstore` (migration 00009): our orders keyed by `x-request-id`, the positions cactusTrade opened, the risk state per account (versioned), blocked instruments, the single-writer lease (D22) |
@@ -59,6 +59,8 @@ Dependency rule, enforced by depguard: `domain ← app ← ports ← adapters �
 The `Broker` port has no money-movement operation. Its `Open` takes a `domain.OrderIntent`,
 which has no leverage or settlement field: its direction picks one of the adapter's two
 constant order shapes (long = buy + real, short = sellShort + cfd; leverage 1 for both, D19).
+A coin (R96) uses the long shape only: `OrderIntent.Asset` is `crypto`, and `openBody` refuses a
+crypto short (and an unknown asset class) before any request.
 
 There is no `RiskEngine` port (D20): the risk engine is the pure `domain.AssessEntry`, so no
 wiring can swap in a laxer one.
@@ -503,6 +505,63 @@ Decisions D76–D83. A track record describes past trades; it is not a forecast.
   `knowledge_versions`, `track_records`, `knowledge_settings`, `knowledge_notes`,
   `knowledge_feeds`, `knowledge_source_settings`); `/api/v1/accounts/{id}/knowledge…` and
   `/api/v1/knowledge/{sources,feeds}`; the Knowledge page.
+
+### Crypto on eToro (R96, ADR-011)
+
+Decisions D87–D94. Coins only (never a pair), long only, the coin itself at leverage 1, eToro
+only; demo accounts until the owner's review (96.19). No new eToro path: the same order, close,
+SL/TP, eligibility and costs endpoints; `/crypto` and `wallet` are forbidden path fragments.
+
+- **Domain.** `AssetClass` (`share`, `crypto`; "" reads as share), `AssetClassOf`,
+  `IsCryptoCoin` (type Crypto, exchange 8, no "/" in the name, no quote suffix), `MarketCrypto`
+  and `MarketFor` (a coin's market is `CRYPTO`, a pair has none), `StopRange` and
+  `Eligibility.LongStop/ShortStop` (eToro's stop bounds, checked by `AssessEntry` for every
+  instrument), `ATR`, `CryptoStop`, `RiskLimits.MaxCrypto` (the crypto cap, bp of the trading
+  budget; 0 by default, at most 2 000 on real), `CryptoCostCheck` (the transaction fee counted
+  twice). `AssessEntry` for a crypto entry: long only, open + pending crypto ≤ the cap, the loss
+  to the stop ≤ `RiskPerTrade` × min(budget, equity).
+- **Agent kinds.** One agent record per account with a kind (`domain.AgentKind`: `shares`,
+  `crypto`). The crypto agent's state is `agent.crypto.state.<id>` / `agent.crypto.since.<id>`;
+  the lever `crypto.enabled.<id>` (off when unset or unreadable). Start, pause, stop, kill and
+  reset per kind (`StartAgentKind`, …); the crypto start needs eToro, demo, what the share agent
+  needs, no crypto kill, the lever on, ≥ 1 coin and a crypto cap above 0. The limits lock needs
+  both agents stopped. Audit actions and events of the crypto agent are `agent.crypto_<what>`.
+- **The crypto pass.** `agentTickAll` ticks an account when either agent runs. One tick holds
+  the account's entry lock and runs the share pass, then the crypto pass (`cryptoPass`, gated
+  by `cryptoTickGate`), so both agents' entries are serialised against the same cash. Per coin
+  on the crypto watchlist: eligibility as the coin itself → the CRYPTO session → no open
+  position → closed 5-minute bars → the strategy with shorts off → daily ATR(14) →
+  `CryptoStop` within eToro's bounds → the crypto cost gate → the reviewer (told it is crypto;
+  shrink or reject only) → fresh prices and cash, reservations → `AssessEntry` → `placeEntry`
+  with the asset class stored in the order row before the send. Learning is off for crypto.
+- **Exits.** The supervisor resolves each position's session from its market; CRYPTO closes at
+  22:00 UTC, so crypto longs flatten at 21:50 UTC under D84/D85 like share longs.
+- **Crypto kill.** `KillCrypto` latches and stores the crypto kill, cancels the running tick,
+  waits for the entry lock, then `flatten(..., AssetCrypto)`: only crypto open orders are
+  cancelled and only crypto positions closed, by the class stored with each. `risk_state` and
+  the share agent are untouched. The account's kill, the drawdown trip, a force close and a
+  real-trading disarm stop the crypto agent too. `ResetCryptoKill`: admin, web session,
+  `RESET CRYPTO <name>`; the agent comes back stopped.
+- **Reconciliation.** An adopted position's class comes from its instrument; an unknown or
+  disagreeing class adopts the position (so exits work) and fails the reconciliation.
+- **Crypto watchlist.** Port `CryptoWatchlist`, table `crypto_watchlist` (migration 00040), apart
+  from the share watchlist so no share path sees a coin. Add checks `IsCoin` and the real x1
+  long eligibility; remove follows the share watchlist's in-use rule. Search and Ask
+  (`SearchCrypto`, `AskCrypto`) keep coins only. The live price stream subscribes its coins.
+- **Views.** `AgentView.Crypto` / `AgentCard.Crypto` (`CryptoAgentView`: state, lever, cap,
+  coins, open and pending crypto, controls, `Missing`), a trading light per agent, a "Crypto"
+  row in invested by exchange, a crypto badge on positions and orders; `deploy-check` counts a
+  running crypto agent as trading while the CRYPTO session is open or it holds a crypto
+  position.
+- **Store.** Migrations 00033–00040 (both dialects): `orders.asset_class`,
+  `agent_positions.asset_class`, the four instrument stop-bound columns, a re-check of every
+  cached eligibility, `crypto_watchlist`.
+- **Routes.** `GET/POST /api/v1/crypto/watchlist`, `DELETE /api/v1/crypto/watchlist/{instrumentId}`,
+  `GET /api/v1/crypto/search`, `GET/POST /api/v1/crypto/ask`, `GET/PUT /api/v1/crypto/lever`,
+  `POST /api/v1/agent/crypto/{start,pause,stop,kill,reset}`; `maxCryptoBp` on the risk limits.
+  API keys may pause, stop and kill the crypto agent, never start, reset or move the lever;
+  pause, stop and kill are never throttled. Web: the Crypto watchlist page, the crypto cap and
+  lever on Risk limits, the crypto agent card on the dashboard.
 
 ## Accounts
 

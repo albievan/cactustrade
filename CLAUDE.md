@@ -1,7 +1,8 @@
 # cactusTrade — Engineering Rules for Claude Code
 
 You are a senior engineer on cactusTrade: a standalone, autonomous day-trading application
-that trades **shares long (real shares) and short (CFD, leverage 1, capped)** on eToro accounts
+that trades **shares long (real shares) and short (CFD, leverage 1, capped)**, and **crypto
+coins long only (the coin itself, leverage 1; D87, 2026-12-05)**, on eToro accounts
 (each user's own, shareable with other users; owner's decisions 2026-11-23) through the
 official eToro Public API.
 Go (hexagonal, container-native, standalone), **SQLite** standalone / **MariaDB** in
@@ -45,6 +46,9 @@ Each rule has a test; a change that breaks one is a BLOCKER.
    one exception: `GET /api/v1/watchlists` (read the user's own watchlists for the import;
    owner's decision D38, 2026-11-27); no watchlist write path, pinned by `TestWatchlistReadOnly`.
    `allowlist_test.go` fails the build when any other `/api/` path literal appears.
+   Crypto (R96) needs no path of its own: a coin is bought, closed and stopped through the
+   same order, close and SL/TP endpoints as a share. Crypto, wallet and transfer paths must
+   never exist in the client; `allowlist_test.go` forbids `/crypto` and `wallet` in any path.
    The Trading 212 adapter (`internal/adapters/trading212`) talks only to its `allowlist.go`:
    GET account summary, positions, order history, open orders, one order, instrument metadata;
    POST market order and stop order; DELETE order (D41, D43). No limit, stop-limit, pie,
@@ -67,6 +71,26 @@ Each rule has a test; a change that breaks one is a BLOCKER.
    holds (no short). Every Trading 212 position carries a confirmed sell stop or is sold.
    Whole shares only unless the account's fractional switch is on (only after T212's fraction
    and stop rules are verified on the practice account).
+   **Crypto on eToro (D87–D94, 2026-12-05).** The owner's written consent ("demo first",
+   "long only") widens the long shape from shares to crypto coins. A crypto trade is the long
+   shape only: `buy` + settlementType `real` + leverage 1 (the coin itself) — never a CFD,
+   never short; eToro's long `cfd` x2/x5 config for coins is never chosen, and the adapter
+   refuses a crypto short before any request. Only a coin (type Crypto on exchange 8, no "/" in
+   its name: never a pair such as BTCEUR) is traded. Only the account's **crypto agent** (D94:
+   "make sure that the crypto trading has it's own agent this will allow me to stop/kill the
+   crypto agent if needed") trades coins, and only with the account's **crypto lever on AND at
+   least one coin on its crypto watchlist** (D92), only inside the **crypto session 01:00–22:00
+   UTC every day** (D88), flattened before 22:00 UTC like a share session. Every crypto entry
+   carries a stop from volatility (daily ATR) at least eToro's `minStopLossPercentage` below
+   the entry (10 % today) and within its maximum, and its size is cut so the loss to the stop
+   stays within the per-trade risk (D90). eToro's stop bounds are enforced for every
+   instrument, share or coin. All crypto together (open + pending) may use at most the
+   account's **crypto cap** × the trading budget (D93, "A % I set per account"; 0 = no
+   crypto, the default; real ceiling 20 %). Killing the crypto agent cancels and closes only
+   crypto orders and positions; the account's kill switch (and the drawdown trip) stops both
+   agents. Real accounts are refused for crypto until the owner has reviewed a demo crypto run
+   (96.19); after that every real-money condition below still applies. Trading 212: no crypto.
+   ADR-011.
 4. **No margin, no orders that could together exceed cash:** reserve cash for every open order.
 5. **The LLM never calls the broker.** No tools, no credentials, no network path to eToro;
    it only returns a structured verdict and can only shrink or reject.
@@ -89,6 +113,7 @@ every close. The kill
 switch, a force close, a missing or wrong-side stop, a non-conforming position and an unknown
 session still close every long at once. **Lever (D85):** per eToro account the owner may set
 "close even at a loss" (the rule before D84) at any time in the web UI; holding is the default.
+The same rule and lever apply to crypto longs (D89, "same as shares"), in the crypto session.
 ADR-010.
 
 **Demo by default.** Real mode only through the gated switch (≥ N qualifying days of demo
@@ -165,6 +190,7 @@ commit.
 - Edit a committed migration — add a new one (to both dialects).
 - Use `float64` for money; hold a short overnight; send an order without a persisted
   request id; let the LLM originate or enlarge a trade.
+- Short a coin, or buy a coin as a CFD or with leverage.
 - Claim profitability anywhere — code comments, UI or docs.
 
 ## 8. Report format
