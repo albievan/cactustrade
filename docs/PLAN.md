@@ -3139,25 +3139,51 @@ with the lever on and ≥ 1 coin on the crypto watchlist (D92).
 | DC7 | Which coins | A fixed list the owner picks (e.g. BTC, ETH), added to the watchlist by hand; no screen-wide crypto search |
 | DC8 | Real money | Not covered by D39 or `RealConsentFor`: crypto stays demo-only until the owner gives a separate written consent after ≥ N demo days |
 
-### Steps (once DC1–DC8 are settled and the owner says go)
+### Design (planner, 2026-12-05)
 
-Order: verify → domain → adapter → calendar → app → contract → web → docs, `make check`
-green after each.
+- **One agent record per account with a kind** (`domain.AgentKind`: `shares`, `crypto`; D94).
+  Crypto state in `agent.crypto.state.<id>` / `agent.crypto.since.<id>`, the lever in
+  `crypto.enabled.<id>`; share keys unchanged (no data migration). One tick per account under
+  the existing entry lock runs the share pass, then the crypto pass: entries stay serialised,
+  so two agents can never pass the cash/budget check against the same cash (§2.2, §2.4).
+- **Crypto kill** stores `killed` for the crypto kind, cancels the running tick, then cancels
+  crypto open orders and closes crypto positions only; `risk_state` untouched; reset by an
+  admin in a web session with `RESET CRYPTO <name>`. The account kill and the drawdown trip stop
+  both agents. Full autonomy does not auto-start the crypto agent.
+- **A separate `crypto_watchlist` table**: no share code path (about 25 callers of
+  `Watchlist().List`) can ever see a coin.
+- **Migration 00033** (both dialects): `orders.asset_class`, `agent_positions.asset_class`
+  (stored before the send), instrument stop bounds (re-checked), `crypto_watchlist`.
+- **Numbers (defaults, the owner may change):** crypto cap presets 0 / 10 / 15 / 20 %, hard max
+  100 % demo, real ceiling 20 %; stop = max(1.5 × daily ATR(14), eToro minimum + 0.5 %), never
+  beyond 25 %; the fee counted twice (open and close).
 
-| ID | Step | Acceptance | Files |
-|---|---|---|---|
-| 96.1 | Settle CU1–CU8 with read-only demo calls (one demo buy for CU3 only with the owner's go); record them in `docs/etoro-api.md` | facts recorded with the date | `docs/etoro-api.md` |
-| 96.2 | `domain.AssetClass` (share, crypto); `IsTradable(type)` replaces `IsShare` at the entry gates; crypto is refused unless the account's crypto switch is on | table tests; every existing share test unchanged | `internal/domain/trading.go` |
-| 96.3 | Eligibility for crypto: a `real` / `long` / x1 `leverageConfigs` entry, `allowOpenPosition`, min exposure; no short for crypto (DC2) | `TestCryptoEligibility*` with recorded fixtures | `internal/adapters/etoro/` |
-| 96.4 | Order shape: none new. The long shape (`buy` + `real` + x1) is reused; `orderShape` refuses `sellShort` on a crypto instrument | `TestCryptoNoShort`; allowlist test unchanged | `internal/adapters/etoro/` |
-| 96.5 | Deny list: `/api/v1/balances/crypto`, the transfer group, the Partners crypto deposit and withdraw paths named in the deny-list test (they must never appear in the client) | `allowlist_test.go` extended | `internal/adapters/etoro/allowlist_test.go`, `docs/etoro-api.md` |
-| 96.6 | Calendar: a `CRYPTO` market open 01:00–22:00 UTC every day (D88), flattened before 22:00 UTC; the risk day unchanged | `TestCryptoSession*` | `internal/adapters/calendar/` |
-| 96.7 | Risk: crypto cap (DC5) over open + pending, required stop (DC6), volatility-sized amount, cash and budget checks unchanged | property test: random books never exceed the cap, every crypto entry has a stop below its rate, no crypto short | `internal/domain/risk*.go` |
-| 96.8 | Signal model and reviewer: crypto bars (24/7), the regime model trained per asset class; the LLM prompt names the asset class; it still only shrinks or rejects | `TestCryptoSignal*`; reviewer tests | `internal/domain/`, `internal/app/agent.go` |
-| 96.9 | Costs gate: the what-if costs (CU7) must be below the expected move, or no entry | `TestCryptoCostGate` | `internal/app/agent.go` |
-| 96.10 | Per-account crypto lever (D92: owner, web session, audited, off by default, demo and real; on a real account all real-money conditions still apply) and the crypto cap on Risk limits; crypto entries only with the lever on and ≥ 1 coin on the crypto watchlist | `TestCryptoSwitch*`, web tests | `internal/app/`, OpenAPI, web |
-| 96.11 | Crypto watchlist (D91): its own list, search and Ask limited to crypto, same UI as the share watchlist; dashboard: crypto instruments labelled, invested-by-exchange shows "Crypto", held-past-close tile covers crypto | web tests | `web/src/` |
-| 96.12 | Docs: CLAUDE.md §2 (the owner's DC1/DC2 wording), ADR-011 crypto, ARCHITECTURE, RUNBOOK; then a demo run reviewed by the owner before any real step | review by the `reviewer` agent; `make test-int` | docs |
+### Steps
+
+Order: facts → domain → ports/store → calendar → app → contract → web → docs → owner runs.
+`make check` green after each. Built on branch `r96-crypto`, merged to main when 96.17 is done.
+
+| ID | Step | Acceptance | Files | Status |
+|---|---|---|---|---|
+| 96.1 | Read-only probe: CU9 (a field that tells a coin from a pair such as BTCEUR), CU10 (fee on close) | facts in `docs/etoro-api.md` | probe, docs | todo |
+| 96.2 | Domain asset class and market: `AssetClass`, `AssetClassOf(type, exchangeID)`, `IsCryptoCoin` (pairs refused until CU9), `MarketCrypto`, `MarketFor`, `CryptoMarkets`; `IsShare` unchanged | `TestAssetClassOf` (recorded BTC search), `TestIsCryptoCoin`, `TestMarketFor` | `internal/domain/trading.go`, `agent.go` | todo |
+| 96.3 | Domain stops for every instrument: `StopRange`, `Eligibility.LongStop/ShortStop`, `StopWithinBounds`, `ATR`, `CryptoStop`; `AssessEntry` refuses a stop outside eToro's bounds | `TestATR`, `TestCryptoStop`, `TestStopWithinBounds`, extended `TestAssessEntryProperties` | `risk.go`, `crypto.go` | todo |
+| 96.4 | Domain cap, sizing, costs: `RiskLimits.MaxCrypto` (validate, ceilings, presets), asset on orders/positions/reservations, `AssessEntry` crypto rules (no short, cap, loss to stop ≤ risk per trade), `CryptoCostCheck` | `TestAssessEntryCryptoProperties`, `TestAssessEntryShareUnchangedByCrypto`, `TestCryptoCostCheck` | `risk.go`, `orders.go`, `execution.go`, `style.go` | todo |
+| 96.5 | eToro adapter: stop bounds from eligibility, `MarketFor`, `openBody` refuses a crypto short, `/crypto` forbidden | `TestCryptoEligibilityRecorded`, `TestOpenBodyRefusesCryptoShort`, allowlist tests | `internal/adapters/etoro/` | todo |
+| 96.6 | Migration 00033 both dialects; port `CryptoWatchlist`; sqlstore asset class, stop bounds, crypto watchlist; reset and dump | storetest on SQLite and MariaDB, parity | migrations, ports, sqlstore | todo |
+| 96.7 | Calendar: CRYPTO 01:00–22:00 UTC every day | `TestCryptoSession`, flatten tests | `internal/adapters/calendar/` | todo |
+| 96.8 | App: agent kind, lever, start/pause/stop per kind (crypto needs eToro, lever on, ≥ 1 coin, cap > 0; real refused until 96.19); limits lock needs both stopped | `TestCryptoAgentControl`, `TestCryptoLever`, `TestLimitsLockedWhileCryptoRuns` | `agent_control.go`, `crypto_control.go`, `risk.go` | todo |
+| 96.9 | App: crypto kill and reset; account kill stops both; flatten by asset | `TestKillCryptoClosesCryptoOnly`, `TestAccountKillStopsBoth`, `TestResetCryptoKillPhrase` | `agent_control.go`, `supervisor.go`, `executor.go` | todo |
+| 96.10 | App: asset class stored before the send; reconciliation classifies adopted positions (unknown fails closed) | `TestPlaceEntryPersistsAssetBeforeSend`, `TestReconcileUnknownClassFailsClosed` | `executor.go`, `reconcile.go` | todo |
+| 96.11 | App: crypto entry pass in the same tick (session, bars, strategy long only, ATR stop, cost gate, reviewer, AssessEntry) | `TestCryptoTick`, extended `TestAgentSequenceProperties` | `agent.go`, `style.go` | todo |
+| 96.12 | App: crypto exits (D84/D85, flatten 21:50 UTC, held announced) | `TestSuperviseCrypto*` | `supervisor.go` | todo |
+| 96.13 | App views: agent cards, deploy check, trading light per kind, live labels, invested "Crypto", learning, statements, LLM prompt | `TestDeployCheckCryptoRunning`, `TestAgentCardsCrypto`, … | `agent_view.go`, `deploy_check.go`, `live.go`, … | todo |
+| 96.14 | App: crypto watchlist, search and Ask (coins only) | `TestAddToCryptoWatchlist`, `TestSearchCryptoFiltersRecorded`, `TestAskCryptoFilters` | `crypto_watchlist.go`, `ask.go`, `market.go` | todo |
+| 96.15 | Contract, handlers, wiring: `/api/v1/crypto/*`, `/api/v1/agent/crypto/*`, `maxCryptoBp` | contract drift, handler tests | OpenAPI, `internal/adapters/http`, `cmd/cactustrade` | todo |
+| 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | todo |
+| 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | todo |
+| 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
+| 96.19 | Real crypto (D92) after 96.18: lift the refusal, every real condition kept | `real_lift_test.go` crypto cases | `crypto_control.go`, `realgate.go` | todo (owner-gated) |
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend
