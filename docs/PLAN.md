@@ -344,6 +344,8 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R92 | **Hold losing longs, close at no loss** (D84). `domain.ExitsDue`: a sound long is flattened only at P&L ≥ 0, held at a loss, never closed while its market is shut, and closed as `recovered` once a long carried from an earlier session is back to no loss in session; `SessionExitsDue` (no portfolio read) leaves eToro longs to the next read; `LongsHeld` feeds a once-a-day `position.held` event. Lever (D85): `GET/PUT /api/v1/risk/long-exits` and a "Longs at a loss at the close" card on Risk limits; "close it anyway" restores the old rule. Learning is not held up by a held long; the invested lookback is 30 days; the reviewer's default instructions, the Risk limits and positions wording follow. Known effects: a held long keeps budget and a slot, counts in the daily and drawdown figures and makes deploy-check report "trading" while the agent runs; a demo day with a held long does not qualify for the real-mode gate (rule unchanged). | `internal/domain/exits.go`, `internal/app/supervisor.go`, `learning.go`, `agent_view.go`, `llm_prompt.go`, web `LiveCards.tsx`, `RiskLimits.tsx`, `CLAUDE.md`, ADR-010 | `TestExitsDueTable`, `TestExitsDue` (property), `TestSessionExitsDueHoldsLongs`, `TestLongsHeld`, `TestSuperviseHoldsLosingLongs`, `TestSuperviseKillClosesLosingLongs`, `TestExitsDueCloseLongsAtLoss`, `TestSuperviseLongExitLever`, `TestLongExitsLever`, web `LongExitLever.test.tsx`, agent sequence properties, learning tests | done (2026-12-05; version 0.15.0) |
 | R93 | **Held trades tile** (owner, 2026-12-05: "Add a tile on the dashboard to show any trades being held and not closed. I want to see the invested value and the current value and the loss value in the tile. I also want to know how long the trades are held for"). `LivePosition.held` (`domain.HeldPastClose`: ours, a long whose market is shut now or that was opened before the current session); the dashboard's "Held past the close" tile lists each with invested, now worth (invested + P&L), loss or gain and held for (since it opened), and the totals. | `internal/domain/exits.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestHeldPastClose`, `TestLiveSnapshot`, `TestOrderInvestedInTheContract`, web `LiveStats.test.tsx` | done (2026-12-05; version 0.16.0) |
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
+| R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
+| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. No code until the owner settles DC1–DC8 and approves. | `docs/PLAN.md` | — | planned (2026-12-05), waiting for the owner |
 
 ### R75 — Web and trader services (D65–D74, proposed 2026-12-02; waits for the owner's go-ahead)
 
@@ -3077,3 +3079,72 @@ Fixes from the final R85 review (2026-12-03, coder):
 - **Fetch bounds:** `FetchKnowledgeAll` has an overall 20-minute deadline and checks again before each source and each feed that no watched market is in session; it stops there (`KnowledgeFetch.Stopped`, audited), keeps what it read and leaves the rest due.
 - **Summaries:** the OpenAI-compatible summary request carries `max_tokens: 400`, as the Anthropic one does.
 
+
+## R96 — trading crypto — plan (2026-12-05, no code until the owner approves)
+
+The owner asked: "before you code anything, plan how crypro can be added to trade". This is
+that plan. Nothing here is built. Crypto touches the money guardrails (CLAUDE.md §2: "trades
+shares long and short", `domain.IsShare` refuses every other instrument type), so every step
+needs the owner's written decisions DC1–DC8 first.
+
+### Where crypto can be traded
+
+- **eToro: yes.** eToro's own market-order guide buys BTC through the same v2 order endpoint
+  cactusTrade already uses (`POST /api/v2/trading/execution/orders`, `leverage: 1`, an `amount`
+  in USD), with the instrument id found by search. The same eligibility, costs, portfolio,
+  close and SL/TP endpoints apply. **No new API path is needed.**
+- **Trading 212: no.** Its public API offers shares and ETFs only; crypto stays out of scope.
+
+### What the eToro docs do not say (verify on the demo account before any code relies on it)
+
+| ID | Unknown | How to settle it (read-only, demo keys) |
+|---|---|---|
+| CU1 | The instrument type / asset class that marks crypto (`instrumentTypeID`, `internalAssetClassName`, `internalCryptoTypeId`) | `GET /api/v1/market-data/instrument-types` and a search for BTC, ETH |
+| CU2 | Which `settlementType` a crypto buy has in `leverageConfigs` (`real` expected: the coin itself) and whether x1 is offered | eligibility for BTC, ETH |
+| CU3 | The position's `settlementTypeID` after a crypto buy (must be "real asset"; anything else closed at once, as for shares) | one demo buy, read back |
+| CU4 | Whether crypto can be shorted (`direction: short`, CFD) on the owner's accounts; UK retail crypto CFDs are banned by the FCA | eligibility |
+| CU5 | Hours: `allowEntryOrders` / `allowExitOrders`, `isExchangeOpen` at night and at weekends | eligibility and search at a weekend |
+| CU6 | `minPositionExposure`, `unitsQuantityType` (fractions), `maxUnitsPerOrder`, stop-loss % bounds, `additionalBufferPercent` | eligibility |
+| CU7 | Costs: spread, markup, overnight/weekend fees on a real crypto buy | `POST /api/v2/trading/info/costs` what-if |
+| CU8 | Candle intervals and history depth for crypto (24/7 bars, no gaps at the close) | the candles endpoint cactusTrade uses |
+
+### Decisions the owner must make
+
+| ID | Question | Recommendation |
+|---|---|---|
+| DC1 | Allow crypto at all — written consent to widen `IsShare` to "share or crypto" (CLAUDE.md §2.3, §1 brief) | Yes, demo only first |
+| DC2 | Direction: long only (the coin itself, `buy` + `real` + x1), or shorts too | **Long only.** No crypto CFDs (UK ban; overnight fees; a third risk shape) |
+| DC3 | When to trade: crypto never closes. (a) a fixed daily "crypto session" (e.g. 08:00–21:00 UTC, weekdays), flattened like shares; (b) 24/7 | **(a)** so the risk day, the flatten, D84 holding, learning after the close and the reports keep working unchanged |
+| DC4 | Holding at a loss (D84/D85): may a crypto long be held past its session at a loss? | Same as shares: the lever applies, default hold, stop always on |
+| DC5 | Budget: share of the trading budget crypto may use (open + pending) | ≤ 20 %, as a hard cap like the 25 % short cap |
+| DC6 | Stops: crypto moves far more than shares | Stop required on every crypto entry, sized from volatility (ATR), inside eToro's bounds; size cut so the loss to the stop stays within the per-trade risk limit |
+| DC7 | Which coins | A fixed list the owner picks (e.g. BTC, ETH), added to the watchlist by hand; no screen-wide crypto search |
+| DC8 | Real money | Not covered by D39 or `RealConsentFor`: crypto stays demo-only until the owner gives a separate written consent after ≥ N demo days |
+
+### Steps (once DC1–DC8 are settled and the owner says go)
+
+Order: verify → domain → adapter → calendar → app → contract → web → docs, `make check`
+green after each.
+
+| ID | Step | Acceptance | Files |
+|---|---|---|---|
+| 96.1 | Settle CU1–CU8 with read-only demo calls (one demo buy for CU3 only with the owner's go); record them in `docs/etoro-api.md` | facts recorded with the date | `docs/etoro-api.md` |
+| 96.2 | `domain.AssetClass` (share, crypto); `IsTradable(type)` replaces `IsShare` at the entry gates; crypto is refused unless the account's crypto switch is on | table tests; every existing share test unchanged | `internal/domain/trading.go` |
+| 96.3 | Eligibility for crypto: a `real` / `long` / x1 `leverageConfigs` entry, `allowOpenPosition`, min exposure; no short for crypto (DC2) | `TestCryptoEligibility*` with recorded fixtures | `internal/adapters/etoro/` |
+| 96.4 | Order shape: none new. The long shape (`buy` + `real` + x1) is reused; `orderShape` refuses `sellShort` on a crypto instrument | `TestCryptoNoShort`; allowlist test unchanged | `internal/adapters/etoro/` |
+| 96.5 | Deny list: `/api/v1/balances/crypto`, the transfer group, the Partners crypto deposit and withdraw paths named in the deny-list test (they must never appear in the client) | `allowlist_test.go` extended | `internal/adapters/etoro/allowlist_test.go`, `docs/etoro-api.md` |
+| 96.6 | Calendar: a `CRYPTO` market with the owner's session (DC3), weekends per DC3, the 22:00 UTC risk day unchanged | `TestCryptoSession*` | `internal/adapters/calendar/` |
+| 96.7 | Risk: crypto cap (DC5) over open + pending, required stop (DC6), volatility-sized amount, cash and budget checks unchanged | property test: random books never exceed the cap, every crypto entry has a stop below its rate, no crypto short | `internal/domain/risk*.go` |
+| 96.8 | Signal model and reviewer: crypto bars (24/7), the regime model trained per asset class; the LLM prompt names the asset class; it still only shrinks or rejects | `TestCryptoSignal*`; reviewer tests | `internal/domain/`, `internal/app/agent.go` |
+| 96.9 | Costs gate: the what-if costs (CU7) must be below the expected move, or no entry | `TestCryptoCostGate` | `internal/app/agent.go` |
+| 96.10 | Per-account crypto switch (owner, web session, audited; off by default) and the crypto cap shown on Risk limits; real accounts refused (DC8) | `TestCryptoSwitch*`, web tests | `internal/app/`, OpenAPI, web |
+| 96.11 | Watchlist and dashboard: crypto instruments labelled, invested-by-exchange shows "Crypto", held-past-close tile covers crypto | web tests | `web/src/` |
+| 96.12 | Docs: CLAUDE.md §2 (the owner's DC1/DC2 wording), ADR-011 crypto, ARCHITECTURE, RUNBOOK; then a demo run reviewed by the owner before any real step | review by the `reviewer` agent; `make test-int` | docs |
+
+### Risks
+- Crypto prices move day and night; a held long can gap far past its stop at a weekend
+  open-to-open. The stop is a market stop, not guaranteed.
+- eToro's crypto spread is wider than on shares; with small amounts the costs gate may refuse
+  most entries.
+- The regime model was fitted on share sessions; it needs its own history before its signals
+  mean anything for crypto.

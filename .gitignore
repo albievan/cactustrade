@@ -16,3 +16,4 @@ web/dist/*
 # The original brief names private projects: kept local, not published.
 /cactusTrade-claude-code-prompt.md
 .claude/worktrees/
+/.watcher/

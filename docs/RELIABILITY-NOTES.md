@@ -1,0 +1,101 @@
+# Reliability notes (owner's request R95, 2026-12-05)
+
+The owner asked for the running application to be watched while it trades, for notes on
+what would make the application and its trades more reliable, for the fixes to be made in
+the background, and for a summary every 6 hours.
+
+Rules for this work (CLAUDE.md applies in full):
+- Read-only watching: `deploy.sh --status`, `docker logs cactustrade-app-1`, the app's own
+  pages. No database edits, no secrets read, no orders sent, nothing real-money.
+- A fix lands only with `make check` green, committed and pushed on main.
+- It is deployed only when `./deploy.sh --trading-check --dockerdesktop` returns 0, with one
+  minor version bump per deployed version.
+- No money guardrail is weakened, bypassed or made configurable.
+- Other projects' containers are not touched.
+
+## Summaries
+
+| When (UTC) | Covers |
+|---|---|
+| 2026-12-05 02:00 | Start of watching (below) |
+| 2026-12-05 08:20 | 02:00–08:20: quiet weekend; disk full blocked Docker; nothing fixed or deployed |
+
+## Log of observations
+
+### 2026-12-05 02:00 UTC — start (Saturday, every market shut)
+- 0.17.0 (build 176) up and healthy; MariaDB and Mailpit healthy; trading check: not trading
+  (4 accounts).
+- Last 2 h: one Trading 212 rate-limit warning (account summary, reset in 0.7 s, handled by
+  the limiter), TLS handshake warnings from browsers that don't trust the self-signed
+  certificate (noise), the expected REAL_TRADING=on start-up warning. No errors.
+- Not ours: the `cactuscontrol-*` containers keep restarting (another project; left alone).
+- No trades expected before Monday 2026-12-07 (Europe opens 08:00 UTC, US 14:30 UTC).
+
+### 2026-12-05 02:10 UTC — the Mac's disk is full
+- Building the watcher image filled the last of the Mac's disk (154 MB free of 460 GB;
+  Docker.raw is 100 GB). Docker Desktop's own storage went read-only: no image can be built
+  or pulled until Docker Desktop restarts.
+- Cleared the Go build cache (a cache, rebuilt on demand): 10 GB free now.
+- The app, MariaDB and Mailpit are still up and healthy, with no write errors in their logs.
+  But if the database volume is on the read-only disk too, the app can't save anything.
+- Needs the owner: restart Docker Desktop (this restarts every project's containers) and free
+  disk space on the Mac.
+
+### 2026-12-05 02:20 UTC — hourly pass
+- App, MariaDB, Mailpit healthy; not trading; no warnings or errors in the last 70 min (TLS
+  noise aside). Disk 9.9 GB free. Docker Desktop still needs a restart before images build.
+
+### 2026-12-05 03:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free. Docker storage still
+  read-only, so `make check` (its MariaDB tests need new containers) can't pass: fixes wait.
+
+### 2026-12-05 04:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free; Docker storage still
+  read-only.
+
+### 2026-12-05 05:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free; Docker storage still
+  read-only.
+
+### 2026-12-05 06:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free; Docker storage still
+  read-only.
+
+### 2026-12-05 07:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free; Docker storage still
+  read-only.
+
+### 2026-12-05 08:20 UTC — hourly pass and 6-hour summary
+- Quiet: healthy, not trading, no warnings or errors. Disk 10 GB free; Docker storage still
+  read-only.
+- Summary 02:00–08:20: markets shut (Saturday), no trades. The app ran without errors for the
+  whole period (one T212 rate-limit warning, handled). The Mac's disk filled during the watcher
+  image build and Docker Desktop's storage went read-only; 10 GB freed (Go build cache). Nothing
+  fixed or deployed: `make check` and the watcher image need Docker Desktop restarted. Three
+  improvement candidates noted. Waiting for the owner: free disk space, restart Docker
+  Desktop, create the watcher's two tokens.
+
+### 2026-12-05 09:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Docker storage still read-only.
+- Free disk fell from 10 GB to 8.5 GB in an hour, not from Docker (its file unchanged at 81 GB
+  used) nor from this work; something else on the Mac is writing.
+
+### 2026-12-05 10:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 8.4 GB free (steady this hour);
+  Docker storage still read-only.
+
+### 2026-12-05 11:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 8.4 GB free; Docker storage still
+  read-only.
+
+### 2026-12-05 12:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 8.4 GB free; Docker storage still
+  read-only.
+
+## Improvement candidates
+
+| # | Seen | Idea | Status |
+|---|---|---|---|
+| 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
+| 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
+| 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
