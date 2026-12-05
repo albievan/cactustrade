@@ -3558,10 +3558,13 @@ type LivePosition struct {
 	AmountCents Cents `json:"amountCents"`
 
 	// FlattenAt when cactusTrade closes it today (ours only)
-	FlattenAt    *time.Time `json:"flattenAt,omitempty"`
-	InstrumentId int64      `json:"instrumentId"`
-	Leverage     int        `json:"leverage"`
-	Long         bool       `json:"long"`
+	FlattenAt *time.Time `json:"flattenAt,omitempty"`
+
+	// Held ours, a long open past a close of its market (D84: kept at a loss until back to no loss); absent = no
+	Held         *bool `json:"held,omitempty"`
+	InstrumentId int64 `json:"instrumentId"`
+	Leverage     int   `json:"leverage"`
+	Long         bool  `json:"long"`
 
 	// Market LSE, NYSE (NYSE and NASDAQ share a calendar), ASX or "" when not tradable here
 	Market Market `json:"market"`

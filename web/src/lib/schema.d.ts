@@ -5528,6 +5528,8 @@ export interface components {
              * @description when cactusTrade closes it today (ours only)
              */
             flattenAt?: string;
+            /** @description ours, a long open past a close of its market (D84: kept at a loss until back to no loss); absent = no */
+            held?: boolean;
         };
         LiveRegime: {
             /** Format: int64 */

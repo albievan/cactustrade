@@ -70,6 +70,7 @@ export function LiveStats({ snapshot }: { snapshot: LiveSnapshot | null }) {
         valueClass={f?.dayKnown ? (f.dayPnlCents < 0 ? "text-danger" : "") : ""}
         sub={f ? (f.dayKnown ? <>since the start of the risk day ({amount(f.startOfDayCents, cur)})</> : "not known yet today") : null} />
       <ExchangeStat snapshot={snapshot} />
+      <HeldStat snapshot={snapshot} />
     </div>
   );
 }
@@ -299,6 +300,69 @@ export function OrderFeed({ orders, account, currency, figures }: { orders: Orde
       )}
     </div></div>
   );
+}
+
+// HeldStat lists the trades held past a close (D84: a long at a loss is kept with its stop
+// until it is back to no loss): what was invested, what it is worth now, the loss (or gain)
+// and how long it has been open. The server says which are held; the only arithmetic here is
+// invested + P&L and the time since it opened.
+function HeldStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
+  const held = (snapshot?.positions ?? []).filter((p) => p.held);
+  const cur = snapshot?.currency;
+  const at = snapshot?.at;
+  const invested = held.reduce((n, p) => n + p.amountCents, 0);
+  const pnl = held.reduce((n, p) => n + p.unrealisedPnlCents, 0);
+  const pnlClass = (v: number) => (v < 0 ? "text-danger" : "text-success");
+  return (
+    <div className="col-12">
+      <div className="card stat h-100">
+        <div className="card-body">
+          <div className="text-secondary small"><i className="bi me-1 bi-hourglass-split" />Held past the close</div>
+          {!snapshot && <div className="small text-secondary">waiting for the live view</div>}
+          {snapshot && !snapshot.portfolioKnown && <div className="small text-secondary">No portfolio read yet.</div>}
+          {snapshot?.portfolioKnown && held.length === 0 && <div className="small text-secondary">No trades are held: nothing was kept open past a close.</div>}
+          {held.length > 0 && (
+            <>
+              <div className="d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 mt-1 mb-2" aria-label="Held totals">
+                <span><span className="text-secondary small">Invested </span><span className="fw-semibold">{amount(invested, cur)}</span></span>
+                <span><span className="text-secondary small">Now worth </span><span className="fw-semibold">{amount(invested + pnl, cur)}</span></span>
+                <span><span className="text-secondary small">{pnl < 0 ? "Loss " : "Gain "}</span><span className={"fs-5 fw-semibold " + pnlClass(pnl)}>{amount(pnl, cur)}</span></span>
+              </div>
+              <ul className="list-unstyled mb-0" aria-label="Trades held">
+                {held.map((p) => (
+                  <li key={p.positionId} className="d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 py-1 border-top">
+                    <span className="fw-semibold" title={`position ${p.positionId}`}>{p.symbol || p.instrumentId}</span>
+                    <span className="small text-secondary">{marketName[p.market] ?? p.market}</span>
+                    <span className="small"><span className="text-secondary">invested </span>{amount(p.amountCents, cur)}</span>
+                    <span className="small"><span className="text-secondary">now </span>{amount(p.amountCents + p.unrealisedPnlCents, cur)}</span>
+                    <span className={"small fw-semibold " + pnlClass(p.unrealisedPnlCents)}>
+                      {p.unrealisedPnlCents < 0 ? "loss " : "gain "}{amount(p.unrealisedPnlCents, cur)}
+                    </span>
+                    <span className="small ms-auto" title={`opened ${new Date(p.openedAt).toLocaleString()}`}>
+                      <span className="text-secondary">held for </span>{at ? heldFor(p.openedAt, at) : "—"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <div className="small text-secondary mt-2">
+                Each keeps its stop-loss and is closed once it is back to break-even while its market trades (or set "close it anyway"
+                under Risk limits).
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// heldFor words how long a position has been open at at, e.g. "2 d 4 h", "5 h 12 min", "35 min".
+export function heldFor(openedAt: string, at: string): string {
+  const mins = Math.max(0, Math.floor((new Date(at).getTime() - new Date(openedAt).getTime()) / 60_000));
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
+  return `${m} min`;
 }
 
 // tradeDay words the risk day the exchange figures count: "today", else e.g. "on Fri 4 Dec".

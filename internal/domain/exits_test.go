@@ -291,3 +291,29 @@ func TestExitsDueCloseLongsAtLoss(t *testing.T) {
 		t.Errorf("held with the lever on close: %+v", held)
 	}
 }
+
+func TestHeldPastClose(t *testing.T) {
+	cl := t0.Add(2 * time.Hour)
+	open := MarketSession{Known: true, Trading: true, Open: t0.Add(-5 * time.Hour), Close: cl}
+	today := goodLong(1, 1) // opened in this session
+	carried := goodLong(2, 1)
+	carried.OpenedAt = open.Open.Add(-20 * time.Hour)
+	for _, tt := range []struct {
+		name string
+		p    Position
+		s    MarketSession
+		now  time.Time
+		want bool
+	}{
+		{"today's long in session", today, open, t0, false},
+		{"today's long after the close", today, open, cl, true},
+		{"carried long in session", carried, open, t0, true},
+		{"long on a holiday", today, MarketSession{Known: true}, t0, true},
+		{"long, market unknown", today, MarketSession{}, t0, true},
+		{"short after the close", goodShort(3, 1), open, cl, false},
+	} {
+		if got := HeldPastClose(tt.p, tt.s, tt.now); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

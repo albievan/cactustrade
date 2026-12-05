@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -5821,6 +5821,7 @@ components:
         ours: { type: boolean, description: "cactusTrade opened it (only these are ever closed by cactusTrade)" }
         openRequestId: { type: string, description: "the x-request-id of our open order" }
         flattenAt: { type: string, format: date-time, description: "when cactusTrade closes it today (ours only)" }
+        held: { type: boolean, description: "ours, a long open past a close of its market (D84: kept at a loss until back to no loss); absent = no" }
     LiveRegime:
       type: object
       required: [instrumentId, symbol, known]

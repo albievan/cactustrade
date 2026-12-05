@@ -184,3 +184,15 @@ func SessionExitsDue(positions []AgentPosition, sessions map[InstrumentID]Market
 	}
 	return out
 }
+
+// HeldPastClose reports whether a long is open past a close of its market (D84): its market
+// is shut now (after the close, before the open, a holiday, or not known), or it was opened
+// before the current session opened. A short is never held (it is flattened); the caller
+// passes only cactusTrade's own positions.
+func HeldPastClose(p Position, s MarketSession, now time.Time) bool {
+	if !p.Long {
+		return false
+	}
+	inSession := s.Known && s.Trading && !now.Before(s.Open) && now.Before(s.Close)
+	return !inSession || Carried(p, s)
+}

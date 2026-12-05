@@ -38,6 +38,8 @@ type LivePosition struct {
 	// FlattenAt is when the supervisor closes it today (ours only; zero = its market does
 	// not trade today or is unknown).
 	FlattenAt time.Time
+	// Held: ours, a long open past a close of its market (domain.HeldPastClose, D84).
+	Held bool
 }
 
 // LiveRegime is the latest regime read for a watchlist share (from its latest review).
@@ -152,7 +154,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	}
 	sessions := s.marketSessions(ctx, now)
 	out.Figures = domain.LimitDistances(pf, rs, l, res, now, sessions)
-	if out.Positions, err = s.livePositions(ctx, v.ID, pf, sessions, l); err != nil {
+	if out.Positions, err = s.livePositions(ctx, v.ID, pf, sessions, l, now); err != nil {
 		return LiveSnapshot{}, err
 	}
 	out.Exchanges = domain.InvestedByExchange(today, day, pf.Positions, s.orderMarkets(ctx, today, out.Positions))
@@ -330,7 +332,7 @@ func (s *Service) marketSessions(ctx context.Context, now time.Time) map[domain.
 
 // livePositions marks the portfolio's positions as ours or not and adds each of ours its
 // flatten time today.
-func (s *Service) livePositions(ctx context.Context, accountID string, pf domain.Portfolio, sessions map[domain.Market]domain.MarketSession, l domain.RiskLimits) ([]LivePosition, error) {
+func (s *Service) livePositions(ctx context.Context, accountID string, pf domain.Portfolio, sessions map[domain.Market]domain.MarketSession, l domain.RiskLimits, now time.Time) ([]LivePosition, error) {
 	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("app.LiveSnapshot: %w", err)
@@ -347,6 +349,7 @@ func (s *Service) livePositions(ctx context.Context, accountID string, pf domain
 		}
 		if ap, ok := byID[p.ID]; ok {
 			lp.Ours, lp.OpenRequestID = true, ap.OpenRequestID
+			lp.Held = domain.HeldPastClose(p, sessions[lp.Market], now)
 			if ses := sessions[lp.Market]; ses.Known && ses.Trading {
 				lp.FlattenAt = domain.FlattenAt(ses.Close, l).UTC()
 			}

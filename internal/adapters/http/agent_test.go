@@ -338,7 +338,13 @@ func TestOrderInvestedInTheContract(t *testing.T) {
 	if o := toOrder(app.OrderView{Order: domain.Order{RequestID: "r2", Kind: domain.OrderOpen, Amount: 1_914, State: domain.OrderRejected}}); o.InvestedCents != nil || o.AmountCents != 1_914 {
 		t.Fatalf("rejected = %+v", o)
 	}
-	xs := toLiveSnapshot(app.LiveSnapshot{Exchanges: []domain.ExchangeInvested{{Market: domain.MarketLSE, Trades: 1, Traded: 2_641, Positions: 1, Open: 2_600}}})
+	xs := toLiveSnapshot(app.LiveSnapshot{
+		Exchanges: []domain.ExchangeInvested{{Market: domain.MarketLSE, Trades: 1, Traded: 2_641, Positions: 1, Open: 2_600}},
+		Positions: []app.LivePosition{{Position: domain.Position{ID: 1, Long: true}, Ours: true, Held: true}, {Position: domain.Position{ID: 2}}},
+	})
+	if len(xs.Positions) != 2 || xs.Positions[0].Held == nil || !*xs.Positions[0].Held || xs.Positions[1].Held != nil {
+		t.Fatalf("held = %+v", xs.Positions)
+	}
 	if xs.Exchanges == nil || len(*xs.Exchanges) != 1 || (*xs.Exchanges)[0] != (ExchangeInvested{Market: "LSE", Exchange: "London (LSE)", Trades: 1, TradedCents: 2_641, Positions: 1, OpenCents: 2_600}) {
 		t.Fatalf("exchanges = %+v", xs.Exchanges)
 	}

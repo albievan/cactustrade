@@ -488,6 +488,9 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 		if !p.FlattenAt.IsZero() {
 			x.FlattenAt = ptr(p.FlattenAt)
 		}
+		if p.Held {
+			x.Held = ptr(true)
+		}
 		out.Positions = append(out.Positions, x)
 	}
 	for _, o := range v.OpenOrders {

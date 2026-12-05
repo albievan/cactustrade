@@ -427,7 +427,7 @@ func TestLiveSnapshot(t *testing.T) {
 				t.Fatalf("foreign position = %+v", p)
 			}
 		default:
-			if !p.Ours || p.OpenRequestID == "" || p.StopLossRate == 0 || p.Market != domain.MarketNYSE ||
+			if !p.Ours || p.Held || p.OpenRequestID == "" || p.StopLossRate == 0 || p.Market != domain.MarketNYSE ||
 				!p.FlattenAt.Equal(time.Date(2026, 11, 23, 20, 50, 0, 0, time.UTC)) {
 				t.Fatalf("our position = %+v", p)
 			}
@@ -451,6 +451,12 @@ func TestLiveSnapshot(t *testing.T) {
 	}
 	if nyse := snap.Exchanges[len(snap.Exchanges)-1]; nyse.Market != domain.MarketNYSE || nyse.Trades != 1 {
 		t.Fatalf("next day exchanges = %+v", snap.Exchanges)
+	}
+	// our long, still open the next day, is held past the close (D84); the foreign one never is
+	for _, p := range snap.Positions {
+		if p.Held != p.Ours {
+			t.Fatalf("next day held = %+v", p)
+		}
 	}
 }
 
