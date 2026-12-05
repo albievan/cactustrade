@@ -155,6 +155,11 @@ Rules for this work (CLAUDE.md applies in full):
   noise (candidate 2) and the expected REAL_TRADING=on warning. App backup 18:00 fine. Nothing
   to fix or deploy.
 
+### 2026-12-05 19:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 2 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). History sync and app backup 19:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 21:07.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
