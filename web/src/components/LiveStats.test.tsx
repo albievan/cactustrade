@@ -29,7 +29,7 @@ describe("LiveStats: invested by exchange (R88)", () => {
 
   it("names the day the trades were on when it is not today", () => {
     expect(tradeDay("2026-12-04", "2026-12-04T21:00:00Z")).toBe("today");
-    expect(tradeDay("2026-12-04", "2026-12-04T23:58:00Z")).toMatch(/^on .*4.*Dec/);
+    expect(tradeDay("2026-12-04", "2026-12-04T23:58:00Z")).toMatch(/^on .*(4.*Dec|Dec.*4)/); // day/month order follows the locale
     expect(tradeDay(undefined, undefined)).toBe("today");
   });
 

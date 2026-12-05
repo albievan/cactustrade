@@ -3143,7 +3143,7 @@ green after each.
 
 ### Risks
 - Crypto prices move day and night; a held long can gap far past its stop at a weekend
-  open-to-open. The stop is a market stop, not guaranteed.
+  open-to-open. The stop sells at market, so the fill can be well below the stop rate.
 - eToro's crypto spread is wider than on shares; with small amounts the costs gate may refuse
   most entries.
 - The regime model was fitted on share sessions; it needs its own history before its signals

@@ -92,10 +92,26 @@ Rules for this work (CLAUDE.md applies in full):
 - Quiet: healthy, not trading, no warnings or errors. Disk 8.4 GB free; Docker storage still
   read-only.
 
+### 2026-12-05 13:20 UTC — hourly pass
+- Quiet: healthy, not trading, no warnings or errors. Disk 7.4 GB free (down 1 GB in an hour);
+  Docker storage still read-only.
+
+### 2026-12-05 13:40 UTC — Docker Desktop restarted (owner's go)
+- The owner freed disk space (36 GB free) and approved a restart. Trading check: not trading.
+  Docker Desktop restarted; cactusTrade, MariaDB and Mailpit back healthy within a minute;
+  storage writable again. The watcher image builds; its read-only checks work from inside it.
+
+### 2026-12-05 13:50 UTC — make check inside the watcher container
+- Two finds, both fixed: the R96 plan said "not guaranteed" (the wording test refuses it;
+  reworded), and `LiveStats.test.tsx` expected the British date order ("4 Dec") so it failed
+  in a US-locale container ("Dec 4"); the assertion now accepts either order. With those,
+  every `make check` step passes in the container (Go, MariaDB tests, audit, contracts, web).
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
 |---|---|---|---|
 | 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
+| 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |

@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Read", "Edit", "Write", "Glob", "Grep",
+      "Bash(./deploy.sh --status:*)", "Bash(./deploy.sh --trading-check:*)", "Bash(./deploy.sh --upgrade:*)",
+      "Bash(docker logs:*)", "Bash(docker ps:*)", "Bash(docker inspect:*)",
+      "Bash(make:*)", "Bash(go:*)", "Bash(gofumpt:*)", "Bash(golangci-lint:*)", "Bash(pnpm:*)",
+      "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git add:*)",
+      "Bash(git commit:*)", "Bash(git push)", "Bash(git push origin main)", "Bash(git pull --ff-only:*)", "Bash(git rev-list:*)",
+      "Bash(grep:*)", "Bash(sed:*)", "Bash(awk:*)", "Bash(sort:*)", "Bash(uniq:*)", "Bash(head:*)", "Bash(tail:*)",
+      "Bash(cut:*)", "Bash(wc:*)", "Bash(cat:*)", "Bash(ls:*)", "Bash(date:*)", "Bash(jq:*)", "Bash(mkdir:*)"
+    ],
+    "deny": [
+      "Read(./secrets/**)", "Read(./.env.local)", "Read(/run/secrets/**)", "Read(./data/**)", "Read(./backups/**)",
+      "Edit(./secrets/**)", "Edit(./.env.local)", "Edit(./.env)", "Edit(./deploy/watcher/**)",
+      "Bash(cat ./secrets:*)", "Bash(cat secrets:*)", "Bash(cat /run/secrets:*)", "Bash(cat .env.local:*)",
+      "Bash(docker exec:*)", "Bash(docker rm:*)", "Bash(docker volume:*)", "Bash(docker system:*)", "Bash(docker image rm:*)",
+      "Bash(docker compose down:*)", "Bash(./deploy.sh --uninstall:*)", "Bash(./deploy.sh --delete-uninstall:*)",
+      "Bash(./deploy.sh --restore:*)", "Bash(./deploy.sh --down:*)",
+      "Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git reset --hard:*)", "Bash(git rebase:*)",
+      "Bash(mysql:*)", "Bash(mariadb:*)", "Bash(curl:*)", "Bash(wget:*)", "WebFetch", "WebSearch"
+    ]
+  }
+}
