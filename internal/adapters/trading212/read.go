@@ -52,6 +52,7 @@ type positionWire struct {
 type summary struct {
 	domain.Holdings
 	reserved domain.Cents
+	number   int64 // Trading 212's account id
 }
 
 // Holdings reads the account summary and the open positions of the account in ctx. Amounts
@@ -101,7 +102,7 @@ func (c *Client) holdings(ctx context.Context) (summary, []positionWire, error) 
 	h := summary{Holdings: domain.Holdings{
 		Platform: domain.PlatformTrading212, Currency: cur, Cash: cv.cents(sum.Cash.AvailableToTrade),
 		Equity: cv.cents(*sum.TotalValue), AsOf: asOf,
-	}, reserved: cv.cents(sum.Cash.ReservedForOrders)}
+	}, reserved: cv.cents(sum.Cash.ReservedForOrders), number: sum.ID}
 	if inv := sum.Investments; inv != nil {
 		h.Invested, h.UnrealisedPnL, h.RealisedPnL = cv.cents(inv.TotalCost), cv.cents(inv.UnrealizedProfitLoss), cv.cents(inv.RealizedProfitLoss)
 	}

@@ -161,7 +161,7 @@ func (c *Client) Account(ctx context.Context) (domain.T212Account, error) {
 		return domain.T212Account{}, err
 	}
 	a := domain.T212Account{
-		Currency: h.Currency, AvailableToTrade: h.Cash, Invested: h.Invested, Equity: h.Equity, AsOf: h.AsOf,
+		Number: h.number, Currency: h.Currency, AvailableToTrade: h.Cash, Invested: h.Invested, Equity: h.Equity, AsOf: h.AsOf,
 		ReservedForOrders: h.reserved,
 	}
 	var cv conv

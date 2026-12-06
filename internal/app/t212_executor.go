@@ -1150,6 +1150,21 @@ func (s *Service) cancelT212(ctx context.Context, a domain.Account, target domai
 	if target.AccountID != a.ID || target.EtoroOrderID <= 0 || target.OnPlatform() != domain.PlatformTrading212 {
 		return domain.Order{}, domain.Invalid("target", "only an order of ours with a Trading 212 id can be cancelled")
 	}
+	// D96 (97.9): only an order Trading 212 lists as sent through the API, in our order's
+	// ticker, is ever cancelled — never one the account holder placed. One it does not list
+	// as active cannot be cancelled anyway (the cancel answers 404); a failed read cancels
+	// nothing.
+	switch bo, err := s.d.T212.Order(ctx, target.EtoroOrderID); {
+	case err == nil && (bo.InitiatedFrom != domain.T212InitiatedFromAPI || (bo.Ticker != "" && bo.Ticker != target.Ticker)):
+		s.d.Log.ErrorContext(ctx, "cancel refused: the Trading 212 order is not ours", "account", a.ID, "request", target.RequestID, "order", target.EtoroOrderID, "initiatedFrom", bo.InitiatedFrom)
+		if s.rt.firstWarning("order.foreign", target.RequestID) {
+			s.orderEvent(ctx, a, domain.Long, "order.foreign", domain.SeverityDanger, "Cancel refused: Trading 212 order "+strconv.FormatInt(target.EtoroOrderID, 10)+" is not cactusTrade's",
+				fmt.Sprintf("it was placed from %q in %s, not through the API in %s: cactusTrade never cancels an order of the account holder's. Request %s", bo.InitiatedFrom, bo.Ticker, target.Ticker, target.RequestID))
+		}
+		return domain.Order{}, fmt.Errorf("t212.cancel: Trading 212 order %d is not one of ours: %w", target.EtoroOrderID, domain.ErrConflict)
+	case err != nil && !errors.Is(err, domain.ErrNotFound):
+		return domain.Order{}, fmt.Errorf("t212.cancel: reading Trading 212 order %d (nothing cancelled): %w", target.EtoroOrderID, err)
+	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel, Platform: domain.PlatformTrading212,
 		Ticker: target.Ticker, Direction: domain.Long, Instrument: target.Instrument, TargetOrderID: target.EtoroOrderID,
@@ -1399,6 +1414,12 @@ func (s *Service) ResolveT212Order(ctx context.Context, p Principal, requestID s
 		return domain.Order{}, domain.Invalid("brokerOrderId", "Trading 212 lists no such order for "+o.Ticker)
 	case bo.Ticker != o.Ticker || bo.Side != side || bo.Type != typ || bo.Quantity != o.Quantity:
 		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order has another ticker, side, type or quantity")
+	case bo.InitiatedFrom != domain.T212InitiatedFromAPI:
+		// D96 (97.9): an order the account holder placed (app, web) is never taken for ours.
+		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order was not sent through the API (it is the account holder's)")
+	case bo.CreatedAt.Before(o.SentAt.Add(-domain.T212MatchBefore)) || bo.CreatedAt.After(o.SentAt.Add(domain.T212MatchAfter)):
+		return domain.Order{}, domain.Invalid("brokerOrderId", fmt.Sprintf("that Trading 212 order was created %s, outside %s before to %s after our order was sent",
+			bo.CreatedAt.UTC().Format(time.RFC3339), domain.T212MatchBefore, domain.T212MatchAfter))
 	case slices.Contains(claimed, bo.ID):
 		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order is already another order of ours")
 	}

@@ -112,6 +112,9 @@ type runtimeState struct {
 	// t212Undecided is when a Trading 212 ticker's reading first did not match its holder
 	// ledger while it could not be decided (R97 97.8; key t212LedgerKey). Created on first use.
 	t212Undecided map[string]time.Time
+	// t212Numbers is the Trading 212 account number each Trading 212 account of cactusTrade's
+	// last read (R97 97.9: one cactusTrade account per Trading 212 account). Created on first use.
+	t212Numbers map[string]int64
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other

@@ -322,7 +322,7 @@ func TestReadsFromFixtures(t *testing.T) {
 	orderFixtures(t, e)
 	ctx := ctxFor(demoAcct)
 	a, err := e.c.Account(ctx)
-	if err != nil || a.Currency != "GBP" || a.AvailableToTrade != 123457 || a.ReservedForOrders != 1050 || a.Equity != 384547 || len(a.Positions) != 2 {
+	if err != nil || a.Number != 123456 || a.Currency != "GBP" || a.AvailableToTrade != 123457 || a.ReservedForOrders != 1050 || a.Equity != 384547 || len(a.Positions) != 2 {
 		t.Fatalf("account %+v %v", a, err)
 	}
 	if p := a.Positions[1]; p.Ticker != "ULVLl_EQ" || p.Quantity != 10_000_000 || p.QuantityAvailable != 10_000_000 || p.Cost != 22250 || p.AvgPrice != 2_225_000_000 {

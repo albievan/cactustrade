@@ -58,6 +58,8 @@ type T212Sim struct {
 	// Currency is the account currency (default GBP); Cash its free cash in minor units.
 	Currency string
 	Cash     domain.Cents
+	// Number is the account's Trading 212 id (T212Account.Number; default 4242).
+	Number int64
 	// Held are the account's positions by ticker (including the owner's own shares).
 	Held map[string]domain.T212Position
 	// Catalogue is what Instruments returns; an instrument's Currency sets its price scale
@@ -204,7 +206,7 @@ func (s *T212Sim) Account(ctx context.Context) (domain.T212Account, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a := domain.T212Account{Currency: s.Currency, AvailableToTrade: s.Cash, AsOf: s.now()}
+	a := domain.T212Account{Number: cmp.Or(s.Number, 4242), Currency: s.Currency, AvailableToTrade: s.Cash, AsOf: s.now()}
 	for _, t := range slices.Sorted(maps.Keys(s.Held)) {
 		p := s.Held[t]
 		p.CurrentPrice = s.price(t)

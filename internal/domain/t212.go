@@ -592,6 +592,9 @@ type T212Position struct {
 // T212Account is a Trading 212 account's cash and positions read at AsOf. Amounts are minor
 // units of Currency, the account's primary currency.
 type T212Account struct {
+	// Number is Trading 212's id of the account (the summary's "id"; 0 = not given): one
+	// cactusTrade account per Trading 212 account (R97 97.9).
+	Number            int64
 	Currency          string
 	AvailableToTrade  Cents
 	ReservedForOrders Cents
