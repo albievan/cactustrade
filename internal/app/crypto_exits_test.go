@@ -139,7 +139,7 @@ func TestSuperviseCryptoHeldAtLoss(t *testing.T) {
 		}
 	}
 	// the account's kill switch closes it at once (and the share)
-	if _, err := x.svc.persistKill(x.ctx, x.a.ID, "test", x.clock.Now()); err != nil {
+	if _, err := x.svc.persistKill(x.ctx, x.a.ID, "test", "", x.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	x.setPnL(x.coin.PositionID, -400)

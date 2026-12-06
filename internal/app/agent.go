@@ -215,7 +215,7 @@ func (s *Service) AgentTick(ctx context.Context, accountID string) (AgentTrace, 
 	}
 	if killWhy != "" {
 		// Tripped outside the entry lock: Kill holds the control lock and waits for it.
-		if err := s.trip(ctx, a, killWhy); err != nil {
+		if err := s.trip(ctx, a, killWhy, s.rt.takeKillDetail(a.ID)); err != nil {
 			tr.Errors = append(tr.Errors, "persisting the kill: "+err.Error())
 		}
 		tr.Killed = true
@@ -618,6 +618,12 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	}
 	dec := domain.AssessEntry(rin)
 	if dec.Kill || !dec.Allowed {
+		if dec.Kill {
+			// The plain-English facts (R102): the kill reason is the one line, the detail the figures.
+			t := drawdownTrip(now, "USD", rin.Portfolio.Split(), rs, l)
+			s.rt.noteKillDetail(a.ID, t.Detail())
+			dec.Reason = t.Reason()
+		}
 		it.fail(StepRisk, "%s", dec.Reason)
 		dl.d.Risk = domain.DecisionRisk{Reason: dec.Reason}
 		dl.end(domain.DecisionRejectedRisk, "")

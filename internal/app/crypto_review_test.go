@@ -59,7 +59,7 @@ func TestCryptoStoppedWhenItsStateIsUnreadable(t *testing.T) {
 			return err
 		}},
 		{"drawdown trip", func(t *testing.T, ce *cryptoTickEnv) error {
-			return ce.svc.trip(ce.ctx, ce.a, "drawdown")
+			return ce.svc.trip(ce.ctx, ce.a, "drawdown", "")
 		}},
 		{"force close", func(t *testing.T, ce *cryptoTickEnv) error {
 			_, err := ce.svc.ForceClose(ce.ctx, ce.admin, ce.a.ID, adminPassword)

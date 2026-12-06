@@ -73,6 +73,9 @@ type runtimeState struct {
 	// killed latches every kill in this process (review m3): even when neither kill write
 	// reached the database, entries stay refused after it recovers, until ResetKill.
 	killed map[string]bool
+	// killDetail is the plain-English facts of a drawdown kill the agent round found (R102):
+	// decide notes it, AgentTick takes it with the kill reason.
+	killDetail map[string]string
 	// realStarted marks the real-money agents a person started in THIS process, keyed by
 	// realKey(account, kind) (OD26, review M2 of the lift; per kind since 96.19a): a real
 	// account's pass enters only while its own agent is marked, so a stored "running" that
@@ -136,7 +139,7 @@ func newRuntimeState() *runtimeState {
 	return &runtimeState{
 		reconciled: map[string]Reconciliation{}, supervising: map[string]bool{},
 		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, cryptoCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
-		killed: map[string]bool{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
+		killed: map[string]bool{}, killDetail: map[string]string{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
 		reproved: map[string]bool{},
 	}
 }
@@ -166,6 +169,22 @@ func (r *runtimeState) killLatched(accountID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.killed[accountID]
+}
+
+// noteKillDetail keeps the facts of the drawdown kill the account's round found.
+func (r *runtimeState) noteKillDetail(accountID, detail string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.killDetail[accountID] = detail
+}
+
+// takeKillDetail returns and forgets them ("" when none).
+func (r *runtimeState) takeKillDetail(accountID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.killDetail[accountID]
+	delete(r.killDetail, accountID)
+	return d
 }
 
 // clearKillLatch forgets the latched kill (ResetKill only).

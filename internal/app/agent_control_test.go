@@ -73,7 +73,7 @@ func TestAgentControlRoleAccessMatrix(t *testing.T) {
 				case kill:
 					_, err = ae.svc.Kill(ae.ctx, p, ae.a.ID, "test")
 				case reset:
-					if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+					if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 						t.Fatal(err)
 					}
 					_, err = ae.svc.ResetKill(ae.ctx, p, ae.a.ID, ResetPhrase(ae.a.Name))
@@ -124,7 +124,7 @@ func TestStartAgentRefusals(t *testing.T) {
 			}
 		}, domain.ErrRealModeGated},
 		{"killed", func(t *testing.T, ae *agentEnv) {
-			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
+			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", "", ae.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, domain.ErrConflict},
@@ -191,7 +191,7 @@ func TestAgentPauseStop(t *testing.T) {
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, ae.a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+	if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []func(context.Context, Principal, string) (AgentStatus, error){ae.svc.PauseAgent, ae.svc.StopAgent} {
@@ -472,7 +472,7 @@ func TestResumeAgents(t *testing.T) {
 			ae.svc.rt.mu.Unlock()
 		}, domain.AgentPaused, "agent.resume_refused"},
 		{"killed: stays killed", func(t *testing.T, ae *agentEnv) {
-			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
+			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", "", ae.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, domain.AgentKilled, "agent.resume_refused"},

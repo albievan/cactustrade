@@ -8,6 +8,7 @@ import { FixButton, fixes } from "./FixButton";
 import { ForceCloseDialog, forceCloseNote } from "./ForceCloseDialog";
 import { ProblemAlert } from "./ProblemAlert";
 import { CryptoAgentCard } from "./CryptoAgentCard";
+import { KillExplanation } from "./KillSwitchNotice";
 
 const stateBadge: Record<Panel["state"], string> = {
   running: "text-bg-success", paused: "text-bg-warning", stopped: "text-bg-secondary", killed: "text-bg-danger",
@@ -156,8 +157,7 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
             )}
             {killed && (
               <div className="alert alert-danger py-2 small mb-2" role="alert">
-                <strong>Kill switch on.</strong> {p.killReason || "No reason recorded."}
-                {p.killedAt && <> ({new Date(p.killedAt).toLocaleString()})</>} An admin must reset it before the agent can start.
+                <KillExplanation reason={p.killReason} detail={p.killDetail} at={p.killedAt} />
               </div>
             )}
             {c.startBlockedReason && (

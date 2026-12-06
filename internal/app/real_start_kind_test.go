@@ -95,7 +95,7 @@ func TestRealStartMarksClearedOnDisarmAndKill(t *testing.T) {
 			}
 		}, false, false},
 		{"drawdown trip", func(t *testing.T, ae *agentEnv, g *gateEnv) {
-			if err := ae.svc.trip(ae.ctx, g.real, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, g.real, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 		}, false, false},

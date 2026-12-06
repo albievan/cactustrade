@@ -486,7 +486,7 @@ func TestRealGateAutoDisarm(t *testing.T) {
 			}
 		}, domain.DisarmKill},
 		{"supervisor drawdown trip", func(t *testing.T, g *gateEnv) {
-			if err := g.svc.trip(g.ctx, g.real, "drawdown"); err != nil {
+			if err := g.svc.trip(g.ctx, g.real, "drawdown", ""); err != nil {
 				t.Fatal(err)
 			}
 		}, domain.DisarmKill},

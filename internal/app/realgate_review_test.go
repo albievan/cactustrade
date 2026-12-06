@@ -208,7 +208,7 @@ func TestTripAnnouncesTheDisarmAfterwards(t *testing.T) {
 	}
 	locks := g.svc.rt.agent(g.real.ID)
 	locks.ctl.Lock()
-	_, announce, err := g.svc.tripLocked(g.ctx, g.real, g.admin, "drill")
+	_, announce, err := g.svc.tripLocked(g.ctx, g.real, g.admin, "drill", "")
 	locks.ctl.Unlock()
 	if err != nil {
 		t.Fatal(err)

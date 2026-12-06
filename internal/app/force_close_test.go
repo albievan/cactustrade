@@ -258,7 +258,7 @@ func TestForceCloseDemoAccount(t *testing.T) {
 func TestForceCloseKeepsAKilledAgentKilled(t *testing.T) {
 	ae := newAgentEnv(t)
 	ae.openPosition(t, instNYSE, domain.Long)
-	if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+	if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := ae.svc.ForceClose(ae.ctx, ae.admin, ae.a.ID, adminPassword)

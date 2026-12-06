@@ -193,7 +193,7 @@ func TestCryptoTick(t *testing.T) {
 			}
 		}, wantBTC: true, outcome: domain.DecisionOrdered},
 		{name: "the account's kill switch", setup: func(t *testing.T, ce *cryptoTickEnv) {
-			if _, err := ce.svc.persistKill(ce.ctx, ce.a.ID, "test", ce.clock.Now()); err != nil {
+			if _, err := ce.svc.persistKill(ce.ctx, ce.a.ID, "test", "", ce.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, skip: "kill switch is on"},

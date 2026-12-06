@@ -62,7 +62,7 @@ func TestAgentStatusViewWithoutFigures(t *testing.T) {
 			}
 		}},
 		{"killed, with a blocked instrument", func(t *testing.T, ae *agentEnv) {
-			if err := ae.svc.trip(ae.ctx, ae.a, "test reason"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test reason", ""); err != nil {
 				t.Fatal(err)
 			}
 			if err := ae.store.InstrumentBlocks().Block(ae.ctx, domain.InstrumentBlock{AccountID: ae.a.ID, Instrument: instNYSE, Reason: "leverage 2", At: ae.clock.Now()}); err != nil {

@@ -175,11 +175,15 @@ func (s *Service) AgentStatusView(ctx context.Context, p Principal, accountID st
 type AgentCard struct {
 	Account domain.AccountView
 	// Current: the caller's current account (the one the limits form edits).
-	Current        bool
-	State          domain.AgentState
-	StateSince     time.Time // as AgentView.StateSince
-	Killed         bool
-	Reconciliation Reconciliation
+	Current    bool
+	State      domain.AgentState
+	StateSince time.Time // as AgentView.StateSince
+	Killed     bool
+	// KillReason, KillDetail and KilledAt: why the kill switch is on, in plain English with the
+	// figures (R102); empty when off or unknown.
+	KillReason, KillDetail string
+	KilledAt               time.Time
+	Reconciliation         Reconciliation
 	// LimitsEditable follows SetRiskLimits' rules for this caller now; LimitsBlocked says
 	// why not ("" when editable).
 	LimitsEditable bool
@@ -222,6 +226,9 @@ func (s *Service) AgentCards(ctx context.Context, p Principal) ([]AgentCard, err
 		c.LimitsEditable = c.LimitsBlocked == ""
 		if killed, err := s.isKilled(ctx, v.ID); killed && err == nil {
 			c.Killed = true
+			if rs, err := s.d.Store.RiskStates().Get(ctx, v.ID); err == nil && rs.State.Killed {
+				c.KillReason, c.KillDetail, c.KilledAt = rs.KillReason, rs.KillDetail, rs.KilledAt
+			}
 		}
 		if why != "" && c.Controls.Start {
 			c.Controls.Start = false

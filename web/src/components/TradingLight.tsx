@@ -17,7 +17,7 @@ export interface AgentLight { light: Light; why: string }
 // now and fetchedAt are browser times; a round's age comes from the server's clock (ageSeconds)
 // plus the time since the cards were fetched, so a wrong browser clock does not matter.
 export function agentLight(c: AgentCard, now: number, fetchedAt = now): AgentLight {
-  if (c.killed) return { light: "kill", why: "the kill switch is on: no new orders" };
+  if (c.killed) return { light: "kill", why: "the kill switch is on: no new orders. " + (c.killReason ?? "No reason was recorded.") };
   if (c.state !== "running") return { light: "stopped", why: c.state === "paused" ? "paused" : "stopped" };
   const r = c.lastRound;
   if (!r) return { light: "waiting", why: "running; no round yet since the server started (one every 5 minutes)" };
@@ -120,6 +120,7 @@ function AgentRow({ c, now, fetchedAt }: { c: AgentCard; now: number; fetchedAt:
         <span className="small fw-semibold">{LABEL[light]}</span>
       </div>
       <div className="small">{why}</div>
+      {c.killed && c.killDetail && <div className="small mt-1" data-testid="kill-detail">{c.killDetail}</div>}
       <dl className="small mb-0 mt-1 trading-facts">
         <dt>Agent</dt>
         <dd>{c.state}{c.stateSince ? ` for ${durationText(now - new Date(c.stateSince).getTime())}` : ""}</dd>

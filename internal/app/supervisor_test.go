@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -339,7 +340,7 @@ func TestSuperviseKillClosesLosingLongs(t *testing.T) {
 	for i := range x.b.Positions {
 		x.b.Positions[i].UnrealisedPnL = -500
 	}
-	if err := x.svc.trip(x.ctx, x.a, "test"); err != nil {
+	if err := x.svc.trip(x.ctx, x.a, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	rep := x.supervise(t)
@@ -418,6 +419,14 @@ func TestSuperviseDrawdownKills(t *testing.T) {
 	}
 	if st, _ := x.store.RiskStates().Get(x.ctx, x.a.ID); !st.State.Killed || st.KillReason == "" || st.KilledAt.IsZero() {
 		t.Fatalf("kill not persisted: %+v", st)
+	}
+	// R102: the reason and the facts in plain English, with what the highest value held
+	if st, _ := x.store.RiskStates().Get(x.ctx, x.a.ID); !strings.HasPrefix(st.KillReason, "Drawdown limit: the account value fell ") ||
+		!strings.Contains(st.KillDetail, "Highest value, at 15:00 UTC on 23 Nov 2026: cash ") || !strings.Contains(st.KillDetail, "The cash is ") {
+		t.Fatalf("kill explanation:\n%s\n%s", st.KillReason, st.KillDetail)
+	}
+	if cs, err := x.svc.AgentCards(x.ctx, x.admin); err != nil || len(cs) == 0 || cs[0].KillDetail == "" || cs[0].KilledAt.IsZero() {
+		t.Fatalf("cards = %+v %v", cs, err)
 	}
 	if x.svc.agentState(x.ctx, x.a.ID) != domain.AgentKilled || !slices.Contains(x.eventKinds(t), "agent.killed") {
 		t.Fatal("agent state or event missing")
@@ -502,7 +511,7 @@ func TestSuperviseCancelsStalePendingOrders(t *testing.T) {
 	if rep := y.supervise(t); rep.Cancelled != 0 {
 		t.Fatalf("young order cancelled: %+v", rep)
 	}
-	if err := y.svc.trip(y.ctx, y.a, "test"); err != nil {
+	if err := y.svc.trip(y.ctx, y.a, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	if rep := y.supervise(t); rep.Cancelled != 1 || y.b.CancelRequests[0] == young.RequestID {

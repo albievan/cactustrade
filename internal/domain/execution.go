@@ -45,11 +45,31 @@ type AccountRiskState struct {
 	AccountID  string
 	State      RiskState
 	KillReason string
+	// KillDetail is the kill's explanation in plain English with the figures it saw (R102);
+	// empty for a manual kill or one from before R102.
+	KillDetail string
 	KilledAt   time.Time // zero unless killed
-	UpdatedAt  time.Time
+	// HighWaterAt is when the high-water mark was last raised, HighWaterCash and
+	// HighWaterPending what the account value held then in cash and in pending orders (the
+	// open positions are the rest). Zero when unknown (R102). Facts for a drawdown kill.
+	HighWaterAt      time.Time
+	HighWaterCash    Cents
+	HighWaterPending Cents
+	UpdatedAt        time.Time
 	// Version is the stored version this state was read at (0 = never stored). A write with
 	// a stale version fails with ErrConflict, so a kill is never overwritten by an older read.
 	Version int64
+}
+
+// HighSplit is what the account value at the high-water mark was made of (valid only when
+// HighWaterAt is set).
+func (s AccountRiskState) HighSplit() EquitySplit {
+	return SplitOf(s.State.HighWaterMark, s.HighWaterCash, s.HighWaterPending)
+}
+
+// MarkHighWater records when the high-water mark was raised to equity and what it held.
+func (s *AccountRiskState) MarkHighWater(at time.Time, split EquitySplit) {
+	s.HighWaterAt, s.HighWaterCash, s.HighWaterPending = at.UTC(), split.Cash, split.Pending
 }
 
 // InstrumentBlock keeps the agent from entering an instrument on one account (e.g. after a

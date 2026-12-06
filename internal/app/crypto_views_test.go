@@ -173,7 +173,7 @@ func TestAgentCardsCrypto(t *testing.T) {
 		t.Fatalf("API key = %+v", c)
 	}
 	// the account's kill switch is shown as well
-	if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+	if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := missingCodes(ae.cryptoCard(t, ae.admin, ae.a.ID).Crypto.Missing); !slices.Equal(got, []CryptoMissing{CryptoMissingKill, CryptoMissingKilled}) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -203,9 +204,8 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		case err != nil:
 			rep.fail("storing the risk state: %v", err)
 		case !rep.Killed && domain.DrawdownBreached(pf.Equity(), st.State, l):
-			why := fmt.Sprintf("drawdown limit: the account equity $%s (every position, also those not opened by cactusTrade) is $%s below the high-water mark $%s (limit %d bp)",
-				pf.Equity(), st.State.HighWaterMark-pf.Equity(), st.State.HighWaterMark, l.Drawdown)
-			announce, err := s.tripQuietly(ctx, a, why)
+			t := drawdownTrip(now, "USD", pf.Split(), st, l)
+			announce, err := s.tripQuietly(ctx, a, t.Reason(), t.Detail())
 			defer announce() // a gate disarm is announced after this pass's exits (review minor 4)
 			if err != nil {
 				rep.fail("persisting the kill: %v", err)
@@ -519,6 +519,9 @@ func (s *Service) observe(ctx context.Context, a domain.Account, pf domain.Portf
 		if next.State == cur.State {
 			return cur, nil
 		}
+		if next.State.HighWaterMark > cur.State.HighWaterMark {
+			next.MarkHighWater(now, pf.Split()) // the facts a drawdown kill explains itself with (R102)
+		}
 		next.UpdatedAt = now.UTC()
 		saved, err := s.d.Store.RiskStates().Put(ctx, next)
 		if errors.Is(err, domain.ErrConflict) {
@@ -537,6 +540,15 @@ func (s *Service) observe(ctx context.Context, a domain.Account, pf domain.Portf
 	return domain.AccountRiskState{}, fmt.Errorf("app.observe: the risk state kept changing: %w", domain.ErrConflict)
 }
 
+// drawdownTrip is what a drawdown kill saw at now: the account value split, the high-water
+// mark and when it was raised and what it held then (R102).
+func drawdownTrip(now time.Time, currency string, split domain.EquitySplit, rs domain.AccountRiskState, l domain.RiskLimits) domain.DrawdownTrip {
+	return domain.DrawdownTrip{
+		At: now, Currency: currency, Now: split, HighWater: rs.State.HighWaterMark,
+		HighWaterAt: rs.HighWaterAt, HighSplit: rs.HighSplit(), Limit: l.Drawdown,
+	}
+}
+
 // killEffect says what a kill does and does not do (OD1, PLAN 4.9-x): it is part of every
 // kill event, because the supervisor watches the equity of every eToro demo account with keys,
 // including positions cactusTrade did not open.
@@ -547,19 +559,19 @@ const killEffect = "New entries are stopped. Only the positions cactusTrade open
 // account's control lock and calls tripLocked. Closing the positions and cancelling the
 // orders follows in the caller (the supervisor does it in the same pass, and on every later
 // pass while killed).
-func (s *Service) trip(ctx context.Context, a domain.Account, why string) error {
-	announce, err := s.tripQuietly(ctx, a, why)
+func (s *Service) trip(ctx context.Context, a domain.Account, why, detail string) error {
+	announce, err := s.tripQuietly(ctx, a, why, detail)
 	announce()
 	return err
 }
 
 // tripQuietly is trip leaving the gate disarm's announcement (never nil) to the caller, which
 // runs it after its exit work (the supervisor: at the end of the pass).
-func (s *Service) tripQuietly(ctx context.Context, a domain.Account, why string) (func(), error) {
+func (s *Service) tripQuietly(ctx context.Context, a domain.Account, why, detail string) (func(), error) {
 	l := s.rt.agent(a.ID)
 	l.ctl.Lock()
 	defer l.ctl.Unlock()
-	_, announce, err := s.tripLocked(ctx, a, Principal{}, why)
+	_, announce, err := s.tripLocked(ctx, a, Principal{}, why, detail)
 	return announce, err
 }
 
@@ -569,13 +581,13 @@ func (s *Service) tripQuietly(ctx context.Context, a domain.Account, why string)
 // audited and announced. already reports that the switch was on before (nothing is announced
 // again). announce (never nil) sends the gate disarm's event and e-mails: the caller runs it
 // after its exit work (review minor 4).
-func (s *Service) tripLocked(ctx context.Context, a domain.Account, p Principal, why string) (already bool, announce func(), err error) {
-	already, err = s.storeKillLocked(ctx, a, why)
+func (s *Service) tripLocked(ctx context.Context, a domain.Account, p Principal, why, detail string) (already bool, announce func(), err error) {
+	already, err = s.storeKillLocked(ctx, a, why, detail)
 	announce = s.disarmIfArmedQuietly(ctx, a, p, domain.DisarmKill+": "+why) // OD24
 	if already && err == nil {
 		return true, announce, nil
 	}
-	s.announceKill(ctx, a, p, why)
+	s.announceKill(ctx, a, p, why, detail)
 	if err != nil {
 		return already, announce, fmt.Errorf("app.trip: %w", err)
 	}
@@ -587,12 +599,12 @@ func (s *Service) tripLocked(ctx context.Context, a domain.Account, p Principal,
 // stays killed) and cancels the running agent tick; the caller holds the account's control
 // lock. It leaves the gate alone (tripLocked disarms it; a failed disarm calls this to make
 // its refusal hold in every process).
-func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why string) (already bool, err error) {
+func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why, detail string) (already bool, err error) {
 	// Latched in memory first: it holds even if neither write below reaches the database
 	// (review m3), until ResetKill.
 	s.rt.latchKill(a.ID)
 	s.rt.clearRealStarts(a.ID) // both agents: a person starts each again after the reset (OD26, 96.19a)
-	already, err = s.persistKill(ctx, a.ID, why, s.d.Clock.Now().UTC())
+	already, err = s.persistKill(ctx, a.ID, why, detail, s.d.Clock.Now().UTC())
 	if serr := s.setAgentState(ctx, a.ID, domain.AgentKilled); serr != nil {
 		err = errors.Join(err, serr)
 		s.publishAgentState(a.ID, domain.AgentKilled) // latched in memory all the same
@@ -607,14 +619,14 @@ func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why str
 }
 
 // announceKill audits a kill and raises its danger event.
-func (s *Service) announceKill(ctx context.Context, a domain.Account, p Principal, why string) {
-	s.audit(ctx, p, "agent.kill", a.ID, why)
-	s.emitFor(ctx, a.ID, p.Username, "agent.killed", domain.SeverityDanger, "Kill switch on "+a.Name, why+". "+killEffect)
+func (s *Service) announceKill(ctx context.Context, a domain.Account, p Principal, why, detail string) {
+	s.audit(ctx, p, "agent.kill", a.ID, cmpOr(detail, why))
+	s.emitFor(ctx, a.ID, p.Username, "agent.killed", domain.SeverityDanger, "Kill switch on "+a.Name, strings.TrimSuffix(cmpOr(detail, why), ".")+". "+killEffect)
 }
 
 // persistKill stores the kill in the account's risk state (versioned, retried on a
 // conflict). already reports that it was stored before.
-func (s *Service) persistKill(ctx context.Context, accountID, why string, now time.Time) (already bool, err error) {
+func (s *Service) persistKill(ctx context.Context, accountID, why, detail string, now time.Time) (already bool, err error) {
 	for range 3 {
 		cur, err := s.d.Store.RiskStates().Get(ctx, accountID)
 		switch {
@@ -626,7 +638,7 @@ func (s *Service) persistKill(ctx context.Context, accountID, why string, now ti
 		if cur.State.Killed {
 			return true, nil
 		}
-		cur.State.Killed, cur.KillReason, cur.KilledAt, cur.UpdatedAt = true, why, now, now
+		cur.State.Killed, cur.KillReason, cur.KillDetail, cur.KilledAt, cur.UpdatedAt = true, why, detail, now, now
 		if _, err = s.d.Store.RiskStates().Put(ctx, cur); !errors.Is(err, domain.ErrConflict) {
 			return false, err
 		}

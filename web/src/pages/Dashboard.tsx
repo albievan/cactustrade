@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ReviewBoard } from "../components/ReviewBoard";
 import { AgentPanel } from "../components/AgentPanel";
+import { KillSwitchNotice } from "../components/KillSwitchNotice";
 import { ActivityLog } from "../components/ActivityLog";
 import { InfoCard } from "../components/InfoCard";
 import { LimitBars, LiveEnded, LivePositions, LiveStats, LiveStatus, OrderFeed, RegimeList } from "../components/LiveCards";
@@ -65,6 +66,7 @@ function LiveDashboard({ account }: { account: Account }) {
         <LiveStatus live={live} />
       </div>
       <LiveEnded reason={live.endedReason} />
+      <KillSwitchNotice />
       <LiveInvestChart accountId={account.id} snapshot={s} />
       <LiveStats snapshot={s} />
       <ActivityLog account={account} live={live} />

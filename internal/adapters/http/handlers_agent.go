@@ -80,6 +80,9 @@ func toAgentPanel(v app.AgentView) AgentPanel {
 	if v.Risk.KillReason != "" {
 		out.KillReason = ptr(v.Risk.KillReason)
 	}
+	if v.Risk.KillDetail != "" {
+		out.KillDetail = ptr(v.Risk.KillDetail)
+	}
 	if !v.Risk.KilledAt.IsZero() {
 		out.KilledAt = ptr(v.Risk.KilledAt)
 	}

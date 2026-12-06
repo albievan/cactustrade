@@ -5604,6 +5604,15 @@ export interface components {
              */
             stateSince?: string;
             killed: boolean;
+            /** @description why the kill switch is on, one line in plain English (absent when off or unknown) */
+            killReason?: string;
+            /** @description the kill's explanation in plain English with the figures it saw (R102) */
+            killDetail?: string;
+            /**
+             * Format: date-time
+             * @description when the kill switch was turned on
+             */
+            killedAt?: string;
             reconciliation: components["schemas"]["Reconciliation"];
             /** @description the caller may change this account's limits now */
             limitsEditable: boolean;
@@ -5709,7 +5718,10 @@ export interface components {
             reconciliation: components["schemas"]["Reconciliation"];
             limits: components["schemas"]["RiskLimits"];
             killed: boolean;
+            /** @description why the kill switch is on, one line in plain English */
             killReason?: string;
+            /** @description the kill's explanation in plain English with the figures it saw (R102; absent for a manual kill or one from before R102) */
+            killDetail?: string;
             /** Format: date-time */
             killedAt?: string;
             /** @description the daily floor was reached: no entries until the next risk day (22:00 UTC) */

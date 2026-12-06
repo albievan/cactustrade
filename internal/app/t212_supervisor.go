@@ -61,10 +61,8 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 		case err != nil:
 			rep.fail("storing the risk state: %v", err)
 		case !rep.Killed && domain.DrawdownBreached(pf.Equity(), st.State, l):
-			why := fmt.Sprintf("drawdown limit: the account equity %s (every position, also those not opened by cactusTrade) is %s below the high-water mark %s (limit %d bp)",
-				domain.FormatMoney(acct.Currency, pf.Equity()), domain.FormatMoney(acct.Currency, st.State.HighWaterMark-pf.Equity()),
-				domain.FormatMoney(acct.Currency, st.State.HighWaterMark), l.Drawdown)
-			if err := s.trip(ctx, a, why); err != nil {
+			t := drawdownTrip(now, acct.Currency, pf.Split(), st, l)
+			if err := s.trip(ctx, a, t.Reason(), t.Detail()); err != nil {
 				rep.fail("persisting the kill: %v", err)
 			}
 			rep.Killed, rep.Tripped = true, true

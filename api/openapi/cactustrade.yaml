@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.23.0
+  version: 0.24.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -6000,6 +6000,9 @@ components:
         state: { $ref: "#/components/schemas/AgentState" }
         stateSince: { type: string, format: date-time, description: "when the agent entered this state; absent when unknown" }
         killed: { type: boolean }
+        killReason: { type: string, description: "why the kill switch is on, one line in plain English (absent when off or unknown)" }
+        killDetail: { type: string, description: "the kill's explanation in plain English with the figures it saw (R102)" }
+        killedAt: { type: string, format: date-time, description: "when the kill switch was turned on" }
         reconciliation: { $ref: "#/components/schemas/Reconciliation" }
         limitsEditable: { type: boolean, description: "the caller may change this account's limits now" }
         limitsBlockedReason: { type: string, description: "why not (absent when editable)" }
@@ -6087,7 +6090,8 @@ components:
         reconciliation: { $ref: "#/components/schemas/Reconciliation" }
         limits: { $ref: "#/components/schemas/RiskLimits" }
         killed: { type: boolean }
-        killReason: { type: string }
+        killReason: { type: string, description: "why the kill switch is on, one line in plain English" }
+        killDetail: { type: string, description: "the kill's explanation in plain English with the figures it saw (R102; absent for a manual kill or one from before R102)" }
         killedAt: { type: string, format: date-time }
         dayStopped: { type: boolean, description: "the daily floor was reached: no entries until the next risk day (22:00 UTC)" }
         riskDay: { type: string, description: "the risk day of the stored figures (empty = none yet)" }

@@ -44,7 +44,7 @@ func TestStartAgentMissing(t *testing.T) {
 			_ = ae.sec.Delete(ae.ctx, u)
 		}, domain.MissingAccountKeys, domain.ErrCredentialsMissing, true, false},
 		{"killed", func(t *testing.T, ae *agentEnv) {
-			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
+			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", "", ae.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, domain.MissingKillReset, domain.ErrConflict, true, false},
@@ -104,7 +104,7 @@ func TestMissingRefusals(t *testing.T) {
 	}{
 		{"pause while killed", func(t *testing.T) error {
 			ae := newAgentEnv(t)
-			if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 			_, err := ae.svc.PauseAgent(ae.ctx, ae.admin, ae.a.ID)
@@ -208,7 +208,7 @@ func TestAgentStatusViewMissing(t *testing.T) {
 			_ = ae.sec.Delete(ae.ctx, u)
 		}, []domain.Missing{domain.MissingAccountKeys}},
 		{"killed", false, func(t *testing.T, ae *agentEnv) {
-			if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 		}, []domain.Missing{domain.MissingKillReset}},
@@ -240,7 +240,7 @@ func TestAgentStatusViewMissing(t *testing.T) {
 		{"several, in StartAgent's order", true, func(t *testing.T, ae *agentEnv) {
 			ae.limits(t, func(l *domain.RiskLimits) { l.TradingBudget = 0 })
 			ae.svc.setReconciled(ae.ctx, ae.a, false, "test")
-			if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 		}, []domain.Missing{domain.MissingKillReset, domain.MissingTradingBudget, domain.MissingReconcile}},
@@ -315,7 +315,7 @@ func TestAgentStatusViewMissingCanFix(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = ae.store.Settings().Set(ae.ctx, settingLLMProfiles, "garbage", ae.clock.Now())
-			if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 			v, err := ae.svc.AgentStatusView(ae.ctx, tt.who(t, ae), ae.a.ID)

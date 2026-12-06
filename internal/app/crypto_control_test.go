@@ -137,7 +137,7 @@ func TestCryptoAgentControl(t *testing.T) {
 			}
 		}, domain.ErrRealModeGated, "CACTUSTRADE_REAL_TRADING"},
 		{"account killed", func(t *testing.T, ae *agentEnv) {
-			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
+			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", "", ae.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, domain.ErrConflict, "kill switch"},
@@ -544,7 +544,7 @@ func TestAccountKillStopsBoth(t *testing.T) {
 	t.Run("drawdown trip, crypto paused", func(t *testing.T) {
 		ae := newAgentEnv(t)
 		ae.setCryptoAgent(t, domain.AgentPaused)
-		if err := ae.svc.trip(ae.ctx, ae.a, "drawdown"); err != nil {
+		if err := ae.svc.trip(ae.ctx, ae.a, "drawdown", ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := ae.svc.agentStateOf(ae.ctx, ae.a.ID, domain.AgentCrypto); got != domain.AgentStopped {

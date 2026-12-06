@@ -101,6 +101,9 @@ func platformOf(p domain.Platform) string {
 
 const maxReason = 500
 
+// maxKillDetail is the size of risk_state.kill_detail (R102).
+const maxKillDetail = 2000
+
 func (r orders) Create(ctx context.Context, o domain.Order) error {
 	ok, err := accountExists(ctx, r.db, o.AccountID)
 	if err != nil {
@@ -341,14 +344,16 @@ type riskStates struct{ db *sql.DB }
 func (r riskStates) Get(ctx context.Context, accountID string) (domain.AccountRiskState, error) {
 	var s domain.AccountRiskState
 	var day string
-	var sod, hwm, stopped, killed, killedAt, updated int64
-	err := r.db.QueryRowContext(ctx, "SELECT account_id, risk_day, start_of_day_equity, high_water_mark, day_stopped, killed, kill_reason, killed_at, version, updated_at "+
-		"FROM risk_state WHERE account_id = ?", accountID).Scan(&s.AccountID, &day, &sod, &hwm, &stopped, &killed, &s.KillReason, &killedAt, &s.Version, &updated)
+	var sod, hwm, stopped, killed, killedAt, updated, hwAt, hwCash, hwPending int64
+	err := r.db.QueryRowContext(ctx, "SELECT account_id, risk_day, start_of_day_equity, high_water_mark, day_stopped, killed, kill_reason, killed_at, version, updated_at, "+
+		"high_water_at, high_water_cash, high_water_pending, kill_detail FROM risk_state WHERE account_id = ?", accountID).Scan(&s.AccountID, &day, &sod, &hwm, &stopped, &killed,
+		&s.KillReason, &killedAt, &s.Version, &updated, &hwAt, &hwCash, &hwPending, &s.KillDetail)
 	if err != nil {
 		return domain.AccountRiskState{}, fmt.Errorf("riskStates.Get: %w", notFound(err))
 	}
 	s.State = domain.RiskState{Day: domain.RiskDate(day), StartOfDayEquity: domain.Cents(sod), HighWaterMark: domain.Cents(hwm), DayStopped: stopped != 0, Killed: killed != 0}
 	s.KilledAt, s.UpdatedAt = fromUSZ(killedAt), fromUS(updated)
+	s.HighWaterAt, s.HighWaterCash, s.HighWaterPending = fromUSZ(hwAt), domain.Cents(hwCash), domain.Cents(hwPending)
 	return s, nil
 }
 
@@ -359,6 +364,7 @@ func (r riskStates) Put(ctx context.Context, s domain.AccountRiskState) (domain.
 	vals := []any{
 		string(st.Day), int64(st.StartOfDayEquity), int64(st.HighWaterMark), b2i(st.DayStopped), b2i(st.Killed),
 		clip(s.KillReason, maxReason), usZ(s.KilledAt), us(s.UpdatedAt),
+		usZ(s.HighWaterAt), int64(s.HighWaterCash), int64(s.HighWaterPending), clip(s.KillDetail, maxKillDetail),
 	}
 	if s.Version == 0 {
 		ok, err := accountExists(ctx, r.db, s.AccountID)
@@ -368,8 +374,8 @@ func (r riskStates) Put(ctx context.Context, s domain.AccountRiskState) (domain.
 		if !ok {
 			return domain.AccountRiskState{}, fmt.Errorf("riskStates.Put: account %s: %w", s.AccountID, domain.ErrNotFound)
 		}
-		_, err = r.db.ExecContext(ctx, "INSERT INTO risk_state (risk_day, start_of_day_equity, high_water_mark, day_stopped, killed, kill_reason, killed_at, updated_at, account_id, version) "+
-			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", append(vals, s.AccountID)...)
+		_, err = r.db.ExecContext(ctx, "INSERT INTO risk_state (risk_day, start_of_day_equity, high_water_mark, day_stopped, killed, kill_reason, killed_at, updated_at, "+
+			"high_water_at, high_water_cash, high_water_pending, kill_detail, account_id, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", append(vals, s.AccountID)...)
 		if isDuplicate(err) {
 			return domain.AccountRiskState{}, fmt.Errorf("riskStates.Put: stored by someone else: %w", domain.ErrConflict)
 		}
@@ -378,7 +384,8 @@ func (r riskStates) Put(ctx context.Context, s domain.AccountRiskState) (domain.
 		}
 	} else {
 		res, err := r.db.ExecContext(ctx, "UPDATE risk_state SET risk_day = ?, start_of_day_equity = ?, high_water_mark = ?, day_stopped = ?, killed = ?, "+
-			"kill_reason = ?, killed_at = ?, updated_at = ?, version = version + 1 WHERE account_id = ? AND version = ?", append(vals, s.AccountID, s.Version)...)
+			"kill_reason = ?, killed_at = ?, updated_at = ?, high_water_at = ?, high_water_cash = ?, high_water_pending = ?, kill_detail = ?, "+
+			"version = version + 1 WHERE account_id = ? AND version = ?", append(vals, s.AccountID, s.Version)...)
 		if err := mustAffect(res, err); errors.Is(err, domain.ErrNotFound) {
 			return domain.AccountRiskState{}, fmt.Errorf("riskStates.Put: version %d is stale: %w", s.Version, domain.ErrConflict)
 		} else if err != nil {

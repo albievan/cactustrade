@@ -417,12 +417,12 @@ func TestAgentTickRefusals(t *testing.T) {
 		{name: "stopped", setup: func(t *testing.T, ae *agentEnv) { ae.setAgent(t, domain.AgentStopped) }, skip: "the agent is stopped"},
 		{name: "paused", setup: func(t *testing.T, ae *agentEnv) { ae.setAgent(t, domain.AgentPaused) }, skip: "the agent is paused"},
 		{name: "killed", setup: func(t *testing.T, ae *agentEnv) {
-			if err := ae.svc.trip(ae.ctx, ae.a, "test"); err != nil {
+			if err := ae.svc.trip(ae.ctx, ae.a, "test", ""); err != nil {
 				t.Fatal(err)
 			}
 		}, skip: "the agent is killed"},
 		{name: "kill switch in the risk state only", setup: func(t *testing.T, ae *agentEnv) {
-			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
+			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", "", ae.clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}, skip: "the kill switch is on"},
@@ -623,6 +623,13 @@ func TestAgentTickDrawdownKills(t *testing.T) {
 	i := slices.IndexFunc(es, func(e domain.Event) bool { return e.Kind == "agent.killed" })
 	if i < 0 || !strings.Contains(es[i].Detail, "positions opened outside cactusTrade are left alone") {
 		t.Fatalf("kill event = %+v", es)
+	}
+	// R102: the round's kill carries its plain-English facts too (the mark was raised before R102: no
+	// claim about what it held), in the event and the stored state; nothing is left in the stash
+	if rs, _ := ae.store.RiskStates().Get(ae.ctx, ae.a.ID); !strings.HasPrefix(rs.KillReason, "Drawdown limit: ") ||
+		!strings.Contains(rs.KillDetail, "below its highest value of $2,000,000.00") || strings.Contains(rs.KillDetail, "Highest value, at") ||
+		!strings.Contains(es[i].Detail, rs.KillDetail[:40]) || ae.svc.rt.takeKillDetail(ae.a.ID) != "" {
+		t.Fatalf("kill explanation %q / %q / event %q", rs.KillReason, rs.KillDetail, es[i].Detail)
 	}
 	if tr := ae.tick(t); !strings.Contains(tr.Skipped, "killed") || ae.b.Opens != 0 {
 		t.Fatalf("tick after the kill = %+v", tr)

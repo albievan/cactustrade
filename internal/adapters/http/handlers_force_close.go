@@ -34,6 +34,13 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request) {
 		x.LastRound = toAgentRound(c.LastRound)
 		x.Crypto = toCryptoAgent(c.Crypto)
 		x.LastOrderAt = optTime(c.LastOrderAt)
+		if c.KillReason != "" {
+			x.KillReason = ptr(c.KillReason)
+		}
+		if c.KillDetail != "" {
+			x.KillDetail = ptr(c.KillDetail)
+		}
+		x.KilledAt = optTime(c.KilledAt)
 		out = append(out, x)
 	}
 	writeJSON(w, http.StatusOK, out)

@@ -356,7 +356,7 @@ func (s *Service) Kill(ctx context.Context, p Principal, accountID, reason strin
 	// Once authorized, the kill runs to the end even if the caller goes away (a closed
 	// browser tab must not stop the closes), as force close does.
 	ctx = context.WithoutCancel(ctx)
-	already, announce, terr := s.tripLocked(ctx, v.Account, p, why)
+	already, announce, terr := s.tripLocked(ctx, v.Account, p, why, "")
 	defer announce() // the gate disarm's event and e-mails wait for the flatten (review minor 4)
 	rep.Already = already
 	if terr != nil {
@@ -494,9 +494,9 @@ func (s *Service) ResetKill(ctx context.Context, p Principal, accountID, confirm
 		return AgentStatus{}, fmt.Errorf("app.ResetKill: %w", err)
 	}
 	s.rt.clearKillLatch(v.ID)
-	s.audit(ctx, p, "agent.kill_reset", v.ID, fmt.Sprintf("kill reason %q; high-water mark $%s -> $%s", old.KillReason, old.State.HighWaterMark, eq))
+	s.audit(ctx, p, "agent.kill_reset", v.ID, fmt.Sprintf("kill reason %q; high-water mark $%s -> $%s", old.KillReason, old.State.HighWaterMark, eq.Equity()))
 	s.emitFor(ctx, v.ID, p.Username, "agent.kill_reset", domain.SeverityWarning, "Kill switch reset on "+v.Name,
-		fmt.Sprintf("high-water mark set to the current equity $%s; the agent is stopped until someone starts it", eq))
+		fmt.Sprintf("high-water mark set to the current equity $%s; the agent is stopped until someone starts it", eq.Equity()))
 	return AgentStatus{AccountID: v.ID, State: domain.AgentStopped}, nil
 }
 
@@ -514,7 +514,7 @@ func (s *Service) resetKillable(ctx context.Context, accountID string) error {
 
 // clearKill stores the risk state without the kill and with the high-water mark at equity
 // (versioned, retried on a conflict) and returns the state before.
-func (s *Service) clearKill(ctx context.Context, accountID string, equity domain.Cents) (domain.AccountRiskState, error) {
+func (s *Service) clearKill(ctx context.Context, accountID string, equity domain.EquitySplit) (domain.AccountRiskState, error) {
 	for range 3 {
 		cur, err := s.d.Store.RiskStates().Get(ctx, accountID)
 		switch {
@@ -524,8 +524,10 @@ func (s *Service) clearKill(ctx context.Context, accountID string, equity domain
 			return cur, err
 		}
 		next := cur
-		next.State.Killed, next.KillReason, next.KilledAt = false, "", time.Time{}
-		next.State.HighWaterMark, next.UpdatedAt = equity, s.d.Clock.Now().UTC()
+		next.State.Killed, next.KillReason, next.KillDetail, next.KilledAt = false, "", "", time.Time{}
+		now := s.d.Clock.Now().UTC()
+		next.State.HighWaterMark, next.UpdatedAt = equity.Equity(), now
+		next.MarkHighWater(now, equity)
 		if _, err := s.d.Store.RiskStates().Put(ctx, next); !errors.Is(err, domain.ErrConflict) {
 			return cur, err
 		}

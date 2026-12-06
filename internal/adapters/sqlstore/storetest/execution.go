@@ -295,11 +295,18 @@ func runRiskState(t *testing.T, s ports.Store, acct string, t0 time.Time) {
 	killed.Version = v2.Version
 	killed.State = v2.State
 	killed.State.Killed = true
+	killed.KillDetail = "At 16:50 UTC the account value was $101,711.80 " + strings.Repeat("x", 1_990) // clipped to the column
+	killed.MarkHighWater(t0.Add(time.Second), domain.EquitySplit{Cash: 101_711_80, Pending: 11_967_32})
 	v3, err := rs.Put(ctx, killed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	g, _ := rs.Get(ctx, acct)
+	if len(g.KillDetail) != 2_000 || !strings.HasPrefix(g.KillDetail, "At 16:50 UTC") || !g.HighWaterAt.Equal(t0.Add(time.Second)) ||
+		g.HighWaterCash != 101_711_80 || g.HighWaterPending != 11_967_32 {
+		t.Fatalf("kill detail and high-water facts = %q %v %s %s", g.KillDetail[:min(40, len(g.KillDetail))], g.HighWaterAt, g.HighWaterCash, g.HighWaterPending)
+	}
+	v3.KillDetail = g.KillDetail
 	if g != v3 || !g.State.Killed || !g.State.DayStopped || g.KillReason != "drawdown" || !g.KilledAt.Equal(killed.KilledAt) || g.Version != 3 {
 		t.Fatalf("after kill = %+v", g)
 	}

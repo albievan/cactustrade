@@ -1818,7 +1818,16 @@ type AgentCard struct {
 
 	// Current the caller's current account (the limits form edits it)
 	Current bool `json:"current"`
-	Killed  bool `json:"killed"`
+
+	// KillDetail the kill's explanation in plain English with the figures it saw (R102)
+	KillDetail *string `json:"killDetail,omitempty"`
+
+	// KillReason why the kill switch is on, one line in plain English (absent when off or unknown)
+	KillReason *string `json:"killReason,omitempty"`
+	Killed     bool    `json:"killed"`
+
+	// KilledAt when the kill switch was turned on
+	KilledAt *time.Time `json:"killedAt,omitempty"`
 
 	// LastOrderAt when cactusTrade created its newest order on the account (absent: none)
 	LastOrderAt *time.Time `json:"lastOrderAt,omitempty"`
@@ -1910,10 +1919,15 @@ type AgentPanel struct {
 	Flatten     []FlattenTime `json:"flatten"`
 
 	// HighWaterMarkCents US dollars in cents (the eToro account currency is USD)
-	HighWaterMarkCents Cents      `json:"highWaterMarkCents"`
-	KillReason         *string    `json:"killReason,omitempty"`
-	Killed             bool       `json:"killed"`
-	KilledAt           *time.Time `json:"killedAt,omitempty"`
+	HighWaterMarkCents Cents `json:"highWaterMarkCents"`
+
+	// KillDetail the kill's explanation in plain English with the figures it saw (R102; absent for a manual kill or one from before R102)
+	KillDetail *string `json:"killDetail,omitempty"`
+
+	// KillReason why the kill switch is on, one line in plain English
+	KillReason *string    `json:"killReason,omitempty"`
+	Killed     bool       `json:"killed"`
+	KilledAt   *time.Time `json:"killedAt,omitempty"`
 
 	// Lease Who may send orders for the account (one process at a time)
 	Lease  AgentLease `json:"lease"`

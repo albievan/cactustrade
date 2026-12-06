@@ -574,12 +574,12 @@ func (s *Service) disarmQuietly(ctx context.Context, a domain.Account, p Princip
 		s.audit(ctx, p, "real.disarm_failed", a.ID, why)
 		if !s.rt.killLatched(a.ID) { // a kill being tripped (tripLocked) is stored by it
 			kwhy := "the real-trading disarm could not be stored (" + why + ")"
-			already, kerr := s.storeKillLocked(ctx, a, kwhy)
+			already, kerr := s.storeKillLocked(ctx, a, kwhy, "")
 			if kerr != nil {
 				err = errors.Join(err, fmt.Errorf("storing the kill: %w", kerr))
 			}
 			if !already || kerr != nil {
-				s.announceKill(ctx, a, p, kwhy)
+				s.announceKill(ctx, a, p, kwhy, "")
 			}
 		}
 		return domain.LockedGate(a.ID), nothing, err

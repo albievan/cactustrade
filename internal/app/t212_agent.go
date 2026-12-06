@@ -419,6 +419,12 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	})
 	dec := domain.AssessEntry(rin)
 	if dec.Kill || !dec.Allowed {
+		if dec.Kill {
+			// The plain-English facts (R102), as on eToro.
+			t := drawdownTrip(now, acct.Currency, rin.Portfolio.Split(), rs, l)
+			s.rt.noteKillDetail(a.ID, t.Detail())
+			dec.Reason = t.Reason()
+		}
 		it.fail(StepRisk, "%s", dec.Reason)
 		dl.d.Risk = domain.DecisionRisk{Reason: dec.Reason}
 		dl.end(domain.DecisionRejectedRisk, "")
@@ -539,33 +545,33 @@ func (s *Service) t212Startable(ctx context.Context, a domain.Account) error {
 
 // resetEquity is the equity a kill reset takes as the new high-water mark: eToro's portfolio,
 // or the Trading 212 practice account as the risk engine weighs it.
-func (s *Service) resetEquity(ctx context.Context, v domain.AccountView) (domain.Cents, error) {
-	var eq domain.Cents
+func (s *Service) resetEquity(ctx context.Context, v domain.AccountView) (domain.EquitySplit, error) {
+	var eq domain.EquitySplit
 	if v.T212Trading() {
 		if err := s.needT212(); err != nil {
-			return 0, err
+			return eq, err
 		}
 		acct, err := s.d.T212.Account(ports.WithAccount(ctx, v.Account))
 		if err != nil {
-			return 0, fmt.Errorf("app.ResetKill: reading the equity for the new high-water mark: %w", err)
+			return eq, fmt.Errorf("app.ResetKill: reading the equity for the new high-water mark: %w", err)
 		}
 		pf, err := s.t212Portfolio(ctx, v.Account, acct)
 		if err != nil {
-			return 0, fmt.Errorf("app.ResetKill: %w", err)
+			return eq, fmt.Errorf("app.ResetKill: %w", err)
 		}
-		eq = pf.Equity()
+		eq = pf.Split()
 	} else {
 		if err := s.needBroker(); err != nil {
-			return 0, err
+			return eq, err
 		}
 		pf, err := s.d.Broker.Portfolio(brokerCtx(ctx, v))
 		if err != nil {
-			return 0, fmt.Errorf("app.ResetKill: reading the equity for the new high-water mark: %w", err)
+			return eq, fmt.Errorf("app.ResetKill: reading the equity for the new high-water mark: %w", err)
 		}
-		eq = pf.Equity()
+		eq = pf.Split()
 	}
-	if eq <= 0 {
-		return 0, fmt.Errorf("app.ResetKill: the account has no equity: %w", domain.ErrConflict)
+	if eq.Equity() <= 0 {
+		return eq, fmt.Errorf("app.ResetKill: the account has no equity: %w", domain.ErrConflict)
 	}
 	return eq, nil
 }

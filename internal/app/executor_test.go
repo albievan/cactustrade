@@ -346,7 +346,7 @@ func TestExecutorRefusals(t *testing.T) {
 		if _, err := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Long), domain.DefaultRiskLimits); err != nil {
 			t.Fatal(err)
 		}
-		if err := x.svc.trip(x.ctx, x.a, "test kill"); err != nil {
+		if err := x.svc.trip(x.ctx, x.a, "test kill", ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Short), domain.DefaultRiskLimits); !errors.Is(err, domain.ErrConflict) {

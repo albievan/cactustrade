@@ -16,7 +16,7 @@ func TestAgentCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	ae.openPosition(t, instNYSE, domain.Long)
-	if err := ae.svc.trip(ae.ctx, realAcct, "test"); err != nil {
+	if err := ae.svc.trip(ae.ctx, realAcct, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 
