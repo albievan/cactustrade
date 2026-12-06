@@ -237,6 +237,16 @@ export function setCsrf(token: string | undefined) {
   }
 }
 
+// A 401 on any call but the sign-in itself means the session is gone (expired, signed out in
+// another tab, server restarted with new keys): the session provider listens and shows the
+// sign-in page instead of pages that keep polling into 401s.
+type SignedOutListener = () => void;
+const signedOutListeners = new Set<SignedOutListener>();
+export function onSignedOut(f: SignedOutListener): () => void {
+  signedOutListeners.add(f);
+  return () => { signedOutListeners.delete(f); };
+}
+
 // keepalive lets a request finish after the page is left (R50: the last view preferences).
 export async function request<T>(method: string, path: string, body?: unknown, opts?: { keepalive?: boolean }): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -250,6 +260,7 @@ export async function request<T>(method: string, path: string, body?: unknown, o
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     ...(opts?.keepalive ? { keepalive: true } : {}),
   });
+  if (res.status === 401 && path !== "/api/v1/auth/login") signedOutListeners.forEach((f) => f());
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown;

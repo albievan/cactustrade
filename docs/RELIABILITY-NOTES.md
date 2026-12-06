@@ -266,5 +266,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
 | 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
-| 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | to look at |
+| 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | done 2026-12-06: a 401 on any call but sign-in shows the sign-in page with "Your session ended" (web/src/lib/session.tsx, api.ts; session.test.tsx); the owner saw it as "Status unknown" in the header |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
