@@ -77,7 +77,7 @@ func toAgentStyle(v app.AgentStyleView) AgentStyle {
 		out.AggressivenessLevels = append(out.AggressivenessLevels, StyleLevelText{Id: StyleLevel(a), Label: levelLabel(string(a)), Summary: a.Summary()})
 	}
 	for _, a := range domain.AutonomyLevels {
-		out.AutonomyLevels = append(out.AutonomyLevels, StyleLevelText{Id: StyleLevel(a), Label: levelLabel(string(a)), Summary: a.Summary()})
+		out.AutonomyLevels = append(out.AutonomyLevels, StyleLevelText{Id: StyleLevel(a), Label: levelLabel(string(a)), Summary: a.SummaryOn(v.Platform)})
 	}
 	if v.EditBlocked != "" {
 		out.EditBlockedReason = ptr(v.EditBlocked)

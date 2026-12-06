@@ -77,9 +77,10 @@ func (s *Service) storeAdapt(ctx context.Context, accountID string, a domain.Agg
 	return s.d.Store.Settings().Set(ctx, adaptKey(accountID), string(b), s.d.Clock.Now().UTC())
 }
 
-// policyOf is the autonomy policy of account a.
+// policyOf is the autonomy policy of account a on its platform (D97: on Trading 212 only the
+// start of a practice agent and the aggressiveness adjustment).
 func (s *Service) policyOf(ctx context.Context, a domain.Account) domain.AutonomyPolicy {
-	return s.autonomyOf(ctx, a.ID).Policy(accountMode(a))
+	return s.autonomyOf(ctx, a.ID).PolicyOn(accountMode(a), a.OnPlatform())
 }
 
 // effectiveAggressiveness is the level the strategy uses for account a: the chosen one, one
@@ -136,6 +137,8 @@ func (s *Service) AutonomyPolicy(ctx context.Context, accountID string) (domain.
 // AgentStyleView is the current account's aggressiveness and autonomy.
 type AgentStyleView struct {
 	AccountID string
+	// Platform is the account's platform (the autonomy levels read differently on Trading 212).
+	Platform domain.Platform
 	// Aggressiveness is the owner's choice; Effective what the strategy uses now (lower when
 	// full autonomy stepped it down after a daily-loss day).
 	Aggressiveness domain.Aggressiveness
@@ -148,9 +151,10 @@ type AgentStyleView struct {
 }
 
 // AgentStyle returns the current account's aggressiveness and autonomy (view) and whether
-// the caller may change them now (the rules of SetRiskLimits).
+// the caller may change them now (the rules of SetRiskLimits): an eToro account or a Trading
+// 212 practice account (D97; a real Trading 212 account stays view-only, D41 g).
 func (s *Service) AgentStyle(ctx context.Context, p Principal) (AgentStyleView, error) {
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
 	if err != nil {
 		return AgentStyleView{}, err
 	}
@@ -159,7 +163,7 @@ func (s *Service) AgentStyle(ctx context.Context, p Principal) (AgentStyleView, 
 
 func (s *Service) styleView(ctx context.Context, p Principal, v domain.AccountView) AgentStyleView {
 	out := AgentStyleView{
-		AccountID: v.ID, Aggressiveness: s.aggressivenessOf(ctx, v.ID), Effective: s.effectiveAggressiveness(ctx, v.Account),
+		AccountID: v.ID, Platform: v.OnPlatform(), Aggressiveness: s.aggressivenessOf(ctx, v.ID), Effective: s.effectiveAggressiveness(ctx, v.Account),
 		Autonomy: s.autonomyOf(ctx, v.ID), Policy: s.policyOf(ctx, v.Account), EditBlocked: s.limitsEditBlocked(ctx, p, v),
 	}
 	out.CanEdit = out.EditBlocked == ""
@@ -169,9 +173,10 @@ func (s *Service) styleView(ctx context.Context, p Principal, v domain.AccountVi
 // SetAgentStyle changes the current account's aggressiveness and/or autonomy ("" = keep). The
 // same rules as SetRiskLimits: the account's owner, in a web session, with the agent stopped
 // and no kill switch on, checked again under the agent's control lock. A change resets full
-// autonomy's adjustment of the aggressiveness. Audited, with an event.
+// autonomy's adjustment of the aggressiveness. Audited, with an event. An eToro account or a
+// Trading 212 practice account (D97).
 func (s *Service) SetAgentStyle(ctx context.Context, p Principal, aggr domain.Aggressiveness, aut domain.Autonomy) (AgentStyleView, error) {
-	v, err := s.account(ctx, p, "", domain.AccessOwner)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessOwner)
 	if err != nil {
 		return AgentStyleView{}, err
 	}
@@ -211,9 +216,10 @@ func (s *Service) SetAgentStyle(ctx context.Context, p Principal, aggr domain.Ag
 	return s.styleView(ctx, p, v), nil
 }
 
-// presetOf names the preset limits l of account a match, or domain.PresetCustom.
+// presetOf names the preset limits l of account a match on its platform, or
+// domain.PresetCustom.
 func presetOf(a domain.Account, l domain.RiskLimits) domain.RiskPreset {
-	return domain.MatchPreset(l, accountMode(a))
+	return domain.MatchPresetOn(l, accountMode(a), a.OnPlatform())
 }
 
 // RiskPresetView is one preset as an account in a given mode would get it.
@@ -234,16 +240,17 @@ type RiskPresetList struct {
 }
 
 // RiskPresets lists the risk presets for the current account (view): on a real-money account
-// each is capped at domain.RealCeilings.
+// each is capped at domain.RealCeilings; on a Trading 212 practice account (D97) each has no
+// shorts and no crypto (domain.PresetOn).
 func (s *Service) RiskPresets(ctx context.Context, p Principal) (RiskPresetList, error) {
-	v, err := s.account(ctx, p, "", domain.AccessView)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
 	if err != nil {
 		return RiskPresetList{}, err
 	}
 	m := accountMode(v.Account)
-	out := RiskPresetList{Current: domain.MatchPreset(s.riskLimitsFor(ctx, v.Account), m), Clamped: m == domain.ModeReal}
+	out := RiskPresetList{Current: presetOf(v.Account, s.riskLimitsFor(ctx, v.Account)), Clamped: m == domain.ModeReal}
 	for _, pr := range domain.RiskPresets {
-		l, _ := domain.PresetFor(pr, m)
+		l, _ := domain.PresetOn(pr, m, v.OnPlatform())
 		out.Presets = append(out.Presets, RiskPresetView{Preset: pr, Label: pr.Label(), Summary: l.Summary(), Limits: l})
 	}
 	return out, nil
@@ -252,13 +259,15 @@ func (s *Service) RiskPresets(ctx context.Context, p Principal) (RiskPresetList,
 // ApplyRiskPreset sets the current account's limits to a preset (domain.ApplyPreset: the
 // budget is kept, the windows before the close never shortened) through SetRiskLimits, so
 // every rule of a change of limits applies: owner, web session, agent stopped, no kill, the
-// real ceilings, the budget against equity, and a raise disarms an armed real account.
+// real ceilings, the budget against equity, and a raise disarms an armed real account. On a
+// Trading 212 practice account (D97) the preset sets no shorts and no crypto and keeps the
+// minimum order value and the fractional switch (domain.ApplyPresetOn).
 func (s *Service) ApplyRiskPreset(ctx context.Context, p Principal, preset domain.RiskPreset) (domain.RiskLimits, error) {
-	v, err := s.account(ctx, p, "", domain.AccessOwner)
+	v, err := s.agentAccount(ctx, p, "", domain.AccessOwner)
 	if err != nil {
 		return domain.RiskLimits{}, err
 	}
-	next, err := domain.ApplyPreset(s.riskLimitsFor(ctx, v.Account), preset, accountMode(v.Account))
+	next, err := domain.ApplyPresetOn(s.riskLimitsFor(ctx, v.Account), preset, accountMode(v.Account), v.OnPlatform())
 	if err != nil {
 		return domain.RiskLimits{}, err
 	}

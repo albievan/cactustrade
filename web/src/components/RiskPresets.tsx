@@ -10,8 +10,10 @@ function pct(bp: number): string {
   return `${bp / 100} %`;
 }
 
-export function RiskPresets({ canEdit, edited, current: stored, reloadKey, onApplied }: {
+export function RiskPresets({ canEdit, edited, current: stored, longOnly = false, reloadKey, onApplied }: {
   canEdit: boolean;
+  // longOnly: a Trading 212 account (D97): no shorts and no crypto there, so neither is shown.
+  longOnly?: boolean;
   // edited: the form below was changed by hand and not saved yet (shown as Custom).
   edited: boolean;
   // current: the preset the stored limits match, as the server last said (after a save).
@@ -50,8 +52,11 @@ export function RiskPresets({ canEdit, edited, current: stored, reloadKey, onApp
             title={`${p.label}: ${p.summary}`} aria-label={`${p.label} preset: ${p.summary}`} onClick={() => void apply(p.id)}>
             <span className="fw-semibold d-block">{p.label}</span>
             <span className="small d-block">
-              day loss {pct(p.dailyLossBp)} · kill at −{pct(p.drawdownBp)} · ≤ {pct(p.maxPositionBp)} a share · ≤ {p.maxOpenPositions} positions · {p.maxShortBp > 0 ? `shorts ≤ ${pct(p.maxShortBp)}` : "no shorts"}
-              {" · "}{(p.maxCryptoBp ?? 0) > 0 ? `crypto ≤ ${pct(p.maxCryptoBp ?? 0)}` : "no crypto"}
+              day loss {pct(p.dailyLossBp)} · kill at −{pct(p.drawdownBp)} · ≤ {pct(p.maxPositionBp)} a share · ≤ {p.maxOpenPositions} positions
+              {!longOnly && <>
+                {" · "}{p.maxShortBp > 0 ? `shorts ≤ ${pct(p.maxShortBp)}` : "no shorts"}
+                {" · "}{(p.maxCryptoBp ?? 0) > 0 ? `crypto ≤ ${pct(p.maxCryptoBp ?? 0)}` : "no crypto"}
+              </>}
             </span>
           </button>
         ))}
@@ -65,6 +70,7 @@ export function RiskPresets({ canEdit, edited, current: stored, reloadKey, onApp
       <p className="small text-secondary mt-2 mb-0" aria-live="polite">
         {active ? <><strong>{active.label}</strong>: {active.summary}.</> : "Custom: the limits below were set by hand."}
         {" "}A preset keeps your trading budget and never shortens the time before the close.
+        {longOnly && " On Trading 212 every preset buys only (long, the share itself); the minimum order value is kept."}
         {list.clamped && " On this real-money account every preset is capped at the real-money ceilings."}
       </p>
       <ProblemAlert error={error} className="py-2 small mt-2" />

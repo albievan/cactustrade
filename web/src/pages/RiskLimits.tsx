@@ -189,7 +189,7 @@ export function RiskLimits() {
         </p>
       )}
       {agents}
-      <AgentStylePanel reloadKey={`${accountId}-${agentState}`} />
+      <AgentStylePanel reloadKey={`${accountId}-${agentState}`} longOnly={t212} />
       <LongExitLever reloadKey={accountId ?? ""} />
       {/* R96 (D92): crypto is eToro only; on Trading 212 there is no lever */}
       {!t212 && <CryptoLever reloadKey={`${accountId}-${agentState}`} />}
@@ -222,10 +222,11 @@ export function RiskLimits() {
         </div>
       )}
       {!t212 && <TradeMinimums reloadKey={`${accountId}-${agentState}`} onApproved={() => { loadLimits(); setSaved(true); }} />}
-      {!t212 && <RiskPresets canEdit={editable} edited={edited} current={preset} reloadKey={`${accountId}-${agentState}`} onApplied={(v) => {
+      {/* D97: the presets serve Trading 212 too (no shorts, no crypto there) */}
+      <RiskPresets canEdit={editable} edited={edited} current={preset} longOnly={t212} reloadKey={`${accountId}-${agentState}`} onApplied={(v) => {
         const next = limitsOf(v);
         setL(next); setPreset(v.preset); setBudget(toUnits(next.tradingBudgetCents, cur)); setEdited(false); setSaved(true); setError(null);
-      }} />}
+      }} />
       <form onSubmit={save} className="card"><div className="card-body row g-4">
         <div className="col-md-6 col-xl-4">
           <label className="form-label fw-semibold" htmlFor="budget">Trading budget</label>

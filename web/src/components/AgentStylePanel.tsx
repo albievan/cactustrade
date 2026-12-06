@@ -19,7 +19,12 @@ const heading: Record<Kind, { title: string; help: string }> = {
   },
 };
 
-export function AgentStylePanel({ reloadKey }: { reloadKey: string }) {
+const t212AutonomyHelp =
+  "How much cactusTrade does by itself on this Trading 212 practice account: at full, starting the agent at the market open and easing the aggressiveness after a bad day. Shares are only ever the ones you matched and confirmed.";
+
+// longOnly: a Trading 212 practice account (D97): no shorts, no scanner; the server's level
+// texts already say what autonomy does there.
+export function AgentStylePanel({ reloadKey, longOnly = false }: { reloadKey: string; longOnly?: boolean }) {
   const [style, setStyle] = useState<AgentStyle | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -47,7 +52,7 @@ export function AgentStylePanel({ reloadKey }: { reloadKey: string }) {
     return (
       <div className="col-lg-6">
         <h3 className="h6 mb-1" id={`${kind}-heading`}>{heading[kind].title}</h3>
-        <p className="small text-secondary mb-2">{heading[kind].help}</p>
+        <p className="small text-secondary mb-2">{kind === "autonomy" && longOnly ? t212AutonomyHelp : heading[kind].help}</p>
         <div className="btn-group btn-group-sm mb-2" role="group" aria-labelledby={`${kind}-heading`}>
           {levels.map((l) => (
             <button key={l.id} type="button" disabled={!style.canEdit || busy} aria-pressed={chosen === l.id}
@@ -74,7 +79,7 @@ export function AgentStylePanel({ reloadKey }: { reloadKey: string }) {
         <h2 className="h5" id="style-heading">How the agent trades</h2>
         <p className="small text-secondary">
           Changed like the limits: by the account's owner, while the agent is stopped. Neither choice can change leverage, the
-          cash and budget checks, the short cap, the stops or the close before the end of the session.
+          cash and budget checks, {longOnly ? "buying only (never a short)" : "the short cap"}, the stops or the close before the end of the session.
         </p>
         <div className="row g-4">
           {group("aggressiveness")}
