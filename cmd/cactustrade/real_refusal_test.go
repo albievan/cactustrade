@@ -146,14 +146,14 @@ var modeSites = map[string][]string{
 	},
 	// R28: the style follows the account's mode only to narrow (presets capped, no real auto-start).
 	"internal/app/style.go": {
-		`return s.autonomyOf(ctx, a.ID).Policy(accountMode(a))`, // policyOf: real accounts never start themselves
-		`m := accountMode(v.Account)`,                           // RiskPresets: capped presets (a read)
-		`out := RiskPresetList{Current: domain.MatchPreset(s.riskLimitsFor(ctx, v.Account), m), Clamped: m == domain.ModeReal}`,
-		`next, err := domain.ApplyPreset(s.riskLimitsFor(ctx, v.Account), preset, accountMode(v.Account))`, // capped, then SetRiskLimits' rules
-		`return domain.MatchPreset(l, accountMode(a))`,                                                     // presetOf: the matching preset (a read)
+		`return s.autonomyOf(ctx, a.ID).PolicyOn(accountMode(a), a.OnPlatform())`, // policyOf: real accounts never start themselves
+		`m := accountMode(v.Account)`, // RiskPresets: capped presets (a read)
+		`out := RiskPresetList{Current: presetOf(v.Account, s.riskLimitsFor(ctx, v.Account)), Clamped: m == domain.ModeReal}`,
+		`next, err := domain.ApplyPresetOn(s.riskLimitsFor(ctx, v.Account), preset, accountMode(v.Account), v.OnPlatform())`, // capped, then SetRiskLimits' rules
+		`return domain.MatchPresetOn(l, accountMode(a), a.OnPlatform())`,                                                     // presetOf: the matching preset (a read)
 	},
 	"internal/app/autonomy.go": {
-		`if !a.Tradable() || a.Mode != domain.ModeDemo || !s.policyOf(ctx, a).AutoStart {`, // autoStartAll: demo only (OD26)
+		`if !a.Agentable() || a.Mode != domain.ModeDemo || !s.policyOf(ctx, a).AutoStart {`, // autoStartAll: demo only (OD26); Trading 212 practice only (D97)
 	},
 	"internal/app/market.go":    {`mode := accountMode(v.Account)`}, // TestConnection: reports the mode (a read)
 	"internal/ports/account.go": {`if a.Mode != "" {`},              // log attributes name the mode (PLAN 7.2)

@@ -213,15 +213,17 @@ func (s *Service) tradingDaysBetween(m domain.Market, since, now time.Time) int 
 }
 
 // autoStartAll starts, at the first market open of a trading day, the stopped agent of every
-// eToro demo account with full autonomy (R28). Each account starts at most once per risk
-// day, so an agent the owner stops stays stopped until the next trading day. It never starts
-// a killed, paused or real-money agent (OD26), and starts only what StartAgent would start.
+// eToro demo account and every Trading 212 practice account (D97, Q9) with full autonomy
+// (R28). Each account starts at most once per risk day, so an agent the owner stops stays
+// stopped until the next trading day. It never starts a killed, paused or real-money agent
+// (OD26; a real Trading 212 account is never Agentable, D41 g), and starts only what
+// StartAgent would start.
 func (s *Service) autoStartAll(ctx context.Context, as []domain.Account) {
 	if s.d.Calendar == nil || !s.anyMarketOpen() {
 		return
 	}
 	for _, a := range as {
-		if !a.Tradable() || a.Mode != domain.ModeDemo || !s.policyOf(ctx, a).AutoStart {
+		if !a.Agentable() || a.Mode != domain.ModeDemo || !s.policyOf(ctx, a).AutoStart {
 			continue
 		}
 		s.autoStart(ports.WithAccount(ctx, a), a)
@@ -271,9 +273,13 @@ func (s *Service) autoStart(ctx context.Context, a domain.Account) bool {
 		return false
 	}
 	l := s.riskLimits(ctx, a.ID)
-	s.audit(ctx, Principal{Username: "autonomy"}, "agent.auto_start", a.ID, "full autonomy, trading budget $"+l.TradingBudget.String())
+	budget := "$" + l.TradingBudget.String()
+	if a.T212Trading() {
+		budget = l.TradingBudget.String() + " (account currency)" // never "$" on Trading 212 (T212-f), as StartAgent
+	}
+	s.audit(ctx, Principal{Username: "autonomy"}, "agent.auto_start", a.ID, "full autonomy, trading budget "+budget)
 	s.emitFor(ctx, a.ID, "autonomy", "agent.auto_started", domain.SeverityInfo, "Agent started itself on "+a.Name,
-		"full autonomy: first market open of the trading day; trading budget $"+l.TradingBudget.String())
+		"full autonomy: first market open of the trading day; trading budget "+budget)
 	return true
 }
 

@@ -260,6 +260,53 @@ describe("RiskLimits on a Trading 212 practice account (R45.11)", () => {
   });
 });
 
+describe("RiskLimits presets and style on a Trading 212 practice account (D97)", () => {
+  it("shows the presets without shorts or crypto, applies one and shows the agent's style", async () => {
+    const practice = { ...account, id: "t1", name: "Practice", platform: "trading212", currency: "GBP" };
+    const t212 = { ...limits, tradingBudgetCents: 100000, maxShortBp: 0, maxCryptoBp: 0, minOrderValueCents: 1000 };
+    const medium = { ...t212, dailyLossBp: 200, drawdownBp: 1000, maxPositionBp: 2000, maxOpenPositions: 8 };
+    const preset = (id: string, label: string, dailyLossBp: number) => ({ id, label, summary: label + " in words, no shorts", dailyLossBp, drawdownBp: 1000, maxPositionBp: 2000, maxOpenPositions: 8, maxShortBp: 0, maxCryptoBp: 0 });
+    const level = (id: string) => ({ id, label: id, summary: id + " on Trading 212" });
+    const style = {
+      aggressiveness: "medium", effectiveAggressiveness: "medium", autonomy: "full", canEdit: true,
+      policy: { researchMode: "off", scanEveryMinutes: 15, ownerSharesOnly: true, autoAssignThemes: false, pruneStale: false, autoStart: true, adaptAggressiveness: true },
+      aggressivenessLevels: ["low", "medium", "high", "full"].map(level), autonomyLevels: ["low", "medium", "high", "full"].map(level),
+    };
+    const puts: unknown[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+      if (url.endsWith("/api/v1/auth/me")) return json(me);
+      if (url.endsWith("/api/v1/system/status")) return json({ version: "0.1.0", build: "1", mode: "demo", agentState: "stopped", database: "sqlite", startedAt: "", now: "", account: practice });
+      if (url.endsWith("/api/v1/risk/limits") && init?.method === "PUT") {
+        puts.push(JSON.parse(String(init.body)));
+        return json({ ...medium, canEdit: true, preset: "medium", platform: "trading212", currency: "GBP" });
+      }
+      if (url.endsWith("/api/v1/risk/limits")) return json({ ...t212, canEdit: true, preset: "custom", platform: "trading212", currency: "GBP", fractionsVerified: false });
+      if (url.endsWith("/api/v1/risk/presets")) return json({ current: "custom", clamped: false, presets: [preset("low", "Low", 50), preset("medium", "Medium", 200)] });
+      if (url.endsWith("/api/v1/agent/style")) return json(style);
+      if (url.endsWith("/api/v1/agents")) return json([]);
+      return new Response("{}", { status: 404 });
+    });
+    render(<MemoryRouter><SessionProvider><ModeProvider><RiskLimits /></ModeProvider></SessionProvider></MemoryRouter>);
+    const mediumBtn = await screen.findByRole("button", { name: /^Medium preset/ });
+    expect(mediumBtn).toHaveTextContent("day loss 2 % · kill at −10 % · ≤ 20 % a share · ≤ 8 positions");
+    expect(mediumBtn.querySelector(".small")?.textContent).not.toMatch(/shorts|crypto/);
+    expect(screen.getByText(/On Trading 212 every preset buys only/)).toBeInTheDocument();
+    // The agent's style panel, with the Trading 212 words.
+    expect(await screen.findByRole("heading", { name: "How the agent trades" })).toBeInTheDocument();
+    expect(screen.getByText(/on this Trading 212 practice account/)).toBeInTheDocument();
+    expect(screen.getByText(/buying only \(never a short\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/the short cap/)).toBeNull();
+    fireEvent.click(mediumBtn);
+    await waitFor(() => expect(screen.getByLabelText("Daily loss limit")).toHaveValue(200));
+    expect(puts).toEqual([{ preset: "medium" }]);
+    expect(screen.getByLabelText("Minimum order value")).toHaveValue(10);
+    expect(screen.queryByLabelText("Short selling")).toBeNull();
+    expect(screen.queryByLabelText("Crypto cap")).toBeNull();
+  });
+});
+
 describe("RiskLimits crypto cap and lever (R96, D92, D93)", () => {
   // serveCrypto answers the limits with a crypto cap and the crypto lever; PUTs change them as the server would.
   function serveCrypto(lever: { on: boolean; canEdit: boolean; editBlockedReason?: string }, acct = account) {
