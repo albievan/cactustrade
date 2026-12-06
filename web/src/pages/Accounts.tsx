@@ -381,12 +381,44 @@ function AccountCard({ a, accounts, spec, onChange, openKeys, figures }: {
         </div>
       </div></div>
       {deleting && (
-        <ConfirmDialog title={`Delete ${a.name}?`} confirmLabel="Delete" busyLabel="Deleting…" icon="trash" busy={busy}
-          onCancel={() => setDeleting(false)}
-          onConfirm={async () => { await run(async () => { await api.deleteAccount(a.id); onChange(); }); setDeleting(false); }}>
-          <p className="mb-0">Its keys, shares{vo ? "" : " and watchlist"} are deleted with it. This cannot be undone.</p>
-        </ConfirmDialog>
+        <DeleteAccountDialog account={a} viewOnly={vo} onCancel={() => setDeleting(false)}
+          onDone={() => { setDeleting(false); onChange(); }} />
       )}
     </div>
+  );
+}
+
+// DeleteAccountDialog asks before an account is deleted (R107; owner, 2026-12-06: "the system
+// must ask for confirmation and the account owner password will confirm deletion of account").
+// The owner types their password, which the server checks like a sign-in; a refusal (wrong
+// password, agent still running, too many attempts) stays in the dialog and nothing is deleted.
+export function DeleteAccountDialog({ account: a, viewOnly, onCancel, onDone }: {
+  account: Account; viewOnly: boolean; onCancel: () => void; onDone: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  async function confirm() {
+    setError(null);
+    try {
+      await api.deleteAccount(a.id, password);
+      onDone();
+    } catch (e) {
+      setError(e);
+      setPassword("");
+    }
+  }
+  return (
+    <ConfirmDialog title={`Delete ${a.name}?`} confirmLabel="Delete account" busyLabel="Deleting…" icon="trash"
+      confirmDisabled={!password} onCancel={onCancel} onConfirm={confirm}>
+      <p>
+        This deletes the {platformLabel[a.platform]} account <strong>{a.name}</strong> ({a.mode === "real" ? "real money" : "demo"}) from
+        cactusTrade: its keys, shares{viewOnly ? "" : " and watchlist"} go with it. It cannot be undone. Nothing is closed or
+        sold at the broker; the account itself stays at {platformLabel[a.platform]}.
+      </p>
+      <ProblemAlert error={error} className="py-2 small" />
+      <label className="form-label" htmlFor="delete-account-password">Your password (the account owner's) to confirm</label>
+      <input id="delete-account-password" type="password" className="form-control" autoComplete="current-password" maxLength={256}
+        value={password} onChange={(e) => setPassword(e.target.value)} />
+    </ConfirmDialog>
   );
 }

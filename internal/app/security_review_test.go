@@ -128,7 +128,7 @@ func TestDeleteAccountOnlyWhenQuiet(t *testing.T) {
 		t.Run(how, func(t *testing.T) {
 			e, op, a := quietEnv(t)
 			busy(t, e, a.ID, how)
-			err := e.svc.DeleteAccount(ctx, op, a.ID)
+			err := e.svc.DeleteAccount(ctx, op, a.ID, passwordOf(op))
 			if !errors.Is(err, domain.ErrConflict) {
 				t.Fatalf("DeleteAccount = %v, want ErrConflict", err)
 			}
@@ -142,7 +142,7 @@ func TestDeleteAccountOnlyWhenQuiet(t *testing.T) {
 	}
 	t.Run("stopped and quiet", func(t *testing.T) {
 		e, op, a := quietEnv(t)
-		if err := e.svc.DeleteAccount(ctx, op, a.ID); err != nil {
+		if err := e.svc.DeleteAccount(ctx, op, a.ID, passwordOf(op)); err != nil {
 			t.Fatal(err)
 		}
 	})

@@ -151,6 +151,11 @@ describe("Accounts", () => {
   it("asks before deleting an account", async () => {
     const calls = serve();
     mount(<Accounts />);
-    await cancelThenConfirm(calls, click("Delete Main demo"), "Delete", { url: "/api/v1/accounts/a1", method: "DELETE" });
+    await cancelThenConfirm(calls, click("Delete Main demo"), "Delete account",
+      { url: "/api/v1/accounts/a1", method: "DELETE", body: { password: "the owner's password" } },
+      () => { // R107: the owner's password confirms it
+        expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete account" })).toBeDisabled();
+        fireEvent.change(screen.getByLabelText(/Your password/), { target: { value: "the owner's password" } });
+      });
   });
 });

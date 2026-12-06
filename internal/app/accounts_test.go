@@ -135,14 +135,23 @@ func TestAccountsLifecycle(t *testing.T) {
 		t.Fatalf("deleted the owner of an account: %v", err)
 	}
 	_ = e.store.Settings().Set(ctx, agentStateKey(isa.ID), string(domain.AgentRunning), e.clock.T)
-	if err := e.svc.DeleteAccount(ctx, op, isa.ID); !errors.Is(err, domain.ErrConflict) {
+	if err := e.svc.DeleteAccount(ctx, op, isa.ID, passwordOf(op)); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("deleted an account whose agent runs")
 	}
 	_ = e.store.Settings().Set(ctx, agentStateKey(isa.ID), string(domain.AgentStopped), e.clock.T)
-	if err := e.svc.DeleteAccount(ctx, key, isa.ID); !errors.Is(err, domain.ErrForbidden) {
+	if err := e.svc.DeleteAccount(ctx, key, isa.ID, passwordOf(key)); !errors.Is(err, domain.ErrForbidden) {
 		t.Fatal("API key deleted an account")
 	}
-	if err := e.svc.DeleteAccount(ctx, op, isa.ID); err != nil {
+	// R107: the owner's password confirms the delete; a wrong or empty one deletes nothing.
+	for _, pw := range []string{"", "not the password", passwordOf(e.admin)} {
+		if err := e.svc.DeleteAccount(ctx, op, isa.ID, pw); !errors.Is(err, domain.ErrWrongPassword) {
+			t.Fatalf("password %q: %v", pw, err)
+		}
+	}
+	if _, err := e.store.Accounts().Get(ctx, isa.ID); err != nil {
+		t.Fatalf("a wrong password deleted the account: %v", err)
+	}
+	if err := e.svc.DeleteAccount(ctx, op, isa.ID, passwordOf(op)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.sec.Get(ctx, ak); !errors.Is(err, domain.ErrNotFound) {
@@ -182,7 +191,7 @@ func TestEnsureEnvAccount(t *testing.T) {
 		t.Fatalf("env keys = %+v", ks)
 	}
 	// keys of the env account are the shared demo pair; deleting the account keeps them
-	if err := e.svc.DeleteAccount(ctx, e.admin, a.ID); err != nil {
+	if err := e.svc.DeleteAccount(ctx, e.admin, a.ID, passwordOf(e.admin)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.sec.Get(ctx, domain.CredEtoroDemoAPIKey); err != nil {

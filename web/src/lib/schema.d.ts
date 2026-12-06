@@ -521,7 +521,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an account, its keys, shares and watchlist (owner, web UI) */
+        /** Delete an account, its keys, shares and watchlist (owner, web UI, the owner's password; R107) */
         delete: operations["deleteAccount"];
         options?: never;
         head?: never;
@@ -5567,6 +5567,10 @@ export interface components {
             /** @description https RSS or Atom address */
             url: string;
         };
+        DeleteAccountRequest: {
+            /** @description the account owner's current password (never logged or stored) */
+            password: string;
+        };
         ForceCloseRequest: {
             /** @description the caller's current password (never logged or stored) */
             password: string;
@@ -7542,7 +7546,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
         responses: {
             /** @description Deleted */
             204: {
@@ -7551,10 +7559,12 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     renameAccount: {

@@ -152,7 +152,7 @@ func TestAccountCredentials(t *testing.T) {
 	}
 	// deleting removes every credential of the account
 	_ = e.sec.Put(ctx, domain.CredentialName("saxo."+saxo.ID+".refresh_token"), "rt")
-	if err := e.svc.DeleteAccount(ctx, e.admin, saxo.ID); err != nil {
+	if err := e.svc.DeleteAccount(ctx, e.admin, saxo.ID, passwordOf(e.admin)); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range domain.PlatformCredentials(domain.PlatformSaxo) {
@@ -303,7 +303,7 @@ func TestConnectAccount(t *testing.T) {
 	}
 	// the account was deleted while signing in
 	f = start()
-	if err := e.svc.DeleteAccount(ctx, e.admin, saxo.ID); err != nil {
+	if err := e.svc.DeleteAccount(ctx, e.admin, saxo.ID, passwordOf(e.admin)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.CompleteConnect(ctx, domain.PlatformSaxo, ok(f)); !errors.Is(err, domain.ErrNotFound) {

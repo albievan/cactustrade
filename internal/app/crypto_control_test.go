@@ -911,12 +911,12 @@ func TestDeleteAccountWaitsForTheCryptoAgent(t *testing.T) {
 	ae := newAgentEnv(t)
 	ae.setAgent(t, domain.AgentStopped)
 	ae.setCryptoAgent(t, domain.AgentRunning)
-	err := ae.svc.DeleteAccount(ae.ctx, ae.admin, ae.a.ID)
+	err := ae.svc.DeleteAccount(ae.ctx, ae.admin, ae.a.ID, passwordOf(ae.admin))
 	if !errors.Is(err, domain.ErrConflict) || !strings.Contains(err.Error(), "crypto agent") {
 		t.Fatalf("delete = %v", err)
 	}
 	ae.svc.d.Store = failingKeyStore{Store: ae.svc.d.Store, key: agentStateKeyOf(ae.a.ID, domain.AgentCrypto)}
-	if err := ae.svc.DeleteAccount(ae.ctx, ae.admin, ae.a.ID); !errors.Is(err, domain.ErrUnavailable) {
+	if err := ae.svc.DeleteAccount(ae.ctx, ae.admin, ae.a.ID, passwordOf(ae.admin)); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatalf("delete with the crypto state unreadable = %v", err)
 	}
 }

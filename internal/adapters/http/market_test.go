@@ -297,10 +297,17 @@ func TestAccountEndpoints(t *testing.T) {
 	if code, _, _ := x.do("DELETE", "/api/v1/accounts/"+realID+"/shares/"+shares[0]["userId"].(string), "", csrf...); code != 204 {
 		t.Fatalf("unshare %d", code)
 	}
-	if code, _, _ := x.do("DELETE", "/api/v1/accounts/"+realID, "", csrf...); code != 204 {
-		t.Fatalf("delete %d", code)
+	// R107: the owner's password confirms the delete.
+	if code, _, _ := x.do("DELETE", "/api/v1/accounts/"+realID, "", csrf...); code == 204 {
+		t.Fatal("deleted without a password")
 	}
-	if code, _, _ := x.do("DELETE", "/api/v1/accounts/"+realID, "", csrf...); code != 404 {
+	if code, m, _ := x.do("DELETE", "/api/v1/accounts/"+realID, `{"password":"not it"}`, csrf...); code == 204 || code < 400 {
+		t.Fatalf("deleted with a wrong password: %d %v", code, m)
+	}
+	if code, m, _ := x.do("DELETE", "/api/v1/accounts/"+realID, `{"password":"`+adminPassword+`"}`, csrf...); code != 204 {
+		t.Fatalf("delete %d %v", code, m)
+	}
+	if code, _, _ := x.do("DELETE", "/api/v1/accounts/"+realID, `{"password":"`+adminPassword+`"}`, csrf...); code != 404 {
 		t.Fatalf("delete again %d", code)
 	}
 	if _, m, _ := x.do("GET", "/api/v1/system/status", ""); m["account"].(map[string]any)["id"] != main {

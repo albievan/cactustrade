@@ -92,7 +92,12 @@ func (s *Service) forceClosableAll(ctx context.Context, p Principal) ([]domain.A
 // D29). A wrong one is audited as the action refused (e.g. agent.force_close_refused) and
 // refused with domain.ErrWrongPassword.
 func (s *Service) checkPassword(ctx context.Context, p Principal, password, target, refused string) error {
-	u, err := s.d.Store.Users().Get(ctx, p.UserID)
+	return s.checkUserPassword(ctx, p, p.UserID, password, target, refused)
+}
+
+// checkUserPassword is checkPassword for the password of user userID (an account's owner).
+func (s *Service) checkUserPassword(ctx context.Context, p Principal, userID, password, target, refused string) error {
+	u, err := s.d.Store.Users().Get(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("app.checkPassword: %w", err)
 	}

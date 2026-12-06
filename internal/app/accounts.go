@@ -184,15 +184,24 @@ func (s *Service) RenameAccount(ctx context.Context, p Principal, id, name strin
 
 // DeleteAccount removes an account, its keys, shares and watchlist (owner, web session),
 // only while it is quiescent (PLAN 7.1.2): agent stopped, no open agent position, no order
-// that is not final. The environment account comes back on the next start while its
-// variables are set.
-func (s *Service) DeleteAccount(ctx context.Context, p Principal, id string) error {
+// that is not final. The account owner's password confirms it (R107; owner, 2026-12-06:
+// "the account owner password will confirm deletion of account"): it is checked before
+// anything else is looked at, and a wrong one is audited (account.delete_refused) and
+// refused with domain.ErrWrongPassword. The environment account comes back on the next
+// start while its variables are set.
+func (s *Service) DeleteAccount(ctx context.Context, p Principal, id, password string) error {
 	v, err := s.anyAccount(ctx, p, id, domain.AccessOwner)
 	if err != nil {
 		return err
 	}
 	if p.Via != ViaSession {
 		return fmt.Errorf("only from the web UI: %w", domain.ErrForbidden)
+	}
+	if v.OwnerID != p.UserID {
+		return fmt.Errorf("only %s's owner can delete it: %w", v.Name, domain.ErrForbidden)
+	}
+	if err := s.checkUserPassword(ctx, p, v.OwnerID, password, v.ID, "account.delete_refused"); err != nil {
+		return err
 	}
 	locks := s.rt.agent(v.ID)
 	locks.ctl.Lock()

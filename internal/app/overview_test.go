@@ -110,7 +110,7 @@ func TestViewOnlyAccountsNeverTrade(t *testing.T) {
 	if v, err := e.svc.RenameAccount(ctx, e.admin, isa.ID, "Stocks ISA"); err != nil || v.Name != "Stocks ISA" {
 		t.Fatalf("rename = %+v %v", v, err)
 	}
-	if err := e.svc.DeleteAccount(ctx, e.admin, isa.ID); err != nil {
+	if err := e.svc.DeleteAccount(ctx, e.admin, isa.ID, passwordOf(e.admin)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.sec.Get(ctx, domain.CredentialName("t212."+isa.ID+".api_key")); !errors.Is(err, domain.ErrNotFound) {

@@ -53,6 +53,11 @@ function mockApi(list: unknown[], created: unknown) {
     if (url.endsWith("/api/v1/platforms")) return json(platforms);
     if (url.endsWith("/api/v1/accounts") && method === "POST") return json(created, 201);
     if (url.endsWith("/keys") && method === "PUT") return new Response(null, { status: 204 });
+    if (method === "DELETE" && /\/api\/v1\/accounts\/[^/]+$/.test(url)) {
+      const pw = (calls[calls.length - 1].body as { password?: string } | undefined)?.password;
+      return pw === "right one" ? new Response(null, { status: 204 })
+        : json({ title: "Wrong password", detail: "the password is not right", status: 401 }, 401);
+    }
     if (url.endsWith("/saxo/connect")) return json({ authorizeUrl: "https://sim.logonvalidation.net/authorize?state=x", redirectUri: "https://trader.example:8453/api/v1/oauth/saxo/callback" });
     if (url.endsWith("/api/v1/accounts")) return json(list);
     if (url.endsWith("/keys")) return json(keysFor(url));
@@ -104,6 +109,27 @@ describe("Accounts", () => {
     expect(writes[0].body).toEqual({ name: "New ISA", mode: "demo", platform: "trading212" });
     expect(writes[1]).toEqual({ url: "/api/v1/accounts/n1/keys", method: "PUT", body: { values: { api_key: "k", api_secret: "s" } } });
     expect(await screen.findByText("New ISA added.")).toBeInTheDocument();
+  });
+
+  it("asks for the account owner's password before deleting an account (R107)", async () => {
+    const calls = mockApi([acct("e1", "Main demo", "etoro")], acct("n1", "x", "etoro"));
+    page();
+    fireEvent.click(await screen.findByLabelText("Delete Main demo"));
+    const dialog = await screen.findByRole("dialog", { name: "Delete Main demo?" });
+    expect(dialog).toHaveTextContent("It cannot be undone");
+    const del = screen.getByRole("button", { name: "Delete account" });
+    expect(del).toBeDisabled(); // no password, no delete
+    const pw = screen.getByLabelText(/Your password/);
+    fireEvent.change(pw, { target: { value: "wrong" } });
+    fireEvent.click(del);
+    expect(await screen.findByText(/password is not right|Wrong password/)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Delete Main demo?" })).toBeInTheDocument(); // still open, nothing deleted
+    fireEvent.change(screen.getByLabelText(/Your password/), { target: { value: "right one" } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const dels = calls.filter((c) => c.method === "DELETE");
+    expect(dels.map((c) => c.body)).toEqual([{ password: "wrong" }, { password: "right one" }]);
+    expect(dels[0].url).toBe("/api/v1/accounts/e1");
   });
 
   it("adds a Tiger account with a multi-line private key", async () => {

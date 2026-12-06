@@ -414,7 +414,8 @@ export const api = {
   equityHistory: (days: number) => request<EquitySeries[]>("GET", `/api/v1/overview/history?days=${days}`),
   setCurrentAccount: (accountId: string) => request<Account>("PUT", "/api/v1/accounts/current", { accountId }),
   renameAccount: (id: string, name: string) => request<Account>("PATCH", `/api/v1/accounts/${encodeURIComponent(id)}`, { name }),
-  deleteAccount: (id: string) => request<void>("DELETE", `/api/v1/accounts/${encodeURIComponent(id)}`),
+  // R107: the account owner's password confirms the delete (checked like a sign-in).
+  deleteAccount: (id: string, password: string) => request<void>("DELETE", `/api/v1/accounts/${encodeURIComponent(id)}`, { password }),
   accountKeys: (id: string) => request<AccountKeys>("GET", `/api/v1/accounts/${encodeURIComponent(id)}/keys`),
   setAccountKeys: (id: string, apiKey: string, userKey: string) =>
     request<void>("PUT", `/api/v1/accounts/${encodeURIComponent(id)}/keys`, { apiKey, userKey }),

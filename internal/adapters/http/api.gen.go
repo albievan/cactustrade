@@ -2998,6 +2998,12 @@ type DecisionDetail struct {
 	Decision Decision `json:"decision"`
 }
 
+// DeleteAccountRequest defines model for DeleteAccountRequest.
+type DeleteAccountRequest struct {
+	// Password the account owner's current password (never logged or stored)
+	Password string `json:"password"`
+}
+
 // DisarmRealRequest defines model for DisarmRealRequest.
 type DisarmRealRequest struct {
 	Reason *string `json:"reason,omitempty"`
@@ -6488,6 +6494,9 @@ type CreateAccountJSONRequestBody = CreateAccountRequest
 // SetCurrentAccountJSONRequestBody defines body for SetCurrentAccount for application/json ContentType.
 type SetCurrentAccountJSONRequestBody = AccountRef
 
+// DeleteAccountJSONRequestBody defines body for DeleteAccount for application/json ContentType.
+type DeleteAccountJSONRequestBody = DeleteAccountRequest
+
 // RenameAccountJSONRequestBody defines body for RenameAccount for application/json ContentType.
 type RenameAccountJSONRequestBody = RenameAccountRequest
 
@@ -6685,7 +6694,7 @@ type ServerInterface interface {
 	// SetCurrentAccount Switch the account you are working on
 	// (PUT /api/v1/accounts/current)
 	SetCurrentAccount(w http.ResponseWriter, r *http.Request)
-	// DeleteAccount Delete an account, its keys, shares and watchlist (owner, web UI)
+	// DeleteAccount Delete an account, its keys, shares and watchlist (owner, web UI, the owner's password; R107)
 	// (DELETE /api/v1/accounts/{accountId})
 	DeleteAccount(w http.ResponseWriter, r *http.Request, accountId string)
 	// RenameAccount Rename an account (owner)

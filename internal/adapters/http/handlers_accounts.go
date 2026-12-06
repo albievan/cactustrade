@@ -89,13 +89,23 @@ func (s *Server) RenameAccount(w http.ResponseWriter, r *http.Request, accountID
 	writeJSON(w, http.StatusOK, toAccount(v))
 }
 
-// DeleteAccount deletes an account.
+// DeleteAccount deletes an account once its owner's password is given (R107), checked under
+// the sign-in limiter like a force close.
 func (s *Server) DeleteAccount(w http.ResponseWriter, r *http.Request, accountID string) {
-	if err := s.svc.DeleteAccount(r.Context(), state(r).principal, accountID); err != nil {
-		s.fail(w, r, err)
+	var req DeleteAccountRequest
+	if !decode(w, r, &req) {
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	ok, err := s.passwordChecked(w, r, func() error {
+		return s.svc.DeleteAccount(r.Context(), state(r).principal, accountID, req.Password)
+	})
+	switch {
+	case !ok:
+	case err != nil:
+		s.fail(w, r, err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func toCredentialSpec(c domain.CredentialSpec) CredentialSpec {
