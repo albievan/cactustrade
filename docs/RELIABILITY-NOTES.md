@@ -23,6 +23,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-05 21:12 | 15:07–21:12: quiet weekend; owner upgraded to 0.18.0 and 0.19.0; nothing fixed or deployed by the watcher |
 | 2026-12-06 03:14 | 21:12–03:14: quiet weekend; 0.19.0 healthy throughout; nothing fixed or deployed |
 | 2026-12-06 09:16 | 03:14–09:16: quiet weekend; 0.19.0 healthy; three 1 s demo stream drops; nothing fixed or deployed |
+| 2026-12-06 15:17 | 09:16–15:17: quiet weekend; owner upgraded to 0.20.0 and 0.22.0; nothing fixed or deployed by the watcher |
 
 ## Log of observations
 
@@ -275,6 +276,17 @@ Rules for this work (CLAUDE.md applies in full):
 - Quiet: 0.20.0 (build 229) healthy for 2 h, not trading, no errors, no stream drops. Only TLS
   handshake noise (candidate 2, six lines). Logged-in tab polls with 200. App backup 14:00 fine.
   Nothing to fix or deploy. Next 6-hour summary due after 15:16.
+
+### 2026-12-06 15:17 UTC — hourly pass and 6-hour summary
+- Quiet: the app was upgraded to 0.22.0 (build 264, R100 start/stop all agents) at 15:09 (owner's
+  deploy); healthy, not trading, 4 accounts reconciled, T212 list refreshed, no errors. Expected
+  start-up warnings (REAL_TRADING=on, one T212 rate-limit hit: candidate 1) and TLS noise
+  (candidate 2). One unauthenticated POST /agents/stop-all got 401 at 15:09. App backup 15:00
+  fine. Nothing to fix or deploy.
+- Summary 09:16–15:17 (full text in `.watcher/summaries/20261206T151745Z.md`): markets shut, no
+  trades; owner upgraded to 0.20.0 (12:13) and 0.22.0 (15:09); nothing fixed or deployed by the
+  watcher. Open: candidates 1–4, none touching a guardrail. Waiting for the owner: the watcher's
+  two tokens. No trades expected before Monday 2026-12-07.
 
 ## Improvement candidates
 
