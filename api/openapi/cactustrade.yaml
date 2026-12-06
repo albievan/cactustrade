@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.26.0
+  version: 0.27.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.

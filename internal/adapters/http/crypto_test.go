@@ -557,7 +557,10 @@ func TestCryptoStopRoutesNeverThrottled(t *testing.T) {
 func TestByAssetInTheContract(t *testing.T) {
 	xs := toLiveSnapshot(app.LiveSnapshot{ByAsset: []domain.AssetSplit{
 		{Asset: domain.AssetShare, Agent: domain.AgentRunning, Positions: 2, Invested: 3_000, Value: 3_100, Unrealised: 100, Trades: 1, Traded: 1_500},
-		{Asset: domain.AssetCrypto, Agent: domain.AgentStopped, Positions: 1, Invested: 1_000, Value: 900, Unrealised: -100, PnLUnknown: 1},
+		{
+			Asset: domain.AssetCrypto, Agent: domain.AgentStopped, Positions: 1, Invested: 1_000, Value: 900, Unrealised: -100, PnLUnknown: 1,
+			Since: time.Date(2026, 12, 5, 22, 0, 0, 0, time.UTC), Refused: 18, RefusedReason: "disallowed",
+		},
 		{Asset: domain.AssetUnknown, Trades: 1, Traded: 50},
 	}})
 	if xs.ByAsset == nil || len(*xs.ByAsset) != 3 {
@@ -568,8 +571,17 @@ func TestByAssetInTheContract(t *testing.T) {
 		r.Positions != 2 || r.InvestedCents != 3_000 || r.ValueCents != 3_100 || r.UnrealisedCents != 100 || r.Trades != 1 || r.TradedCents != 1_500 {
 		t.Fatalf("share row = %+v", r)
 	}
-	if r := rows[1]; r.Asset != "crypto" || r.AgentState == nil || *r.AgentState != AgentStateStopped || r.PnlUnknown != 1 || r.UnrealisedCents != -100 {
+	if r := rows[1]; r.Asset != "crypto" || r.AgentState == nil || *r.AgentState != AgentStateStopped || r.PnlUnknown != 1 || r.UnrealisedCents != -100 ||
+		r.Refused != 18 || r.RefusedReason == nil || *r.RefusedReason != "disallowed" {
 		t.Fatalf("crypto row = %+v", r)
+	}
+	// The risk day that starts at 22:00 UTC on 5 Dec is 6 Dec (owner's screenshot, 2026-12-06:
+	// the tile said "Sat, 5 Dec" on Sunday).
+	if r := rows[1]; r.Day == nil || r.Day.Format(time.DateOnly) != "2026-12-06" {
+		t.Fatalf("crypto day = %v", r.Day)
+	}
+	if rows[2].Day != nil {
+		t.Fatal("a day without Since")
 	}
 	if r := rows[2]; r.Asset != "unknown" || r.AgentState != nil {
 		t.Fatalf("unknown row = %+v", r)

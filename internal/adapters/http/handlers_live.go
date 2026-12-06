@@ -517,8 +517,10 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 				ValueCents: Cents(a.Value), UnrealisedCents: Cents(a.Unrealised), PnlUnknown: a.PnLUnknown,
 				Trades: a.Trades, TradedCents: Cents(a.Traded), Refused: a.Refused,
 			}
-			if !a.Since.IsZero() {
-				r.Day = &openapi_types.Date{Time: a.Since}
+			if !a.Since.IsZero() { // the risk day that starts at Since (22:00 UTC the evening before)
+				if d, err := time.Parse(time.DateOnly, string(domain.RiskDay(a.Since))); err == nil {
+					r.Day = &openapi_types.Date{Time: d}
+				}
 			}
 			if a.RefusedReason != "" {
 				r.RefusedReason = ptr(a.RefusedReason)
