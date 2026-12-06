@@ -266,6 +266,11 @@ Rules for this work (CLAUDE.md applies in full):
   handshake noise (candidate 2) and the expected REAL_TRADING=on warning. Nothing to fix or
   deploy. Next 6-hour summary due after 15:16.
 
+### 2026-12-06 13:17 UTC — hourly pass
+- Quiet: 0.20.0 (build 229) healthy for 1 h, not trading, no errors, no stream drops. Only the
+  start-up REAL_TRADING=on warning and TLS handshake noise (candidate 2). App backup 13:00 fine.
+  Nothing to fix or deploy. Next 6-hour summary due after 15:16.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
