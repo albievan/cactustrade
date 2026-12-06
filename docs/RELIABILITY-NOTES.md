@@ -247,6 +247,12 @@ Rules for this work (CLAUDE.md applies in full):
   touching a guardrail. Waiting for the owner: the watcher's two tokens. No trades expected before
   Monday 2026-12-07.
 
+### 2026-12-06 10:16 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 17 h, not trading, no errors, no stream drops. TLS
+  handshake noise (candidate 2). Candidate 5 continues: the same tab has polled with 401 every
+  minute for 6 h. App backup 10:00 and history sync fine. Nothing to deploy. Next 6-hour summary
+  due after 15:16.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
