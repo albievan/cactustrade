@@ -67,6 +67,7 @@ var resetKept = []resetTable{
 	{"settings", "SELECT COUNT(*) FROM settings", ""},
 	{"statement_schedules", "SELECT COUNT(*) FROM statement_schedules", ""},
 	{"t212_instruments", "SELECT COUNT(*) FROM t212_instruments", ""}, // Trading 212's catalogue
+	{"t212_ledgers", "SELECT COUNT(*) FROM t212_ledgers", ""},         // D96: the holder's shares per Trading 212 ticker, kept with the holds
 	{"theme_instruments", "SELECT COUNT(*) FROM theme_instruments", ""},
 	{"themes", "SELECT COUNT(*) FROM themes", ""},
 	{"users", "SELECT COUNT(*) FROM users", ""},

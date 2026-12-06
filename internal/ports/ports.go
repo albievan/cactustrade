@@ -530,6 +530,20 @@ type OwnershipHolds interface {
 	ListOpen(ctx context.Context, accountID string) ([]domain.OwnershipHold, error)
 }
 
+// T212Ledgers stores the Trading 212 holder ledger per account and ticker (PLAN R97 97.7,
+// D96): the account holder's shares and the shares of cactusTrade's the holder's hand sales
+// took (domain.T212TickerLedger). A ledger goes with its account and is kept by a data reset.
+type T212Ledgers interface {
+	// Get returns the ledger of a ticker; ErrNotFound when none is stored (it reads as zero).
+	Get(ctx context.Context, accountID, ticker string) (domain.T212TickerLedger, error)
+	// Save stores l only while the stored version is still l.Version (0: none stored yet) and
+	// returns it with its new version: ErrConflict when another save came first, ErrNotFound
+	// when the account does not exist, ErrInvalid when l is invalid.
+	Save(ctx context.Context, l domain.T212TickerLedger) (domain.T212TickerLedger, error)
+	// List returns the account's ledgers by ticker.
+	List(ctx context.Context, accountID string) ([]domain.T212TickerLedger, error)
+}
+
 // ResetSpec is what a data reset wipes (PLAN R49): At is the reset's time (data_reset.at and
 // every account's history.since.<id>, OD38); WipeWatchlists also empties the watchlists (the
 // share and the crypto ones) and their signals; AccountIDs are the accounts whose
@@ -588,6 +602,8 @@ type Store interface {
 	InstrumentMatches() InstrumentMatches
 	// OwnershipHolds are the positions and tickers whose ownership is not proved (PLAN R97).
 	OwnershipHolds() OwnershipHolds
+	// T212Ledgers are the Trading 212 holder ledgers (PLAN R97 97.7).
+	T212Ledgers() T212Ledgers
 	// Knowledge stores what each account learnt after the close (PLAN R85).
 	Knowledge() KnowledgeRepo
 	// DataReset wipes all trading data (PLAN R49).

@@ -26,6 +26,8 @@ type execState struct {
 	matches map[string]map[domain.InstrumentID]domain.InstrumentMatch
 	// holds are the ownership holds by subject (R97).
 	holds map[holdKey]domain.OwnershipHold
+	// ledgers are the Trading 212 holder ledgers (R97 97.7).
+	ledgers map[ledgerKey]domain.T212TickerLedger
 }
 
 func (e *execState) init() {
@@ -39,6 +41,7 @@ func (e *execState) init() {
 		e.t212 = map[string]domain.T212Instrument{}
 		e.matches = map[string]map[domain.InstrumentID]domain.InstrumentMatch{}
 		e.holds = map[holdKey]domain.OwnershipHold{}
+		e.ledgers = map[ledgerKey]domain.T212TickerLedger{}
 	}
 }
 
@@ -53,6 +56,7 @@ func (e *execState) deleteAccount(id string) {
 	delete(e.gates, id)
 	delete(e.matches, id)
 	maps.DeleteFunc(e.holds, func(k holdKey, _ domain.OwnershipHold) bool { return k.account == id })
+	maps.DeleteFunc(e.ledgers, func(k ledgerKey, _ domain.T212TickerLedger) bool { return k.account == id })
 }
 
 // T212Instruments returns the in-memory Trading 212 catalogue (R45).

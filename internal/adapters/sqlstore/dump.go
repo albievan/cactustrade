@@ -66,6 +66,7 @@ var dumpSelects = []string{
 	"SELECT * FROM `settings`",
 	"SELECT * FROM `statement_schedules`",
 	"SELECT * FROM `t212_instruments`",
+	"SELECT * FROM `t212_ledgers`",
 	"SELECT * FROM `theme_instruments`",
 	"SELECT * FROM `themes`",
 	"SELECT * FROM `track_records`",
