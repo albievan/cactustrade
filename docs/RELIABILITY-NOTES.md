@@ -259,6 +259,13 @@ Rules for this work (CLAUDE.md applies in full):
   fresh page load at 11:09 got the login page, the old tab still polls). App backup 11:00 and
   history sync fine. Nothing to deploy. Next 6-hour summary due after 15:16.
 
+### 2026-12-06 12:17 UTC — hourly pass
+- Quiet: the app was upgraded to 0.20.0 (build 229) at 12:13 (owner's deploy); healthy, not
+  trading, 4 accounts reconciled, T212 instrument list refreshed, no errors. The old tab's 401
+  polling is gone (candidate 5 fix is live: the tab now polls with 200 after sign-in). TLS
+  handshake noise (candidate 2) and the expected REAL_TRADING=on warning. Nothing to fix or
+  deploy. Next 6-hour summary due after 15:16.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
