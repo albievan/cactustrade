@@ -253,6 +253,12 @@ Rules for this work (CLAUDE.md applies in full):
   minute for 6 h. App backup 10:00 and history sync fine. Nothing to deploy. Next 6-hour summary
   due after 15:16.
 
+### 2026-12-06 11:17 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 18 h, not trading, no errors, no stream drops. TLS
+  handshake noise (candidate 2). Candidate 5 continues (401 polling every minute for 7 h; a
+  fresh page load at 11:09 got the login page, the old tab still polls). App backup 11:00 and
+  history sync fine. Nothing to deploy. Next 6-hour summary due after 15:16.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
