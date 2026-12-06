@@ -949,7 +949,13 @@ func (s *Service) closeT212Position(ctx context.Context, a domain.Account, ap do
 	if !held || pos.Quantity <= 0 {
 		// A fresh fill may not be listed yet (review B2), and a fill Trading 212 lists late is
 		// never settled as gone (re-review 2026-11-28): only a recorded stop or sale fill, or the
-		// owner, closes it. Nothing is sold meanwhile.
+		// owner, closes it. Nothing is sold meanwhile. The holder ledger sees the empty listing
+		// (97.10: it bounds cactusTrade's shares there, or holds the ticker for a person).
+		if rd, rerr := s.t212Read(ctx, a, acct); rerr == nil {
+			if _, _, oerr := s.t212ObserveTicker(ctx, a, rd, ap.Ticker); oerr != nil {
+				s.d.Log.WarnContext(ctx, "observing an unlisted ticker failed", "account", a.ID, "ticker", ap.Ticker, "err", oerr)
+			}
+		}
 		if acct.AsOf.Sub(ap.OpenedAt) < fillVisibleAfter {
 			return domain.Order{}, fmt.Errorf("t212.closePosition: %s: %w: %w", ap.Ticker, errT212NotListedYet, domain.ErrUnavailable)
 		}

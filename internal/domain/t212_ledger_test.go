@@ -36,9 +36,9 @@ func TestT212LedgerObserve(t *testing.T) {
 			change: T212LedgerHandSale, holder: sh(5), taken: sh(3), seen: sh(12), sold: sh(3), fromOur: sh(3),
 		},
 		{
-			name: "a sale taking all of ours is never decided alone", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
+			name: "a hand sale of all of ours with the holder's shares left is decided", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
 			obs:    T212Observation{Quantity: sh(5), Recorded: sh(10), Settled: true},
-			change: T212LedgerUndecidable, holder: sh(5), seen: sh(15),
+			change: T212LedgerHandSale, holder: sh(5), taken: sh(10), seen: sh(5), sold: sh(10), fromOur: sh(10),
 		},
 		{
 			name: "a late-listed fill reads as all of ours sold", obs: T212Observation{Quantity: 0, Recorded: sh(3), Settled: true},
@@ -53,6 +53,31 @@ func TestT212LedgerObserve(t *testing.T) {
 			name: "forced: all sold by hand", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
 			obs:    T212Observation{Quantity: 0, Recorded: sh(10), Forced: true},
 			change: T212LedgerHandSale, holder: 0, taken: sh(10), sold: sh(15), fromOur: sh(10),
+		},
+		{
+			name: "bound: a hand sale masked by a hand buy is taken first", l: T212TickerLedger{Seen: sh(3)},
+			obs:    T212Observation{Quantity: sh(3), Recorded: sh(3), Settled: true, HasBound: true},
+			change: T212LedgerHandSale, holder: sh(3), taken: sh(3), seen: sh(3), bought: sh(3), sold: sh(3), fromOur: sh(3),
+		},
+		{
+			name: "bound above ours changes nothing", l: T212TickerLedger{Holder: sh(2), Seen: sh(5)},
+			obs:    T212Observation{Quantity: sh(5), Recorded: sh(3), Settled: true, HasBound: true, Bound: sh(4)},
+			change: T212LedgerSame, holder: sh(2), seen: sh(5),
+		},
+		{
+			name: "unsettled with a bound waits", l: T212TickerLedger{Holder: sh(2), Seen: sh(5)},
+			obs:    T212Observation{Quantity: sh(5), Recorded: sh(3), HasBound: true, Bound: sh(1)},
+			change: T212LedgerUndecidable, holder: sh(2), seen: sh(5),
+		},
+		{
+			name: "unsettled surplus with no buy of ours working is the holder's", l: T212TickerLedger{Seen: sh(3)},
+			obs:    T212Observation{Quantity: sh(5), Recorded: sh(3), SurplusSettled: true},
+			change: T212LedgerHandBuy, holder: sh(2), seen: sh(5), bought: sh(2),
+		},
+		{
+			name: "unsettled surplus while a buy of ours works waits", l: T212TickerLedger{Seen: sh(3)},
+			obs:    T212Observation{Quantity: sh(5), Recorded: sh(3)},
+			change: T212LedgerUndecidable, seen: sh(3),
 		},
 		{
 			name: "forced: a hand buy", l: T212TickerLedger{Seen: sh(10)},
@@ -93,8 +118,11 @@ func TestT212LedgerObserve(t *testing.T) {
 			if l.Version != 4 || l.AccountID != "a1" || l.Ticker != "AAPL_US_EQ" {
 				t.Fatalf("identity or version changed: %+v", l)
 			}
-			if c.change == T212LedgerUndecidable && l != c.l {
-				t.Fatalf("an undecidable observation changed the ledger: %+v", l)
+			if c.change == T212LedgerUndecidable && (l != c.l || (c.obs.Quantity >= 0 && got.Deficit != (c.obs.Quantity < c.l.Holder+c.l.Ours(c.obs.Recorded)))) {
+				t.Fatalf("an undecidable observation changed the ledger or misread the deficit: %+v", got)
+			}
+			if c.change == T212LedgerUndecidable && c.obs.HasBound {
+				return
 			}
 			if c.change != T212LedgerUndecidable && l.Holder+l.Ours(c.obs.Recorded) != c.obs.Quantity {
 				t.Fatalf("holder %s + ours %s != quantity %s", l.Holder, l.Ours(c.obs.Recorded), c.obs.Quantity)
@@ -113,6 +141,8 @@ func TestT212LedgerNeverReducesHolder(t *testing.T) {
 	for run := range 20_000 {
 		l := T212TickerLedger{AccountID: "a", Ticker: "X_US_EQ"}
 		var qty, recorded, unrecorded Micros // unrecorded: our stop fill not recorded yet
+		var bound Micros                     // set by an undecidable reading short of what is explained
+		hasBound := false
 		for step := range 30 {
 			switch r.IntN(6) {
 			case 0: // hand buy
@@ -144,14 +174,25 @@ func TestT212LedgerNeverReducesHolder(t *testing.T) {
 				unrecorded = 0
 			}
 			before := l
-			got := l.Observe(T212Observation{Quantity: qty, Recorded: recorded, Settled: unrecorded == 0, Forced: unrecorded == 0 && r.IntN(8) == 0, At: time.Unix(int64(step), 0)})
+			forced := unrecorded == 0 && r.IntN(8) == 0
+			got := l.Observe(T212Observation{
+				Quantity: qty, Recorded: recorded, Settled: unrecorded == 0, Forced: forced,
+				Bound: bound, HasBound: hasBound, At: time.Unix(int64(step), 0),
+			})
 			n := got.Ledger
 			if got.Change == T212LedgerUndecidable {
 				if n != before {
 					t.Fatalf("run %d step %d: undecided but changed", run, step)
 				}
+				if got.Deficit && qty > 0 {
+					bound, hasBound = T212Bound(l, qty, bound, hasBound), true
+				}
 				continue
 			}
+			if hasBound && !forced && n.Ours(recorded) > bound {
+				t.Fatalf("run %d step %d: ours %s above the bound %s", run, step, n.Ours(recorded), bound)
+			}
+			bound, hasBound = 0, false
 			l = n
 			switch {
 			case n.Holder < min(before.Holder, qty):
@@ -166,6 +207,47 @@ func TestT212LedgerNeverReducesHolder(t *testing.T) {
 				t.Fatalf("run %d step %d: a hand buy lowered the holder", run, step)
 			}
 		}
+	}
+}
+
+func TestT212FreshBuy(t *testing.T) {
+	at := time.Date(2026, 12, 6, 14, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		o    Order
+		want bool
+	}{
+		{Order{Kind: OrderOpen, State: OrderPending}, true},
+		{Order{Kind: OrderOpen, State: OrderFilled, Filled: 1, UpdatedAt: at.Add(-time.Minute)}, true},
+		{Order{Kind: OrderOpen, State: OrderFilled, Filled: 1, UpdatedAt: at.Add(-time.Hour)}, false},
+		{Order{Kind: OrderStop, State: OrderFilled, Filled: 1, UpdatedAt: at}, false},
+	} {
+		if got := T212FreshBuy([]Order{c.o}, at); got != c.want {
+			t.Errorf("%+v: %v", c.o, got)
+		}
+	}
+}
+
+func TestT212SurplusSettled(t *testing.T) {
+	if !T212SurplusSettled([]Order{{Kind: OrderOpen, State: OrderFilled}, {Kind: OrderStop, State: OrderPending}}) ||
+		T212SurplusSettled([]Order{{Kind: OrderOpen, State: OrderPending}}) {
+		t.Fatal("SurplusSettled")
+	}
+}
+
+func TestT212BoundNow(t *testing.T) {
+	for _, c := range []struct {
+		bound, at, now, want Micros
+		ok                   bool
+	}{{sh(3), sh(5), sh(5), sh(3), true}, {sh(3), sh(5), sh(4), sh(2), true}, {sh(1), sh(5), sh(2), 0, true}, {sh(1), sh(2), sh(3), 0, false}, {sh(1), sh(2), 0, 0, false}} {
+		if got, ok := T212BoundNow(c.bound, c.at, c.now); got != c.want || ok != c.ok {
+			t.Errorf("%+v: %s %v", c, got, ok)
+		}
+	}
+	if b := T212Bound(T212TickerLedger{Holder: sh(2)}, sh(5), sh(1), true); b != sh(1) {
+		t.Fatalf("bound %s", b)
+	}
+	if b := T212Bound(T212TickerLedger{Holder: sh(6)}, sh(5), 0, false); b != 0 {
+		t.Fatalf("bound %s", b)
 	}
 }
 

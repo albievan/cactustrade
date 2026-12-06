@@ -251,22 +251,24 @@ func TestResolveT212TickerHold(t *testing.T) {
 		x.sound(t)
 	})
 	t.Run("ours", func(t *testing.T) {
-		x, ap := ledgerSetup(t, 5*oneShare)
-		x.sim.HandSell(barc, 3*oneShare) // every share of cactusTrade's, or a late listing: undecidable
+		x, ap := ledgerSetup(t, 0)
+		x.sim.HandSell(barc, 3*oneShare) // every share: Trading 212 lists nothing (a late listing reads the same)
 		x.clock.Advance(time.Minute)
 		x.supervise(t)
 		if !x.position(t, ap.PositionID).Open() {
 			t.Fatal("released without a person")
 		}
-		x.holdTicker(t, domain.HoldOpen)
+		if hs := x.holdsT212(t); len(hs) != 1 || !hs[0].Open() {
+			t.Fatalf("an empty listing is not held for a person: %+v", hs)
+		}
 		x.clock.Advance(time.Minute)
 		if _, err := x.svc.ResolveOwnershipHold(x.ctx, x.owner, x.a.ID, 0, barc, domain.HoldOurs); err != nil {
 			t.Fatal(err)
 		}
-		if x.position(t, ap.PositionID).Open() || len(x.activeStops(t)) != 0 || x.held(t) != 5*oneShare {
+		if x.position(t, ap.PositionID).Open() || len(x.activeStops(t)) != 0 || x.held(t) != 0 {
 			t.Fatalf("position %+v stops %+v held %s", x.position(t, ap.PositionID), x.activeStops(t), x.held(t))
 		}
-		if l := x.ledger(t); l.Holder != 5*oneShare || l.Taken != 3*oneShare {
+		if l := x.ledger(t); l.Holder != 0 {
 			t.Fatalf("ledger %+v", l)
 		}
 		if len(intentsOf(x.sim, domain.T212Sell, domain.T212Market)) != 0 || x.svc.t212TickerBlocked(x.ctx, x.a.ID, barc) != "" {

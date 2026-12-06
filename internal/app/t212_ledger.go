@@ -21,7 +21,10 @@ import (
 // above that is cancelled and placed again at the cap; positions whose shares the holder's
 // hand sales took are released (recorded closed, nothing sent). A reading that stays
 // undecidable for domain.T212UndecidedHoldAfter holds the ticker (an ownership hold: no buy
-// in it) until a person resolves it: "ours" applies the Q1 reading once and lets cactusTrade
+// in it) until a person resolves it. An undecidable reading short of what is explained bounds
+// cactusTrade's shares at what it leaves room for (domain.T212Bound): sells and stops are
+// capped by it, and the next decided reading counts anything above it as taken by the holder
+// (so a later hand buy never masks a hand sale). "ours" applies the Q1 reading once and lets cactusTrade
 // go on trading the ticker; "holder" makes the whole ticker the holder's (permanent):
 // cactusTrade cancels its own stops there, releases its positions and never trades it again.
 
@@ -171,10 +174,32 @@ func (s *Service) t212ObserveTicker(ctx context.Context, a domain.Account, r t21
 	forced := held && h.Resolution == domain.HoldOurs && h.ResolvedAt.After(l.UpdatedAt)
 	pos, _ := r.acct.Position(ticker)
 	recorded := t212Recorded(r.ours, ticker)
-	res := l.Observe(domain.T212Observation{Quantity: pos.Quantity, Recorded: recorded, Settled: settled, Forced: forced, At: r.acct.AsOf})
 	key := t212LedgerKey(a.ID, ticker)
+	bound, hasBound := s.t212BoundOf(key, recorded)
+	obs := domain.T212Observation{
+		Quantity: pos.Quantity, Recorded: recorded, Settled: settled, SurplusSettled: domain.T212SurplusSettled(r.tickerOrders(ticker)),
+		Forced: forced, Bound: bound, HasBound: hasBound, At: r.acct.AsOf,
+	}
+	if held && h.Open() {
+		obs.Settled, obs.SurplusSettled = false, false // frozen while a person decides (bounds still tighten)
+	}
+	res := l.Observe(obs)
 	if res.Change == domain.T212LedgerUndecidable {
-		if since := s.t212UndecidedSince(key); s.d.Clock.Now().Sub(since) >= domain.T212UndecidedHoldAfter {
+		fresh := domain.T212FreshBuy(r.tickerOrders(ticker), r.acct.AsOf)
+		if res.Deficit && !fresh {
+			// Short of what is explained, and not by a fill of ours Trading 212 may not list
+			// yet: cactusTrade has at most what this reading leaves room for, whatever comes
+			// next (a later hand buy never masks it; Q1).
+			s.t212SetBound(key, domain.T212Bound(l, pos.Quantity, bound, hasBound), recorded)
+		}
+		since := s.t212UndecidedSince(key)
+		if pos.Quantity == 0 && recorded > 0 && settled && !fresh {
+			// Nothing listed although cactusTrade records shares and no order of ours explains
+			// it: a fill listed late and a hand sale of everything read the same — a person
+			// decides (D96); the ledger waits frozen meanwhile.
+			s.t212HoldTicker(ctx, a, ticker, fmt.Sprintf("Trading 212 lists no %s although cactusTrade records %s of its own there: "+
+				"the holder may have sold them by hand, or Trading 212 lists a fill late", ticker, recorded))
+		} else if s.d.Clock.Now().Sub(since) >= domain.T212UndecidedHoldAfter {
 			s.t212HoldTicker(ctx, a, ticker, fmt.Sprintf("Trading 212 holds %s of %s; cactusTrade counts %s of the holder's and %s of its own: "+
 				"the difference cannot be put on hand trades or on cactusTrade's orders (an order of ours in the ticker was working or not listed for %s)",
 				pos.Quantity, ticker, l.Holder, l.Ours(recorded), domain.T212UndecidedHoldAfter))
@@ -228,11 +253,44 @@ func (s *Service) t212UndecidedSince(key string) time.Time {
 	return since
 }
 
-// t212Decided forgets that key's reading was undecided.
+// t212Decided forgets that key's reading was undecided, and its bound.
 func (s *Service) t212Decided(key string) {
 	s.rt.mu.Lock()
 	defer s.rt.mu.Unlock()
 	delete(s.rt.t212Undecided, key)
+	delete(s.rt.t212Bounds, key)
+}
+
+// t212BoundAt is a bound on cactusTrade's shares in a ticker and what cactusTrade recorded
+// there when it was set.
+type t212BoundAt struct {
+	bound, recorded domain.Micros
+}
+
+// t212BoundOf returns key's bound on cactusTrade's shares as it stands while cactusTrade
+// records recorded (domain.T212BoundNow), if one is set and not stale.
+func (s *Service) t212BoundOf(key string, recorded domain.Micros) (domain.Micros, bool) {
+	s.rt.mu.Lock()
+	defer s.rt.mu.Unlock()
+	b, ok := s.rt.t212Bounds[key]
+	if !ok {
+		return 0, false
+	}
+	now, ok := domain.T212BoundNow(b.bound, b.recorded, recorded)
+	if !ok {
+		delete(s.rt.t212Bounds, key) // a new position of ours: the bound was about another
+	}
+	return now, ok
+}
+
+// t212SetBound sets key's bound on cactusTrade's shares, set while it records recorded.
+func (s *Service) t212SetBound(key string, b, recorded domain.Micros) {
+	s.rt.mu.Lock()
+	defer s.rt.mu.Unlock()
+	if s.rt.t212Bounds == nil {
+		s.rt.t212Bounds = map[string]t212BoundAt{}
+	}
+	s.rt.t212Bounds[key] = t212BoundAt{bound: b, recorded: recorded}
 }
 
 // t212HoldTicker puts ticker under an open ownership hold (no buy in it until a person
@@ -319,14 +377,13 @@ func (s *Service) t212LedgerUpkeepWith(ctx context.Context, a domain.Account, r 
 			}
 			continue
 		}
-		l, res, err := s.t212ObserveTicker(ctx, a, r, ticker)
+		l, _, err := s.t212ObserveTicker(ctx, a, r, ticker)
 		if err != nil {
 			problems = append(problems, "holder ledger: "+err.Error())
 			continue
 		}
-		if res.Change == domain.T212LedgerUndecidable {
-			continue
-		}
+		// Also on an undecided reading (97.10): the stored ledger and the quantity seen bound
+		// the stop by both readings, so it only ever shrinks there (nothing is released).
 		if p := s.t212FitStops(ctx, a, r, l, ticker); p != "" {
 			problems = append(problems, p)
 		}
@@ -334,10 +391,12 @@ func (s *Service) t212LedgerUpkeepWith(ctx context.Context, a domain.Account, r 
 	return problems
 }
 
-// t212FitStops fits our resting stops in ticker to a decided ledger: a stop that rests on more
-// than is left of cactusTrade's shares (after a hand sale) could sell the holder's, so it is
-// cancelled (ours) and placed again at the cap; with nothing of cactusTrade's left, its
-// positions there are released. It takes the account's exit lock. It returns a problem.
+// t212FitStops fits our resting stops in ticker to the ledger and the quantity Trading 212
+// shows: a stop that rests on more than is surely cactusTrade's (after a hand sale; also while
+// the reading is undecided: the lesser of both readings) could sell the holder's, so it is
+// cancelled (ours) and placed again at the cap; with nothing of cactusTrade's left by the
+// ledger, its positions there are released. It takes the account's exit lock. It returns a
+// problem.
 func (s *Service) t212FitStops(ctx context.Context, a domain.Account, r t212Reading, l domain.T212TickerLedger, ticker string) string {
 	recorded := t212Recorded(r.ours, ticker)
 	if recorded == 0 {
@@ -346,6 +405,9 @@ func (s *Service) t212FitStops(ctx context.Context, a domain.Account, r t212Read
 	pos, _ := r.acct.Position(ticker)
 	resting := r.resting(ticker)
 	fits := domain.T212StopsFit(l, recorded, pos.Quantity, resting)
+	if b, ok := s.t212BoundOf(t212LedgerKey(a.ID, ticker), recorded); ok && resting > b {
+		fits = false // an undecided reading left room for less: the stop shrinks to it
+	}
 	if fits && (l.Ours(recorded) > 0 || resting > 0) {
 		return ""
 	}
@@ -481,8 +543,12 @@ func (s *Service) t212CapFor(ctx context.Context, a domain.Account, r t212Readin
 		return 0, l, err
 	}
 	pos, _ := r.acct.Position(ap.Ticker)
-	return domain.T212SellCap(l, domain.T212SellInput{
+	in := domain.T212SellInput{
 		Unsold: ap.Unsold(), Recorded: t212Recorded(r.ours, ap.Ticker), Quantity: pos.Quantity, Available: pos.QuantityAvailable,
 		Resting: resting, Step: step,
-	}), l, nil
+	}
+	if b, ok := s.t212BoundOf(t212LedgerKey(a.ID, ap.Ticker), in.Recorded); ok {
+		in.Unsold = min(in.Unsold, b) // an undecided reading left room for no more
+	}
+	return domain.T212SellCap(l, in), l, nil
 }

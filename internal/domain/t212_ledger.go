@@ -16,9 +16,9 @@ import (
 // where recorded is what cactusTrade's open positions in the ticker bought and have not sold.
 // A rise that cactusTrade's own orders do not explain is a hand buy: the holder's. A fall is a
 // hand sale and counts against cactusTrade's shares first (Q1: the reading that leaves the
-// holder the most); only what goes beyond them comes off the holder's — but a fall that would
-// leave cactusTrade none of its recorded shares is never decided by itself: it reads the same
-// as a fill of ours Trading 212 lists late (T4, T5b), so a person decides it. A sell of ours (a stop
+// holder the most); only what goes beyond them comes off the holder's — but a ticker Trading
+// 212 does not list at all while cactusTrade records shares there is never decided by itself:
+// it reads the same as a fill of ours listed late (T4, T5b). A sell of ours (a stop
 // or a sale) is capped at what is left of cactusTrade's shares (T212SellCap), so it never
 // sells a share the ledger counts as the holder's.
 
@@ -73,10 +73,41 @@ type T212Observation struct {
 	// Settled: no order of ours in the ticker can have changed Quantity without cactusTrade's
 	// records showing it (T212ObservationSettled). Only a settled observation is decided.
 	Settled bool
+	// SurplusSettled: no buy of ours in the ticker is working (T212SurplusSettled), so more
+	// than is explained can only be the holder's, even while a fresh fill of ours keeps a
+	// shortfall undecidable (a holder over-counted is the safe side).
+	SurplusSettled bool
 	// Forced: a person resolved the ticker's hold "ours" — the reading is decided even when a
 	// hand sale would take every share of cactusTrade's.
 	Forced bool
-	At     time.Time
+	// Bound, when HasBound: the most of cactusTrade's shares an undecidable reading since the
+	// last decision left room for (T212Bound). A decided reading counts anything of
+	// cactusTrade's above it as taken by a hand sale first (Q1), so a hand buy after an
+	// unseen hand sale never masks it.
+	Bound    Micros
+	HasBound bool
+	At       time.Time
+}
+
+// T212Bound is the bound an undecidable reading of quantity q sets on cactusTrade's shares:
+// q less the holder's counted shares (never below 0), or the earlier bound when lower.
+func T212Bound(l T212TickerLedger, q Micros, prev Micros, hasPrev bool) Micros {
+	b := max(q-max(l.Holder, 0), 0)
+	if hasPrev {
+		b = min(b, prev)
+	}
+	return b
+}
+
+// T212BoundNow is a bound set when cactusTrade recorded recordedAt in the ticker, as it stands
+// now that it records recorded: lowered by what cactusTrade's own sells recorded since (never
+// below 0). ok is false when cactusTrade records nothing there any more or recorded more since
+// (a new position: the bound is stale).
+func T212BoundNow(bound, recordedAt, recorded Micros) (Micros, bool) {
+	if recorded <= 0 || recorded > recordedAt {
+		return 0, false
+	}
+	return max(bound-(recordedAt-recorded), 0), true
 }
 
 // T212LedgerChange is what an observation found.
@@ -102,14 +133,22 @@ type T212Observed struct {
 	// Bought is a hand buy's quantity; Sold a hand sale's, of which FromOurs came off
 	// cactusTrade's shares.
 	Bought, Sold, FromOurs Micros
+	// Deficit: an undecidable reading shows less than is explained: it sets a bound on
+	// cactusTrade's shares (T212Bound) that the next decided reading applies.
+	Deficit bool
 }
 
 // Observe folds one reading of the ticker into the ledger (R97-c, Q1). With no open position
-// of cactusTrade's in the ticker every share is the holder's. Otherwise a quantity above what
-// is explained (Holder + Ours) is a hand buy, added to Holder; one below is a hand sale, taken
-// from cactusTrade's shares first (Taken) and only beyond them from Holder. An unsettled
-// observation that does not match, or a reading that cannot be (negative), changes nothing
-// (T212LedgerUndecidable). The ledger's Version is kept (the store compares it).
+// of cactusTrade's in the ticker every share is the holder's. Otherwise, on a settled (or a
+// person's forced) reading: first, cactusTrade's shares above a bound an earlier undecidable
+// reading set are taken by a hand sale (Q1, so a later hand buy never masks it); then a
+// quantity above what is explained (Holder + Ours) is a hand buy, added to Holder, and one
+// below is a hand sale, taken from cactusTrade's shares first (Taken) and only beyond them
+// from Holder — except a reading of nothing at all while cactusTrade has shares there, which
+// only a forced reading decides (a fill of ours Trading 212 lists late reads the same). An
+// unsettled reading that does not match exactly, or a reading that cannot be (negative),
+// changes nothing (T212LedgerUndecidable, Deficit when short). The Version is kept (the store
+// compares it).
 func (l T212TickerLedger) Observe(obs T212Observation) T212Observed {
 	if obs.Quantity < 0 || obs.Recorded < 0 {
 		return T212Observed{Ledger: l, Change: T212LedgerUndecidable}
@@ -117,33 +156,52 @@ func (l T212TickerLedger) Observe(obs T212Observation) T212Observed {
 	n := l
 	n.Taken = min(max(n.Taken, 0), obs.Recorded) // shares sold by cactusTrade since are no longer taken
 	ours := n.Ours(obs.Recorded)
-	expected := n.Holder + ours
 	q := obs.Quantity
-	if q == expected {
+	if !obs.Settled && !obs.Forced {
+		expected := n.Holder + ours
+		switch {
+		case q > expected && obs.SurplusSettled && !obs.HasBound:
+			n.Holder += q - expected
+			n.Seen, n.UpdatedAt = q, obs.At
+			return T212Observed{Ledger: n, Change: T212LedgerHandBuy, Bought: q - expected}
+		case q != expected || obs.HasBound:
+			return T212Observed{Ledger: l, Change: T212LedgerUndecidable, Deficit: q < expected}
+		}
 		if n.Taken != l.Taken || n.Seen != q {
 			n.Seen, n.UpdatedAt = q, obs.At
 		}
 		return T212Observed{Ledger: n, Change: T212LedgerSame}
 	}
-	if !obs.Settled && !obs.Forced {
-		return T212Observed{Ledger: l, Change: T212LedgerUndecidable}
+	if q == 0 && ours > 0 && !obs.Forced {
+		// Trading 212 lists nothing of the ticker: a fill of ours listed late reads the same
+		// (T4, T5b). The unlisted-position path waits for it, or a person decides.
+		return T212Observed{Ledger: l, Change: T212LedgerUndecidable, Deficit: true}
 	}
-	if q < expected && ours > 0 && expected-q >= ours && !obs.Forced {
-		// Every share of cactusTrade's gone: a late-listed fill of ours reads the same.
-		return T212Observed{Ledger: l, Change: T212LedgerUndecidable}
+	out := T212Observed{Change: T212LedgerSame}
+	if b := max(obs.Bound, 0); obs.HasBound && !obs.Forced && ours > b {
+		taken := ours - b
+		n.Taken += taken
+		ours = b
+		out.Change, out.Sold, out.FromOurs = T212LedgerHandSale, taken, taken
 	}
-	out := T212Observed{Change: T212LedgerHandBuy}
-	if q > expected {
+	expected := n.Holder + ours
+	switch {
+	case q > expected:
 		out.Bought = q - expected
 		n.Holder += out.Bought
-	} else {
-		out.Change = T212LedgerHandSale
-		out.Sold = expected - q
-		out.FromOurs = min(out.Sold, ours)
-		n.Taken += out.FromOurs
-		n.Holder -= out.Sold - out.FromOurs // never below 0: q ≥ 0
+		if out.Change == T212LedgerSame {
+			out.Change = T212LedgerHandBuy
+		}
+	case q < expected:
+		d := expected - q
+		from := min(d, ours)
+		n.Taken += from
+		n.Holder -= d - from // never below 0: q ≥ 0
+		out.Change, out.Sold, out.FromOurs = T212LedgerHandSale, out.Sold+d, out.FromOurs+from
 	}
-	n.Seen, n.UpdatedAt = q, obs.At
+	if n != l || out.Change != T212LedgerSame || n.Seen != q {
+		n.Seen, n.UpdatedAt = q, obs.At
+	}
 	out.Ledger = n
 	return out
 }
@@ -185,6 +243,21 @@ func T212SellCap(l T212TickerLedger, in T212SellInput) Micros {
 // cactusTrade's shares) could sell the holder's: it is cancelled and placed again at the cap.
 func T212StopsFit(l T212TickerLedger, recorded, quantity, resting Micros) bool {
 	return resting <= min(l.Ours(recorded), quantity-max(l.Holder, 0))
+}
+
+// T212SurplusSettled reports whether no buy of ours in the ticker (ours: our orders there) is
+// working: then a quantity above what is explained cannot be a fill of ours.
+func T212SurplusSettled(ours []Order) bool {
+	return !slices.ContainsFunc(ours, func(o Order) bool { return o.Kind == OrderOpen && !o.State.Final() })
+}
+
+// T212FreshBuy reports whether a buy of ours in the ticker (ours: our orders there) is working
+// or filled less than FillVisibleAfter before asOf: Trading 212 may not list its shares yet,
+// so a shortfall then sets no bound (it may be that fill, not a hand sale).
+func T212FreshBuy(ours []Order, asOf time.Time) bool {
+	return slices.ContainsFunc(ours, func(o Order) bool {
+		return o.Kind == OrderOpen && (!o.State.Final() || o.Filled > 0 && asOf.Sub(o.UpdatedAt) < FillVisibleAfter)
+	})
 }
 
 // T212ObservationSettled reports whether a reading of a ticker's quantity taken at asOf can be

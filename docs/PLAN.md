@@ -3778,6 +3778,37 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   after a restart the check needs both accounts' first reconciliation (minutes); the persistent account pin is
   97.18 (migration 00043).
 
+**Decisions while building 97.10 (coder, 2026-12-06; they refine 97.8):**
+- **The property.** `TestT212HandTradesProperties`: the holder buys and sells BARC by hand while cactusTrade buys
+  (into an empty ticker only, T212-i), protects, resizes, sells, is killed, and a person resolves ticker holds
+  truthfully; the holder's shares are counted per hand trade by Q1, and no action of cactusTrade's ever takes
+  Trading 212's quantity below them. It found three gaps of the state-based ledger, fixed:
+  1. **A shortfall seen while undecidable could be masked** by a later hand buy (sell 2, buy 2: the next settled
+     reading matches and counts the holder's 2 as cactusTrade's). Now every undecidable shortfall sets a **bound**
+     (runtime, `domain.T212Bound`: cactusTrade has at most quantity − holder there), lowered by cactusTrade's own
+     sells recorded since (`T212BoundNow`), dropped when cactusTrade records nothing in the ticker (or more: a new
+     position); sells and stops are capped by it, and the next decided reading counts anything above it as taken
+     by a hand sale (Q1). No bound while a buy of ours is working or filled less than `FillVisibleAfter` ago
+     (`T212FreshBuy`: its shares may not be listed yet).
+  2. **A surplus seen while a fresh fill kept the reading undecidable** was left undecided, so a following hand
+     sale masked it. A surplus is now decided as a hand buy whenever no buy of ours in the ticker is working
+     (`T212SurplusSettled`): only such a buy could explain it, and over-counting the holder is the safe side.
+  3. **Trading 212 listing nothing** while cactusTrade records shares and no order of ours explains it (settled,
+     no fresh buy): a late-listed fill and a hand sale of everything read the same, so the ticker is **held at once
+     for a person** (no longer after 15 min) with a bound of 0. While a ticker hold is open the ledger is frozen
+     (bounds still tighten): nothing is decided by itself; sells of ours there stay capped (by the bound: none in
+     this case). A person's `ours` decides the next reading by Q1 without the bound; `holder` releases. The
+     reconciliation's empty-listing path (`closeT212Position` for an unlisted position) also feeds the ledger.
+  A hand sale of all of cactusTrade's shares with the holder's shares left (quantity > 0) is decided by Q1
+  automatically (97.8 had left it undecided; with the bound it is safe). `TestT212ReReviewLateFillStaysOpen` now
+  has a person resolve the held ticker `ours` before the late-listed position is sold (before: sold at once).
+- **Accepted risks (cannot be seen in two readings; recorded for the owner):** R1 two hand trades in one ticker
+  between two readings of the account (the supervisor reads every 10 s) can mask each other; R2 hand trades in a
+  ticker within `FillVisibleAfter` (2 min) of cactusTrade's own buy fill there (its shares may not be listed yet);
+  R3 the bounds and the 15-min timer live in memory: a restart in the middle of an undecided reading forgets them
+  (the persisted ledger and holds stay). Trading 212's order history lists hand orders (initiatedFrom ≠ API); if
+  the owner's live probe (R65.3) shows their fills reliably, counting them would close R1/R2 — not done here.
+
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
 | 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | done (2026-12-06): also `realgate.go` (per-kind permit), `supervisor.go`, `crypto_control.go`, `data_reset.go`; `TestRealStartMarksClearedByDataReset`; an unknown asset class gets no permit |
@@ -3791,7 +3822,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | done (2026-12-06): migration 00042 `t212_ledgers` (one statement, both dialects), `ports.T212Ledgers` (Get, Save by compare-and-set on `version`, List), `sqlstore/t212_ledgers.go`, fakes (`LedgersErr`), `storetest.runT212Ledgers`; kept by a data reset (classified with the holds) and in the dump |
 | 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | done (2026-12-06): `internal/app/t212_ledger.go`; Trading 212 holds resolvable (`TestResolveT212TickerHold`); store `OwnershipHolds.Reopen` (shared suite); sim `HandBuy`, `HandSell`, `HandOrder` |
 | 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | done (2026-12-06): see the 97.9 decisions; adapter `T212Account.Number` (the summary's `id`), sim `Number` |
-| 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | todo |
+| 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | done (2026-12-06): 300 seeds (2 000 run once clean); found three gaps fixed here (see the 97.10 decisions); also `TestT212BoundNow`, `TestT212FreshBuy`, `TestT212SurplusSettled`; `TestT212ReReviewLateFillStaysOpen` now needs a person (below) |
 | 97.11 | **Web: ownership holds card; "holder keeps N"** | web | `OwnershipHolds.test.tsx`, `pnpm -C web check` | todo |
 | 97.12 | **B domain: presets and autonomy per platform** (Trading 212: no shorts, no crypto) | `internal/domain/style.go` | `TestPresetsTrading212`, `TestAutonomyPolicyTrading212` | done (2026-12-06, branch `r97-style`): `PresetOn`/`ApplyPresetOn`/`MatchPresetOn` (Trading 212: short and crypto caps 0; `ApplyPresetOn` also runs `ValidateForPlatform`, so a Trading 212 preset keeps the minimum order value and fractional switch and is refused when a budget has no minimum); `Autonomy.PolicyOn` (Trading 212: research off, owner's shares only, no themes or pruning; full = auto-start on demo + aggressiveness adjustment, Q9) and `SummaryOn`; the eToro functions delegate unchanged |
 | 97.13 | **B app: style via `agentAccount`; auto-start Trading 212 practice** | `style.go`, `autonomy.go` | `TestAgentStyleTrading212`, `TestApplyRiskPresetTrading212`, `TestT212AutoStartPracticeOnly` | done (2026-12-06, branch `r97-style`): `AgentStyle`, `SetAgentStyle`, `RiskPresets`, `ApplyRiskPreset` resolve with `agentAccount` (a real Trading 212 account stays `ErrViewOnly`, D41 g: its style is not served or changed); `policyOf`/`presetOf` per platform; `autoStartAll` takes `Agentable` demo accounts (Trading 212 practice only, through `t212Startable`); `AgentStyleView.Platform` for the level texts; `TestT212UseCaseMatrix` now lists the style and presets as served on practice; `modeSites` updated for the four changed lines |
