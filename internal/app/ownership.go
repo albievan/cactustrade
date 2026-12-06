@@ -59,6 +59,20 @@ type OwnershipHoldsView struct {
 	CanResolve bool
 	// ResolveBlocked says why the caller may not resolve them ("" when CanResolve).
 	ResolveBlocked string
+	// Ledgers are, on a Trading 212 account, the tickers where cactusTrade holds shares or has
+	// counted the holder's (R97 97.8): how the pooled position splits.
+	Ledgers []T212LedgerView
+}
+
+// T212LedgerView is one ticker's split for people: the holder's shares and what is left of
+// cactusTrade's, at the last decided reading.
+type T212LedgerView struct {
+	Ticker    string
+	Symbol    string
+	Holder    domain.Micros
+	Ours      domain.Micros
+	Quantity  domain.Micros
+	UpdatedAt time.Time
 }
 
 // holdResolveBlocked says why p may not resolve the holds of account v ("" = may): only in a
@@ -91,6 +105,42 @@ func (s *Service) OwnershipHolds(ctx context.Context, p Principal, accountID str
 	}
 	out.ResolveBlocked = holdResolveBlocked(p, v)
 	out.CanResolve = out.ResolveBlocked == ""
+	if v.OnPlatform() == domain.PlatformTrading212 {
+		if out.Ledgers, err = s.t212LedgerViews(ctx, v.ID); err != nil {
+			return OwnershipHoldsView{}, fmt.Errorf("app.OwnershipHolds: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// t212LedgerViews are the account's ledgers with something to show (the holder's shares or
+// cactusTrade's), by ticker.
+func (s *Service) t212LedgerViews(ctx context.Context, accountID string) ([]T212LedgerView, error) {
+	ls, err := s.d.Store.T212Ledgers().List(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	ms, err := s.d.Store.InstrumentMatches().List(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	var out []T212LedgerView
+	for _, l := range ls {
+		v := T212LedgerView{Ticker: l.Ticker, Holder: l.Holder, Ours: l.Ours(t212Recorded(ours, l.Ticker)), Quantity: l.Seen, UpdatedAt: l.UpdatedAt}
+		if v.Holder <= 0 && v.Ours <= 0 {
+			continue
+		}
+		if i := slices.IndexFunc(ms, func(m domain.InstrumentMatch) bool { return m.Ticker == l.Ticker }); i >= 0 {
+			if in, _, err := s.d.Store.Instruments().Get(ctx, ms[i].Instrument); err == nil {
+				v.Symbol = in.Symbol
+			}
+		}
+		out = append(out, v)
+	}
 	return out, nil
 }
 

@@ -2404,7 +2404,9 @@ export interface paths {
          *     one of its orders may have opened but that no execution of that order proves is held:
          *     never adopted, closed or changed, and while any hold of the account is open no new
          *     entry is made on it (exits of cactusTrade's proven positions go on). A person says
-         *     whose it is. `canResolve` says whether the caller may.
+         *     whose it is. `canResolve` says whether the caller may. On Trading 212 a hold names a
+         *     ticker (shares are pooled): no buy in it until resolved; `ledgers` says how many shares
+         *     the holder keeps per ticker.
          */
         get: operations["listOwnershipHolds"];
         put?: never;
@@ -2432,7 +2434,11 @@ export interface paths {
          *     of cactusTrade's: one that is not a real share long or a CFD short at leverage 1, or a
          *     crypto position while the account's crypto agent is killed, is closed at once. While a hold is open, a short under it is closed before its
          *     session ends and by the kill switch (owner's decision D99); a long under it is never
-         *     touched. A hold is resolved once (409 when it already is). The account is reconciled
+         *     touched. On Trading 212 (a ticker hold): `ours` — cactusTrade goes on trading the ticker
+         *     and its next reading is decided by counting a hand sale against cactusTrade's shares
+         *     first (this may release them); `holder` — the whole ticker is the holder's: cactusTrade
+         *     cancels its own stops there, releases its positions (sells nothing) and never trades it
+         *     again. A hold is resolved once (409 when it already is). The account is reconciled
          *     again at once, so entries resume when no hold is left open. Audited.
          */
         post: operations["resolveOwnershipHold"];
@@ -3584,6 +3590,21 @@ export interface components {
             canResolve: boolean;
             /** @description why not, for people (absent when canResolve) */
             resolveBlockedReason?: string;
+            /** @description Trading 212 accounts only (R97 97.8): per ticker where cactusTrade holds shares or has counted the holder's, how Trading 212's pooled position splits — the holder's shares (never sold, stopped or touched by cactusTrade) and what is left of cactusTrade's. */
+            ledgers?: components["schemas"]["T212TickerShares"][];
+        };
+        T212TickerShares: {
+            ticker: string;
+            /** @description the eToro symbol of the confirmed match, when known */
+            symbol?: string;
+            holderShares: components["schemas"]["Decimal"];
+            oursShares: components["schemas"]["Decimal"];
+            quantity: components["schemas"]["Decimal"];
+            /**
+             * Format: date-time
+             * @description the last decided reading
+             */
+            updatedAt: string;
         };
         OwnershipHoldResolve: {
             /**

@@ -277,3 +277,22 @@ func TestResolveT212TickerHold(t *testing.T) {
 		x.sound(t)
 	})
 }
+
+// TestOwnershipHoldsLedgerView (97.11): on a Trading 212 account the holds view says, per
+// ticker, how many shares the holder keeps and how many are left of cactusTrade's.
+func TestOwnershipHoldsLedgerView(t *testing.T) {
+	x, _ := ledgerSetup(t, 5*oneShare)
+	v, err := x.svc.OwnershipHolds(x.ctx, x.owner, x.a.ID)
+	if err != nil || len(v.Ledgers) != 1 {
+		t.Fatalf("view %+v %v", v, err)
+	}
+	if l := v.Ledgers[0]; l.Ticker != barc || l.Symbol != "BARC.L" || l.Holder != 5*oneShare || l.Ours != 3*oneShare || l.Quantity != 8*oneShare {
+		t.Fatalf("ledger %+v", l)
+	}
+	x.sim.HandSell(barc, 2*oneShare)
+	x.clock.Advance(time.Minute)
+	x.supervise(t)
+	if v, _ := x.svc.OwnershipHolds(x.ctx, x.owner, x.a.ID); v.Ledgers[0].Holder != 5*oneShare || v.Ledgers[0].Ours != oneShare {
+		t.Fatalf("after a hand sale %+v", v.Ledgers)
+	}
+}

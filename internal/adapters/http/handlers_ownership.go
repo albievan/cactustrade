@@ -24,6 +24,17 @@ func (s *Server) ListOwnershipHolds(w http.ResponseWriter, r *http.Request, para
 	if v.ResolveBlocked != "" {
 		out.ResolveBlockedReason = ptr(v.ResolveBlocked)
 	}
+	if len(v.Ledgers) > 0 {
+		ls := make([]T212TickerShares, 0, len(v.Ledgers))
+		for _, l := range v.Ledgers {
+			x := T212TickerShares{Ticker: l.Ticker, HolderShares: dec(l.Holder), OursShares: dec(l.Ours), Quantity: dec(l.Quantity), UpdatedAt: l.UpdatedAt}
+			if l.Symbol != "" {
+				x.Symbol = ptr(l.Symbol)
+			}
+			ls = append(ls, x)
+		}
+		out.Ledgers = &ls
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

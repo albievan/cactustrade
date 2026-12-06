@@ -4689,6 +4689,9 @@ type OwnershipHolds struct {
 	CanResolve bool            `json:"canResolve"`
 	Holds      []OwnershipHold `json:"holds"`
 
+	// Ledgers Trading 212 accounts only (R97 97.8): per ticker where cactusTrade holds shares or has counted the holder's, how Trading 212's pooled position splits — the holder's shares (never sold, stopped or touched by cactusTrade) and what is left of cactusTrade's.
+	Ledgers *[]T212TickerShares `json:"ledgers,omitempty"`
+
 	// Open how many are open (any open hold stops the account's new entries)
 	Open int `json:"open"`
 
@@ -5550,6 +5553,25 @@ type T212Catalogue struct {
 
 	// Stale missing or older than 24 h: no matches and no entries until it is refreshed
 	Stale bool `json:"stale"`
+}
+
+// T212TickerShares defines model for T212TickerShares.
+type T212TickerShares struct {
+	// HolderShares An exact decimal (prices and units, up to 6 places)
+	HolderShares Decimal `json:"holderShares"`
+
+	// OursShares An exact decimal (prices and units, up to 6 places)
+	OursShares Decimal `json:"oursShares"`
+
+	// Quantity An exact decimal (prices and units, up to 6 places)
+	Quantity Decimal `json:"quantity"`
+
+	// Symbol the eToro symbol of the confirmed match, when known
+	Symbol *string `json:"symbol,omitempty"`
+	Ticker string  `json:"ticker"`
+
+	// UpdatedAt the last decided reading
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // TableCounts rows per table, by table name
