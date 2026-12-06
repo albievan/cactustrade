@@ -22,6 +22,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-05 15:07 | 08:20–15:07: quiet weekend; Docker restarted 13:40; two test fixes; nothing deployed |
 | 2026-12-05 21:12 | 15:07–21:12: quiet weekend; owner upgraded to 0.18.0 and 0.19.0; nothing fixed or deployed by the watcher |
 | 2026-12-06 03:14 | 21:12–03:14: quiet weekend; 0.19.0 healthy throughout; nothing fixed or deployed |
+| 2026-12-06 09:16 | 03:14–09:16: quiet weekend; 0.19.0 healthy; three 1 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -236,6 +237,15 @@ Rules for this work (CLAUDE.md applies in full):
   at 07:47 (EOF), reconnected in 1 s. TLS handshake noise (candidate 2). Candidate 5 continues:
   the same tab has polled with 401 every minute for 4 h. App backup 08:00 and history sync fine.
   Nothing to deploy. Next 6-hour summary due after 09:14.
+
+### 2026-12-06 09:16 UTC — hourly pass and 6-hour summary
+- Quiet: 0.19.0 (build 207) healthy for 16 h, not trading, no errors, no stream drops this hour.
+  TLS handshake noise (candidate 2). Candidate 5 continues: the same tab has polled with 401 every
+  minute for 5 h. App backup 09:00 and history sync fine. Nothing to deploy.
+- Summary 03:14–09:16 (full text in `.watcher/summaries/20261206T091554Z.md`): markets shut, no
+  trades; nothing fixed or deployed; 0.19.0 (build 207) still running. Open: candidates 1–5, none
+  touching a guardrail. Waiting for the owner: the watcher's two tokens. No trades expected before
+  Monday 2026-12-07.
 
 ## Improvement candidates
 
