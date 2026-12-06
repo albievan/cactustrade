@@ -58,6 +58,7 @@ var resetKept = []resetTable{
 	{"knowledge_source_settings", "SELECT COUNT(*) FROM knowledge_source_settings", ""}, // switches and contact (85.11)
 	{"outbox", "SELECT COUNT(*) FROM outbox", ""},
 	{"outbox_attachments", "SELECT COUNT(*) FROM outbox_attachments", ""},
+	{"ownership_holds", "SELECT COUNT(*) FROM ownership_holds", ""}, // D96: kept ("holder" is permanent); a reset is refused while one is open
 	{"password_resets", "SELECT COUNT(*) FROM password_resets", ""},
 	{"real_gates", "SELECT COUNT(*) FROM real_gates", ""},
 	{"risk_state", "SELECT COUNT(*) FROM risk_state", ""},

@@ -39,6 +39,7 @@ func TestDataResetChecks(t *testing.T) {
 		{"open position on Trading 212", func(f *DataResetFacts) { f.Accounts[2].OpenPositions = 1 }, CheckResetPositions, "Practice 212: 1 open"},
 		{"open order", func(f *DataResetFacts) { f.Accounts[1].OpenOrders = 1 }, CheckResetOrders, "Second: 1 not final"},
 		{"order younger than 15 min", func(f *DataResetFacts) { f.Accounts[2].RecentOrders = 4 }, CheckResetRecentOrders, "Practice 212: 4"},
+		{"open ownership hold", func(f *DataResetFacts) { f.Accounts[0].OpenHolds = 2 }, CheckResetHolds, "Demo: 2"},
 		{"no recipient", func(f *DataResetFacts) { f.BackupReady, f.BackupWhy = false, "add an age public key first" }, CheckResetBackup, "add an age public key first"},
 		{"no backup without a reason", func(f *DataResetFacts) { f.BackupReady = false }, CheckResetBackup, "cannot be taken"},
 	}
@@ -47,7 +48,7 @@ func TestDataResetChecks(t *testing.T) {
 			f := ok()
 			tc.edit(&f)
 			checks := DataResetChecks(f)
-			if len(checks) != 8 {
+			if len(checks) != 9 {
 				t.Fatalf("%d checks", len(checks))
 			}
 			var failed []GateCheck

@@ -185,6 +185,8 @@ type Store struct {
 	GatesErr error
 	// T212Err makes every T212Instruments call fail (e.g. a failed catalogue write).
 	T212Err error
+	// HoldsErr makes every OwnershipHolds call fail (an unreadable hold store, R97).
+	HoldsErr error
 	// ResetErr makes the data reset fail with nothing changed (a rolled-back transaction);
 	// ResetCalls counts the resets done.
 	ResetErr   error

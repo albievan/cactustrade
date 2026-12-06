@@ -56,6 +56,7 @@ var dumpSelects = []string{
 	"SELECT * FROM `orders`",
 	"SELECT * FROM `outbox`",
 	"SELECT * FROM `outbox_attachments`",
+	"SELECT * FROM `ownership_holds`",
 	"SELECT * FROM `password_resets`",
 	"SELECT * FROM `real_gates`",
 	"SELECT * FROM `reviews`",

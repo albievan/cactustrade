@@ -161,7 +161,11 @@ func (s *Service) dataResetFacts(ctx context.Context, as []domain.Account, recon
 		if err != nil {
 			return f, fmt.Errorf("reading the orders of %s: %w", a.Name, err)
 		}
-		af.OpenPositions, af.OpenOrders, af.RecentOrders = len(ps), len(os), len(recent)
+		hs, err := s.d.Store.OwnershipHolds().ListOpen(ctx, a.ID)
+		if err != nil {
+			return f, fmt.Errorf("reading the ownership holds of %s: %w", a.Name, err)
+		}
+		af.OpenPositions, af.OpenOrders, af.RecentOrders, af.OpenHolds = len(ps), len(os), len(recent), len(hs)
 		f.Accounts = append(f.Accounts, af)
 	}
 	return f, nil

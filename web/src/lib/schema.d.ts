@@ -3283,7 +3283,7 @@ export interface components {
         };
         DataResetCheck: {
             /** @enum {string} */
-            name: "reset_agents_stopped" | "reset_no_live_lease" | "reset_no_armed_gate" | "reset_reconciled" | "reset_no_open_position" | "reset_no_open_order" | "reset_no_recent_order" | "reset_backup_ready";
+            name: "reset_agents_stopped" | "reset_no_live_lease" | "reset_no_armed_gate" | "reset_reconciled" | "reset_no_open_position" | "reset_no_open_order" | "reset_no_recent_order" | "reset_no_ownership_hold" | "reset_backup_ready";
             pass: boolean;
             detail: string;
         };

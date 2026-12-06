@@ -222,7 +222,7 @@ func TestDataResetPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !pv.CanReset || len(pv.Checks) != 8 || !pv.BackupReady || pv.BackupFolder != "/backups" || pv.Phrase != domain.DataResetPhrase {
+	if !pv.CanReset || len(pv.Checks) != 9 || !pv.BackupReady || pv.BackupFolder != "/backups" || pv.Phrase != domain.DataResetPhrase {
 		t.Fatalf("preview %+v", pv)
 	}
 	if pv.Wiped["decisions"] != 5 || pv.Wiped["orders"] != 5 || pv.Kept["users"] != 1 || pv.Kept["watchlist"] != 0 {
@@ -706,4 +706,50 @@ func TestResetAllDataWipeTimeout(t *testing.T) {
 	}
 	l.entry.Unlock()
 	l.ctl.Unlock()
+}
+
+// TestDataResetRefusedWhileHoldOpen (R97-d): a data reset is refused while an ownership hold
+// is open (a person has not said whose the position is, and the orders that make it a
+// suspect would be wiped); once resolved, the reset runs and keeps the hold ("holder" is
+// permanent). An unreadable hold store refuses the reset too (fail closed).
+func TestDataResetRefusedWhileHoldOpen(t *testing.T) {
+	r := newResetEnv(t)
+	h := domain.OwnershipHold{
+		AccountID: r.a.ID, PositionID: 777, Instrument: instNYSE, Direction: domain.Long, Amount: 10_00,
+		Reason: "order x may have opened it", CreatedAt: r.clock.Now(),
+	}
+	if err := r.store.OwnershipHolds().Add(r.ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.reset(t)
+	if !errors.Is(err, domain.ErrConflict) || !slices.Contains(failedCheck(err), domain.CheckResetHolds) {
+		t.Fatalf("err = %v (failed %v)", err, failedCheck(err))
+	}
+	if r.store.ResetCalls != 0 || len(r.backups.Writes) != 0 {
+		t.Fatal("refused, but backed up or wiped")
+	}
+	pv, err := r.svc.DataResetPreview(r.ctx, r.admin)
+	if err != nil || pv.CanReset {
+		t.Fatalf("preview = %+v %v", pv, err)
+	}
+
+	r.store.HoldsErr = errors.New("disk read error")
+	if _, err := r.reset(t); err == nil || r.store.ResetCalls != 0 {
+		t.Fatalf("an unreadable hold store: %v (resets %d)", err, r.store.ResetCalls)
+	}
+	r.store.HoldsErr = nil
+
+	held, err := h.Resolve(domain.HoldHolder, r.admin.Username, r.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.store.OwnershipHolds().Resolve(r.ctx, held); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.reset(t); err != nil {
+		t.Fatalf("reset after the hold was resolved: %v", err)
+	}
+	if got, err := r.store.OwnershipHolds().Get(r.ctx, r.a.ID, 777, ""); err != nil || got.Resolution != domain.HoldHolder {
+		t.Fatalf("the resolved hold after the reset = %+v %v", got, err)
+	}
 }

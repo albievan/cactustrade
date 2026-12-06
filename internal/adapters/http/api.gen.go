@@ -512,14 +512,15 @@ func (e CryptoMissing) Valid() bool {
 
 // Defines values for DataResetCheckName.
 const (
-	ResetAgentsStopped  DataResetCheckName = "reset_agents_stopped"
-	ResetBackupReady    DataResetCheckName = "reset_backup_ready"
-	ResetNoArmedGate    DataResetCheckName = "reset_no_armed_gate"
-	ResetNoLiveLease    DataResetCheckName = "reset_no_live_lease"
-	ResetNoOpenOrder    DataResetCheckName = "reset_no_open_order"
-	ResetNoOpenPosition DataResetCheckName = "reset_no_open_position"
-	ResetNoRecentOrder  DataResetCheckName = "reset_no_recent_order"
-	ResetReconciled     DataResetCheckName = "reset_reconciled"
+	ResetAgentsStopped   DataResetCheckName = "reset_agents_stopped"
+	ResetBackupReady     DataResetCheckName = "reset_backup_ready"
+	ResetNoArmedGate     DataResetCheckName = "reset_no_armed_gate"
+	ResetNoLiveLease     DataResetCheckName = "reset_no_live_lease"
+	ResetNoOpenOrder     DataResetCheckName = "reset_no_open_order"
+	ResetNoOpenPosition  DataResetCheckName = "reset_no_open_position"
+	ResetNoOwnershipHold DataResetCheckName = "reset_no_ownership_hold"
+	ResetNoRecentOrder   DataResetCheckName = "reset_no_recent_order"
+	ResetReconciled      DataResetCheckName = "reset_reconciled"
 )
 
 // Valid indicates whether the value is a known member of the DataResetCheckName enum.
@@ -536,6 +537,8 @@ func (e DataResetCheckName) Valid() bool {
 	case ResetNoOpenOrder:
 		return true
 	case ResetNoOpenPosition:
+		return true
+	case ResetNoOwnershipHold:
 		return true
 	case ResetNoRecentOrder:
 		return true
