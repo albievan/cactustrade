@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type AgentCard } from "../lib/api";
 import { durationText } from "./StateSince";
+import { AllAgents } from "./AllAgents";
 
 const POLL_MS = 20_000;
 // Rounds run every 5 minutes; a running agent without one for this long is not trading.
@@ -85,6 +86,7 @@ export function TradingLight() {
             <h5 className="mb-0"><i className="bi bi-activity me-2" />Trading now</h5>
             <button className="btn-close" onClick={() => setOpen(false)} aria-label="Close" />
           </div>
+          {cards && cards.length > 0 && <AllAgents cards={cards} onDone={load} />}
           <div className="list">
             {failed && <p className="text-danger p-2 mb-0">The agents' state could not be read just now; trying again every 20 seconds.</p>}
             {(cards ?? []).map((c) => <AgentRow key={c.account.id} c={c} now={now} fetchedAt={fetchedAt} />)}

@@ -266,3 +266,44 @@ func toOrder(o app.OrderView) Order {
 	}
 	return x
 }
+
+// StartAllAgents starts every agent the caller can control (app.StartAllAgents: each through
+// the one-account start, real-money accounts only when asked).
+func (s *Server) StartAllAgents(w http.ResponseWriter, r *http.Request) {
+	var req StartAllAgentsRequest
+	if r.ContentLength != 0 && r.Header.Get("Content-Type") != "" && !decode(w, r, &req) {
+		return
+	}
+	rs, err := s.svc.StartAllAgents(r.Context(), state(r).principal, req.IncludeReal != nil && *req.IncludeReal)
+	if err != nil {
+		s.failAgent(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toBulkAgentResults(rs))
+}
+
+// StopAllAgents stops every agent the caller can control (app.StopAllAgents).
+func (s *Server) StopAllAgents(w http.ResponseWriter, r *http.Request) {
+	rs, err := s.svc.StopAllAgents(r.Context(), state(r).principal)
+	if err != nil {
+		s.failAgent(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toBulkAgentResults(rs))
+}
+
+func toBulkAgentResults(rs []app.BulkAgentResult) []BulkAgentResult {
+	out := make([]BulkAgentResult, 0, len(rs))
+	for _, x := range rs {
+		b := BulkAgentResult{
+			AccountId: x.AccountID, AccountName: x.AccountName, Mode: TradingMode(x.Mode), Kind: AgentKind(x.Kind),
+			Outcome: BulkAgentResultOutcome(x.Outcome), Why: x.Why,
+		}
+		if x.State != "" {
+			st := AgentState(x.State)
+			b.State = &st
+		}
+		out = append(out, b)
+	}
+	return out
+}

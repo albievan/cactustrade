@@ -426,6 +426,30 @@ func (e BrokerMatchStatus) Valid() bool {
 	}
 }
 
+// Defines values for BulkAgentResultOutcome.
+const (
+	BulkAgentResultOutcomeAlready BulkAgentResultOutcome = "already"
+	BulkAgentResultOutcomeDone    BulkAgentResultOutcome = "done"
+	BulkAgentResultOutcomeRefused BulkAgentResultOutcome = "refused"
+	BulkAgentResultOutcomeSkipped BulkAgentResultOutcome = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the BulkAgentResultOutcome enum.
+func (e BulkAgentResultOutcome) Valid() bool {
+	switch e {
+	case BulkAgentResultOutcomeAlready:
+		return true
+	case BulkAgentResultOutcomeDone:
+		return true
+	case BulkAgentResultOutcomeRefused:
+		return true
+	case BulkAgentResultOutcomeSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CredentialSource.
 const (
 	CredentialSourceEnv CredentialSource = "env"
@@ -1211,28 +1235,28 @@ func (e ReviewDirection) Valid() bool {
 
 // Defines values for ReviewOutcome.
 const (
-	Added     ReviewOutcome = "added"
-	Candidate ReviewOutcome = "candidate"
-	Error     ReviewOutcome = "error"
-	NoSignal  ReviewOutcome = "no_signal"
-	Proposed  ReviewOutcome = "proposed"
-	Skipped   ReviewOutcome = "skipped"
+	ReviewOutcomeAdded     ReviewOutcome = "added"
+	ReviewOutcomeCandidate ReviewOutcome = "candidate"
+	ReviewOutcomeError     ReviewOutcome = "error"
+	ReviewOutcomeNoSignal  ReviewOutcome = "no_signal"
+	ReviewOutcomeProposed  ReviewOutcome = "proposed"
+	ReviewOutcomeSkipped   ReviewOutcome = "skipped"
 )
 
 // Valid indicates whether the value is a known member of the ReviewOutcome enum.
 func (e ReviewOutcome) Valid() bool {
 	switch e {
-	case Added:
+	case ReviewOutcomeAdded:
 		return true
-	case Candidate:
+	case ReviewOutcomeCandidate:
 		return true
-	case Error:
+	case ReviewOutcomeError:
 		return true
-	case NoSignal:
+	case ReviewOutcomeNoSignal:
 		return true
-	case Proposed:
+	case ReviewOutcomeProposed:
 		return true
-	case Skipped:
+	case ReviewOutcomeSkipped:
 		return true
 	default:
 		return false
@@ -2589,6 +2613,26 @@ type BrokerMatch struct {
 
 // BrokerMatchStatus unconfirmed: the owner must confirm it before anything is traded; confirmed: tradable; unusable: confirmed but no longer tradable (see reason)
 type BrokerMatchStatus string
+
+// BulkAgentResult defines model for BulkAgentResult.
+type BulkAgentResult struct {
+	AccountId   string `json:"accountId"`
+	AccountName string `json:"accountName"`
+
+	// Kind the share agent or the crypto agent of an eToro account (R96, D94)
+	Kind AgentKind   `json:"kind"`
+	Mode TradingMode `json:"mode"`
+
+	// Outcome done: started or stopped now; already: it was already so; skipped: left alone on purpose; refused: the one-account start or stop refused
+	Outcome BulkAgentResultOutcome `json:"outcome"`
+	State   *AgentState            `json:"state,omitempty"`
+
+	// Why why it was skipped or refused (empty otherwise)
+	Why string `json:"why"`
+}
+
+// BulkAgentResultOutcome done: started or stopped now; already: it was already so; skipped: left alone on purpose; refused: the one-account start or stop refused
+type BulkAgentResultOutcome string
 
 // Cents US dollars in cents (the eToro account currency is USD)
 type Cents = int64
@@ -5388,6 +5432,12 @@ type SmtpPreset struct {
 	Tls   string `json:"tls"`
 }
 
+// StartAllAgentsRequest defines model for StartAllAgentsRequest.
+type StartAllAgentsRequest struct {
+	// IncludeReal also start the agents of real-money accounts (each under every real-money condition)
+	IncludeReal *bool `json:"includeReal,omitempty"`
+}
+
 // StartUpgradeRequest defines model for StartUpgradeRequest.
 type StartUpgradeRequest struct {
 	// Version the release to install (default: the newest)
@@ -5999,6 +6049,9 @@ type HistoryDays = int
 // AgentStatus defines model for AgentStatus.
 type AgentStatus = AgentStatusResult
 
+// BulkAgentResults defines model for BulkAgentResults.
+type BulkAgentResults = []BulkAgentResult
+
 // ListKnowledgeNotesParams defines parameters for ListKnowledgeNotes.
 type ListKnowledgeNotesParams struct {
 	// Instrument only the notes of this share (0 = market-wide)
@@ -6460,6 +6513,9 @@ type ResetKillJSONRequestBody = ResetKillRequest
 // SetAgentStyleJSONRequestBody defines body for SetAgentStyle for application/json ContentType.
 type SetAgentStyleJSONRequestBody = AgentStyleChange
 
+// StartAllAgentsJSONRequestBody defines body for StartAllAgents for application/json ContentType.
+type StartAllAgentsJSONRequestBody = StartAllAgentsRequest
+
 // CreateApiKeyJSONRequestBody defines body for CreateApiKey for application/json ContentType.
 type CreateApiKeyJSONRequestBody = CreateApiKeyRequest
 
@@ -6735,6 +6791,12 @@ type ServerInterface interface {
 	// ListAgents The agent of every eToro account the caller can see, with the caller's controls (viewer)
 	// (GET /api/v1/agents)
 	ListAgents(w http.ResponseWriter, r *http.Request)
+	// StartAllAgents Start every agent the caller can control (operator with trade access, web session only)
+	// (POST /api/v1/agents/start-all)
+	StartAllAgents(w http.ResponseWriter, r *http.Request)
+	// StopAllAgents Stop every agent the caller can control (operator; session or API key)
+	// (POST /api/v1/agents/stop-all)
+	StopAllAgents(w http.ResponseWriter, r *http.Request)
 	// GetAnalysis Analysis of the trades of a period, grouped and explained (R31)
 	// (GET /api/v1/analysis)
 	GetAnalysis(w http.ResponseWriter, r *http.Request, params GetAnalysisParams)
@@ -8512,6 +8574,34 @@ func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAgents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAllAgents operation middleware
+func (siw *ServerInterfaceWrapper) StartAllAgents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAllAgents(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopAllAgents operation middleware
+func (siw *ServerInterfaceWrapper) StopAllAgents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopAllAgents(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12064,6 +12154,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent/style", wrapper.GetAgentStyle)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/agent/style", wrapper.SetAgentStyle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agents/start-all", wrapper.StartAllAgents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agents/stop-all", wrapper.StopAllAgents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent/force-close", wrapper.ForceClosePreview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/force-close", wrapper.ForceCloseAgent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/agent/force-close-all", wrapper.ForceCloseAllPreview)

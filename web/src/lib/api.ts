@@ -156,6 +156,7 @@ export type KnowledgeStatus = components["schemas"]["KnowledgeStatus"];
 export type KnowledgeVersion = components["schemas"]["KnowledgeVersion"];
 export type KnowledgeOutcome = components["schemas"]["KnowledgeOutcome"];
 export type KnowledgeWhatIf = components["schemas"]["KnowledgeWhatIf"];
+export type BulkAgentResult = components["schemas"]["BulkAgentResult"];
 export type KnowledgeLearnResult = components["schemas"]["KnowledgeLearnResult"];
 export type KnowledgeConstants = components["schemas"]["KnowledgeConstants"];
 export type KnowledgeNote = components["schemas"]["KnowledgeNote"];
@@ -466,6 +467,8 @@ export const api = {
   setCryptoLever: (on: boolean) => request<CryptoLever>("PUT", "/api/v1/crypto/lever", { on }),
   // The agent of every eToro account the caller can see (R23).
   agents: () => request<AgentCard[]>("GET", "/api/v1/agents"),
+  startAllAgents: (includeReal: boolean) => request<BulkAgentResult[]>("POST", "/api/v1/agents/start-all", { includeReal }),
+  stopAllAgents: () => request<BulkAgentResult[]>("POST", "/api/v1/agents/stop-all"),
   // Force close (R24): admin, web session, password. The previews only read cactusTrade's records.
   forceClosePreview: (accountId?: string) => request<ForceClosePlan>("GET", "/api/v1/agent/force-close" + forAccount(accountId)),
   forceClose: (password: string, accountId?: string) =>

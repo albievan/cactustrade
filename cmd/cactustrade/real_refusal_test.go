@@ -170,6 +170,11 @@ var modeSites = map[string][]string{
 	// Learning (R85, D76): a real-money account needs an admin to switch apply on or reset
 	// its records (only narrows who may); the other line compares learning modes, not
 	// trading modes.
+	// Start all agents (R100): a real-money account is left out unless asked for; when asked
+	// for, StartAgentKind still checks every real-money condition. Narrows only.
+	"internal/app/agents_all.go": {
+		`case v.Mode == domain.ModeReal && !includeReal:`,
+	},
 	"internal/app/learning_view.go": {
 		`return v.Mode == domain.ModeReal && p.Role != domain.RoleAdmin`, // knowledgeAdminOnly: narrows
 		`if old.Mode != mode {`, // SetLearnMode: the learning mode changed (not a trading mode)

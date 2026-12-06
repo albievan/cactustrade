@@ -2113,6 +2113,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/start-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start every agent the caller can control (operator with trade access, web session only)
+         * @description Starts the share agent and, where the account's crypto lever is on, the crypto agent of
+         *     every account the agent trades that the caller can see, each through the one-account
+         *     start with every check, audit row and event (an API key is refused per agent, as for
+         *     `POST /api/v1/agent/start`). Real-money accounts are left out unless `includeReal` is
+         *     true; then each is still started only under every real-money condition. A killed agent
+         *     is left killed. One row per agent says what happened; a refusal does not stop the others.
+         */
+        post: operations["startAllAgents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/stop-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop every agent the caller can control (operator; session or API key)
+         * @description Stops the share agent and the crypto agent of every account the agent trades that the
+         *     caller can see, each through the one-account stop (no new entries; exits continue). A
+         *     killed agent is left killed. One row per agent says what happened.
+         */
+        post: operations["stopAllAgents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/force-close": {
         parameters: {
             query?: never;
@@ -3454,6 +3501,27 @@ export interface components {
          * @enum {string}
          */
         Missing: "trading_budget" | "account_keys" | "account" | "watchlist" | "reconcile" | "kill_reset" | "llm_profile" | "email_server" | "public_url";
+        StartAllAgentsRequest: {
+            /**
+             * @description also start the agents of real-money accounts (each under every real-money condition)
+             * @default false
+             */
+            includeReal: boolean;
+        };
+        BulkAgentResult: {
+            accountId: string;
+            accountName: string;
+            mode: components["schemas"]["TradingMode"];
+            kind: components["schemas"]["AgentKind"];
+            /**
+             * @description done: started or stopped now; already: it was already so; skipped: left alone on purpose; refused: the one-account start or stop refused
+             * @enum {string}
+             */
+            outcome: "done" | "already" | "skipped" | "refused";
+            state?: components["schemas"]["AgentState"];
+            /** @description why it was skipped or refused (empty otherwise) */
+            why: string;
+        };
         /**
          * @description the share agent or the crypto agent of an eToro account (R96, D94)
          * @enum {string}
@@ -6594,6 +6662,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description One row per agent */
+        BulkAgentResults: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkAgentResult"][];
+            };
+        };
         /** @description The agent's state after the action */
         AgentStatus: {
             headers: {
@@ -9685,6 +9762,39 @@ export interface operations {
                     "application/json": components["schemas"]["AgentCard"][];
                 };
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    startAllAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["StartAllAgentsRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkAgentResults"];
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    stopAllAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["BulkAgentResults"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
         };
