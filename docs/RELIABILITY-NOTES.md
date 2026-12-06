@@ -342,6 +342,11 @@ Rules for this work (CLAUDE.md applies in full):
   no position or money moved (candidate 6, waiting for the owner); nothing fixed or deployed by
   the watcher.
 
+### 2026-12-06 22:20 UTC — hourly pass
+- Quiet: 0.28.0 healthy for 1 h 20 min, trading check exit 0 (not trading, 3 accounts), no errors,
+  no orders or "disallowed" lines. Only TLS handshake noise (candidate 2, six lines). App backup
+  22:00 fine. Nothing to fix or deploy. Next 6-hour summary due after 03:20.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
