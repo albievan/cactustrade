@@ -148,4 +148,9 @@ Not used: `POST /equity/orders/limit`, `/stop_limit` (D41), pies, `GET /equity/m
 
 `cactustrade t212-probe --account ID [--ticker T] [--raw] [--record DIR]` reads (GET only) the
 summary, positions, active orders, the head of the instrument list and the first history page
-of a practice account, and records sanitised answers for fixtures.
+of a practice account, and records sanitised answers for fixtures. With `--live-read` (R65.2,
+R97 97.15) it reads a **real** Trading 212 account instead, on the live host, through the
+adapter's `LiveReader` (reads only: the same five GETs; the client's orders and cancels stay
+practice-only), for the owner's read-only live probe R65.3 (L2, L3, L4, L8, L11). The owner
+runs it; Claude never does. The summary's `id` is read as the account number (one
+cactusTrade account per Trading 212 account, 97.9); sanitised recordings replace it.

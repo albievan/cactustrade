@@ -31,7 +31,10 @@ type t212ProbeReader interface {
 	History(ctx context.Context, ticker, cursor string) (domain.T212HistoryPage, error)
 }
 
-var _ t212ProbeReader = (*trading212.Client)(nil)
+var (
+	_ t212ProbeReader = (*trading212.Client)(nil)
+	_ t212ProbeReader = trading212.LiveReader{}
+)
 
 // t212ProbeInstruments is how many catalogue entries the probe prints and records.
 const t212ProbeInstruments = 20
@@ -39,13 +42,17 @@ const t212ProbeInstruments = 20
 // t212ProbeCmd prints what a Trading 212 PRACTICE account shows, read only, with its own
 // keys (R45.10, for the owner's practice run R45.13):
 //
-//	cactustrade t212-probe --account ID [--ticker T] [--raw] [--record DIR]
+//	cactustrade t212-probe --account ID [--ticker T] [--raw] [--record DIR] [--live-read]
 //
 // It reads the account summary and positions, the active orders, the head of the instrument
 // list (and the --ticker entry) and the first page of the order history (of --ticker, or of
 // every ticker). --raw also prints each answer, --record writes each answer to DIR as a JSON
 // file; both sanitised (account ids and token-looking fields replaced; the instrument list cut
-// to its head). A real Trading 212 account is refused before any request.
+// to its head). A real Trading 212 account is refused before any request — unless --live-read
+// (PLAN R65.2, R97 97.15, for the owner's read-only live probe R65.3): then the account must be
+// a REAL Trading 212 account, read on the live host through the adapter's LiveReader, which has
+// reads only (GETs; nothing is ever placed, changed or cancelled). The probe is run by the
+// owner, never by Claude.
 func t212ProbeCmd(ctx context.Context, args []string, getenv func(string) string, out io.Writer) error {
 	fs := flag.NewFlagSet("t212-probe", flag.ContinueOnError)
 	fs.SetOutput(out)
@@ -53,6 +60,7 @@ func t212ProbeCmd(ctx context.Context, args []string, getenv func(string) string
 	ticker := fs.String("ticker", "", "a Trading 212 ticker, e.g. BARCl_EQ (its catalogue entry and history)")
 	showRaw := fs.Bool("raw", false, "also print each answer's JSON (sanitised)")
 	record := fs.String("record", "", "write each answer, sanitised, as a JSON file into this folder")
+	liveRead := fs.Bool("live-read", false, "read a REAL Trading 212 account on the live host instead (GET only: nothing is ever placed)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -60,13 +68,17 @@ func t212ProbeCmd(ctx context.Context, args []string, getenv func(string) string
 		return errors.New("t212-probe: --account is required")
 	}
 	raw := &t212Answers{}
-	r, err := openT212Research(ctx, getenv, *acct, raw.record)
+	r, err := openT212Research(ctx, getenv, *acct, raw.record, *liveRead)
 	if err != nil {
 		return fmt.Errorf("t212-probe: %w", err)
 	}
 	defer func() { _ = r.store.Close() }()
-	return t212Probe(ports.WithAccount(ctx, r.acct), r.client, raw, t212ProbeOptions{
-		ticker: strings.TrimSpace(*ticker), showRaw: *showRaw, recordDir: *record,
+	var reader t212ProbeReader = r.client
+	if *liveRead {
+		reader = r.client.Live()
+	}
+	return t212Probe(ports.WithAccount(ctx, r.acct), reader, raw, t212ProbeOptions{
+		ticker: strings.TrimSpace(*ticker), showRaw: *showRaw, recordDir: *record, live: *liveRead,
 	}, out)
 }
 
@@ -79,7 +91,7 @@ type t212Research struct {
 
 // openT212Research opens the store and the secrets as the server does and builds a Trading
 // 212 client reading with one practice account's own keys. record receives every read answer.
-func openT212Research(ctx context.Context, getenv func(string) string, accountID string, record func(trading212.Op, []byte)) (*t212Research, error) {
+func openT212Research(ctx context.Context, getenv func(string) string, accountID string, record func(trading212.Op, []byte), live bool) (*t212Research, error) {
 	cfg, err := loadConfig(nil, getenv)
 	if err != nil {
 		return nil, err
@@ -94,7 +106,7 @@ func openT212Research(ctx context.Context, getenv func(string) string, accountID
 	if err != nil {
 		return fail(err)
 	}
-	a, err := t212ProbeAccount(ctx, store.Accounts(), secrets, accountID)
+	a, err := t212ProbeAccount(ctx, store.Accounts(), secrets, accountID, live)
 	if err != nil {
 		return fail(err)
 	}
@@ -106,13 +118,17 @@ func openT212Research(ctx context.Context, getenv func(string) string, accountID
 }
 
 // t212ProbeAccount is the account the probe reads with: a Trading 212 practice account with
-// both keys. Anything else (a real Trading 212 account included) is refused before any request.
-func t212ProbeAccount(ctx context.Context, accounts ports.Accounts, secrets ports.SecretStore, id string) (domain.Account, error) {
+// both keys, or with live a REAL Trading 212 account with both keys (read only). Anything else
+// is refused before any request.
+func t212ProbeAccount(ctx context.Context, accounts ports.Accounts, secrets ports.SecretStore, id string, live bool) (domain.Account, error) {
 	a, err := accounts.Get(ctx, id)
 	if err != nil {
 		return domain.Account{}, fmt.Errorf("account %q: %w", id, err)
 	}
-	if !a.T212Trading() {
+	switch {
+	case live && (a.OnPlatform() != domain.PlatformTrading212 || a.Mode != domain.ModeReal):
+		return domain.Account{}, fmt.Errorf("account %q is not a real Trading 212 account (--live-read reads the live host): %w", id, domain.ErrInvalid)
+	case !live && !a.T212Trading():
 		return domain.Account{}, fmt.Errorf("account %q is not a Trading 212 practice account: %w", id, domain.ErrRealModeGated)
 	}
 	ak, uk := domain.AccountKeyNames(a)
@@ -154,6 +170,7 @@ type t212ProbeOptions struct {
 	ticker    string
 	showRaw   bool
 	recordDir string
+	live      bool // a real account on the live host, read only
 }
 
 // t212Prober runs the probe's steps; a failed step is reported and the next one still runs.
@@ -176,6 +193,9 @@ func t212Probe(ctx context.Context, r t212ProbeReader, raw *t212Answers, o t212P
 			return fmt.Errorf("t212-probe: %w", err)
 		}
 	}
+	if o.live {
+		p.printf("LIVE (real-money) Trading 212 account, read only: nothing is placed, changed or cancelled.\n")
+	}
 	p.account(ctx)
 	p.orders(ctx)
 	p.instruments(ctx)
@@ -197,8 +217,11 @@ func (p *t212Prober) step(name string, err error) {
 	}
 	for _, a := range p.raw.take() {
 		body := a.body
-		if a.op == trading212.OpInstruments {
+		switch a.op {
+		case trading212.OpInstruments:
 			body = headOf(body, t212ProbeInstruments)
+		case trading212.OpAccountSummary:
+			body = withoutAccountNumber(body) // the account's own id (97.15: a real account's number)
 		}
 		clean, serr := sanitizeJSON(body)
 		if serr != nil {
@@ -216,6 +239,24 @@ func (p *t212Prober) step(name string, err error) {
 			}
 		}
 	}
+}
+
+// withoutAccountNumber is the account summary with its top-level "id" (the Trading 212 account
+// number) set to 0; any other answer as it is.
+func withoutAccountNumber(body []byte) []byte {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(body, &m); err != nil {
+		return body
+	}
+	if _, ok := m["id"]; !ok {
+		return body
+	}
+	m["id"] = json.RawMessage("0")
+	b, err := json.Marshal(m)
+	if err != nil {
+		return body
+	}
+	return b
 }
 
 // headOf is the first n elements of a JSON array (the answer itself when it is not one).

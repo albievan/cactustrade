@@ -75,7 +75,11 @@ var modeSites = map[string][]string{
 	"internal/adapters/saxo/client.go":       {`if a.Mode == domain.ModeReal {`}, // view-only: LIVE vs SIM host
 	"internal/adapters/saxo/oauth.go":        {`if acct.Mode == domain.ModeReal {`},
 	"internal/adapters/trading212/client.go": {`if acct.Mode == domain.ModeReal {`},
-	"internal/adapters/http/metrics.go":      {`if mode != domain.ModeReal {`, `mode = domain.ModeDemo`},
+	// R97 97.15 (R65.2): the live reader reads a real Trading 212 account only (GETs; the
+	// client's changes stay practice-only), and the probe's --live-read takes only such an account.
+	"internal/adapters/trading212/live.go": {`if a.Mode != domain.ModeReal {`},
+	"cmd/cactustrade/t212probe.go":         {`case live && (a.OnPlatform() != domain.PlatformTrading212 || a.Mode != domain.ModeReal):`},
+	"internal/adapters/http/metrics.go":    {`if mode != domain.ModeReal {`, `mode = domain.ModeDemo`},
 	"internal/adapters/http/handlers_market.go": {
 		`mode := domain.ModeDemo`, `if v, err := s.svc.CurrentAccount(r.Context(), state(r).principal); err == nil && v.Mode == domain.ModeReal {`, `mode = domain.ModeReal`,
 	},
