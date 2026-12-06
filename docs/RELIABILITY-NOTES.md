@@ -24,6 +24,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-06 03:14 | 21:12–03:14: quiet weekend; 0.19.0 healthy throughout; nothing fixed or deployed |
 | 2026-12-06 09:16 | 03:14–09:16: quiet weekend; 0.19.0 healthy; three 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-06 15:17 | 09:16–15:17: quiet weekend; owner upgraded to 0.20.0 and 0.22.0; nothing fixed or deployed by the watcher |
+| 2026-12-06 21:20 | 15:17–21:20: owner upgraded to 0.23.0, 0.25.0, 0.28.0; eToro refused crypto orders (real and demo), nothing opened; nothing fixed or deployed by the watcher |
 
 ## Log of observations
 
@@ -330,6 +331,16 @@ Rules for this work (CLAUDE.md applies in full):
   money moved, no errors. The owner was in the UI at 19:48 (logged in, viewed agents); the agents
   appear stopped since. TLS noise (candidate 2). App backup 20:00 fine. Next 6-hour summary due
   after 21:17.
+
+### 2026-12-06 21:20 UTC — hourly pass and 6-hour summary
+- The app was upgraded to 0.28.0 at 21:01 (owner's deploy); healthy, trading check exit 0 (not
+  trading, 3 accounts), no errors, no orders or "disallowed" lines in the last 70 min. Only the
+  expected REAL_TRADING=on warning and TLS noise (candidate 2). A logged-in tab polls with 200.
+  Backups 21:00 fine. Nothing to fix or deploy.
+- Summary 15:17–21:20 (full text in `.watcher/summaries/20261206T212100Z.md`): owner deployed
+  0.23.0, 0.25.0, 0.28.0; crypto orders were refused by eToro on real and demo until about 19:57,
+  no position or money moved (candidate 6, waiting for the owner); nothing fixed or deployed by
+  the watcher.
 
 ## Waiting for the owner
 
