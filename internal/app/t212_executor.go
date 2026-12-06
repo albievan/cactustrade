@@ -574,18 +574,31 @@ func (s *Service) placeT212Stop(ctx context.Context, a domain.Account, ap domain
 	// little available, or not listed yet) is a stop failure, never a smaller stop (second
 	// review of R97, BLOCKER 2).
 	need := s.t212Need(a, rd, l, ap, step)
+	label := s.t212Label(ctx, ap.Instrument, ap.Ticker)
 	if need <= 0 {
-		return domain.Order{}, fmt.Errorf("t212.placeStop: nothing of position %d is surely cactusTrade's now: %w", ap.PositionID, domain.ErrConflict)
+		why := fmt.Sprintf("nothing of position %d is surely cactusTrade's now (cactusTrade records %s unsold; the holder keeps %s)", ap.PositionID, ap.Unsold(), l.Holder)
+		s.warnOnce(ctx, a, domain.Order{RequestID: "no-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_none",
+			"No stop placed for "+label, why+": no stop is placed until a reading or a person decides whose the shares are (Ownership holds)")
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrConflict)
 	}
+	qty := need
 	if limit < need {
 		pos, _ := acct.Position(ap.Ticker)
 		why := fmt.Sprintf("a stop could cover only %s of the %s of cactusTrade's (Trading 212 holds %s, %s available)", max(limit, 0), need, pos.Quantity, pos.QuantityAvailable)
-		s.t212StopFailed(ctx, a, ap, why)
-		return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrUnavailable)
+		if ok, _ := s.t212InSession(ctx, ap.Instrument, s.d.Clock.Now()); ok || limit <= 0 {
+			// In session: sold as far as it can be, the instrument blocked (never a partial stop).
+			s.t212StopFailed(ctx, a, ap, why)
+			return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrUnavailable)
+		}
+		// Out of session nothing can be sold: the stop covers what it can until the open, when
+		// it is placed again in full or the position sold (third review).
+		qty = limit
+		s.warnOnce(ctx, a, domain.Order{RequestID: "short-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_short",
+			"Stop of "+label+" does not cover all of cactusTrade's shares", why+": placed again in full or sold at the next open")
 	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderStop, Platform: domain.PlatformTrading212,
-		Ticker: ap.Ticker, Quantity: need, Direction: domain.Long, Instrument: ap.Instrument,
+		Ticker: ap.Ticker, Quantity: qty, Direction: domain.Long, Instrument: ap.Instrument,
 		StopLoss: domain.T212StopPrice(stop), PositionID: ap.PositionID,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {

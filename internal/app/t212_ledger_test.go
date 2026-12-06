@@ -373,3 +373,112 @@ func TestT212ShortStopNeverProtection(t *testing.T) {
 		x.sound(t)
 	})
 }
+
+// shortStop replaces the position's stop at the sim by a 1-share stop of ours (as 97.8 used to
+// place it), recorded on our stop order.
+func (x *t212X) shortStop(t *testing.T) {
+	t.Helper()
+	st := x.activeStops(t)[0]
+	if err := x.sim.Cancel(ports.WithAccount(x.ctx, x.a), st.ID); err != nil {
+		t.Fatal(err)
+	}
+	hook := x.sim.OnPlace
+	x.sim.OnPlace = nil
+	short, err := x.sim.Place(ports.WithAccount(x.ctx, x.a), domain.T212Intent{
+		RequestID: "short", Ticker: barc, Quantity: oneShare,
+		Side: domain.T212Sell, Type: domain.T212StopOrder, StopPrice: 194_000_000,
+	})
+	x.sim.OnPlace = hook
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := x.order(t, x.orders(t, domain.OrderStop)[0].RequestID)
+	next := prev
+	next.EtoroOrderID, next.Quantity = short.ID, oneShare
+	if err := x.store.Orders().Update(x.ctx, prev, next); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (x *t212X) stopCover(t *testing.T) domain.Micros {
+	t.Helper()
+	var q domain.Micros
+	for _, s := range x.activeStops(t) {
+		q += s.Quantity - s.FilledQuantity
+	}
+	return q
+}
+
+// TestT212StopsOutOfSession (third review of R97): out of session nothing can be sold, so a
+// position of ours is never left without a stop: with too little available it gets a stop of
+// what can be covered and an alert (BLOCKER; the reviewer's probe), and a listed stop short of
+// ours is kept, never cancelled before a full one is certain. In session the coverage check of
+// t212CheckStops places a short stop again in full on its own (MINOR 1).
+func TestT212StopsOutOfSession(t *testing.T) {
+	afterClose := func(x *t212X) {
+		x.clock.Advance(time.Date(2026, 11, 23, 18, 0, 0, 0, time.UTC).Sub(x.clock.Now()))
+	}
+	t.Run("no stop, too little available", func(t *testing.T) {
+		x, ap := ledgerSetup(t, 5*oneShare)
+		st := x.activeStops(t)[0]
+		if err := x.sim.Cancel(ports.WithAccount(x.ctx, x.a), st.ID); err != nil {
+			t.Fatal(err)
+		}
+		p := x.sim.Held[barc]
+		p.QuantityAvailable = oneShare
+		x.sim.Held[barc] = p
+		afterClose(x)
+		for range 3 {
+			x.clock.Advance(time.Minute)
+			x.supervise(t)
+		}
+		if !x.position(t, ap.PositionID).Open() || x.held(t) != 8*oneShare || x.stopCover(t) != oneShare || !x.hasEvent(t, "order.stop_short") {
+			t.Fatalf("open %v held %s stops %+v events %v", x.position(t, ap.PositionID).Open(), x.held(t), x.activeStops(t), x.events(t))
+		}
+		x.sound(t)
+	})
+	t.Run("a listed short stop is kept", func(t *testing.T) {
+		x, ap := ledgerSetup(t, 5*oneShare)
+		x.shortStop(t)
+		short := x.activeStops(t)[0]
+		afterClose(x)
+		for range 3 {
+			x.clock.Advance(time.Minute)
+			x.supervise(t)
+		}
+		if slices.Contains(x.sim.CancelIDs, short.ID) || x.stopCover(t) != oneShare || !x.position(t, ap.PositionID).Open() || !x.hasEvent(t, "order.stop_short") {
+			t.Fatalf("cancels %v stops %+v events %v", x.sim.CancelIDs, x.activeStops(t), x.events(t))
+		}
+		x.sound(t)
+	})
+	t.Run("t212CheckStops alone places a short stop again in session", func(t *testing.T) {
+		x, ap := ledgerSetup(t, 5*oneShare)
+		x.shortStop(t)
+		x.clock.Advance(time.Minute)
+		acct, err := x.sim.Account(ports.WithAccount(x.ctx, x.a))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rep SupervisorReport
+		x.svc.t212CheckStops(x.ctx, x.a, acct, []domain.AgentPosition{x.position(t, ap.PositionID)}, &rep)
+		if x.stopCover(t) != 3*oneShare || !x.position(t, ap.PositionID).Open() {
+			t.Fatalf("stops %+v errors %v", x.activeStops(t), rep.Errors)
+		}
+		x.sound(t)
+	})
+}
+
+// TestT212NoStopNeededIsAnnounced (third review, MINOR 3): when nothing of a position is
+// surely cactusTrade's (an undecided reading left room for none), no stop is placed — and a
+// warning says so.
+func TestT212NoStopNeededIsAnnounced(t *testing.T) {
+	x, ap := ledgerSetup(t, 5*oneShare)
+	x.svc.t212SetBound(t212LedgerKey(x.a.ID, barc), 0, 3*oneShare)
+	places := x.sim.Places
+	if _, err := x.svc.placeT212Stop(x.ctx, x.a, ap, 194_000_000); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("stop: %v", err)
+	}
+	if x.sim.Places != places || !x.hasEvent(t, "order.stop_none") {
+		t.Fatalf("places %d, events %v", x.sim.Places-places, x.events(t))
+	}
+}

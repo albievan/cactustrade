@@ -3809,6 +3809,18 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   (the persisted ledger and holds stay). Trading 212's order history lists hand orders (initiatedFrom ≠ API); if
   the owner's live probe (R65.3) shows their fills reliably, counting them would close R1/R2 — not done here.
 
+**Third review fixes (coder, 2026-12-06):**
+- **Out of session a position always keeps a stop (BLOCKER).** `placeT212Stop`: when less than `t212Need` can be
+  covered, in session it is a stop failure (sold as far as possible, blocked); out of session (nothing can be sold)
+  a stop of what can be covered is placed with the `order.stop_short` alert, and it is placed again in full or the
+  position sold at the next open. `t212FixShortStop` cancels and re-places a short listed stop only in session; out
+  of session the partial stop is kept with the alert. A stop of 0 out of session is still a stop failure (the sale
+  waits for the open). `TestT212StopsOutOfSession` (the reviewer's probe; the kept short stop; the coverage check of
+  `t212CheckStops` on its own, MINOR 1).
+- **Minor 2.** The alert says "placed again in full or sold at the next open".
+- **Minor 3.** No stop because nothing is surely cactusTrade's (`t212Need` 0 without a release) raises a warning
+  `order.stop_none` once (`TestT212NoStopNeededIsAnnounced`).
+
 **Second review fixes (coder, 2026-12-06):**
 - **D99 and the crypto kill (BLOCKER 1).** `closeSuspectShorts` runs on every supervisor pass that read the portfolio;
   a crypto kill no longer stops it (a coin is never short). `TestSuspectShortsClosedAtClose/crypto-killed`.
@@ -3818,7 +3830,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   yet) — it is a stop failure (what can be sold is sold, the instrument blocked), never a smaller stop. A listed stop
   of ours that covers less is placed again in full when it can be (`t212FixShortStop`, from `t212FitStops` and
   `t212CheckStops`); otherwise in session the position is sold, out of session the short stop is kept with an
-  alert (`order.stop_short`) until the open. A stop listed nowhere keeps its old path (sold, blocked).
+  alert (`order.stop_short`) until the open (refined by the third review below). A stop listed nowhere keeps its old path (sold, blocked).
   `TestT212ShortStopNeverProtection`; `TestT212HandTradesProperties` checks after every in-session pass with
   nothing held back that each open position has listed stops ≥ `t212Need` or a sale in flight, and adds passes
   with too little available (it fails without the fix).

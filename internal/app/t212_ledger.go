@@ -599,7 +599,10 @@ func (s *Service) t212FixShortStop(ctx context.Context, a domain.Account, rd t21
 		return "holder ledger: " + err.Error()
 	}
 	// Our own short stop locks some of what Trading 212 calls available: it is freed on cancel.
-	if limit+covered >= need && min(ap.Unsold(), pos.Quantity-max(l.Holder, 0)) >= need {
+	// Only in session (third review): out of session the partial stop is never cancelled before
+	// a full one is certain, and nothing could be sold if the new one failed.
+	inSession, _ := s.t212InSession(ctx, ap.Instrument, s.d.Clock.Now())
+	if inSession && limit+covered >= need && min(ap.Unsold(), pos.Quantity-max(l.Holder, 0)) >= need {
 		for _, st := range rd.mine {
 			if st.Kind != domain.OrderStop || st.PositionID != ap.PositionID || st.State.Final() || st.EtoroOrderID <= 0 {
 				continue
@@ -620,12 +623,12 @@ func (s *Service) t212FixShortStop(ctx context.Context, a domain.Account, rd t21
 		return ""
 	}
 	why := fmt.Sprintf("its stop covers %s of the %s of cactusTrade's and Trading 212 makes %s available", covered, need, pos.QuantityAvailable)
-	if ok, _ := s.t212InSession(ctx, ap.Instrument, s.d.Clock.Now()); ok {
+	if inSession {
 		s.t212StopFailed(ctx, a, ap, why)
 		return ""
 	}
 	s.warnOnce(ctx, a, domain.Order{RequestID: "short-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_short",
-		"Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" does not cover all of cactusTrade's shares", why+": the stop is kept and the rest is sold at the next open")
+		"Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" does not cover all of cactusTrade's shares", why+": the stop is kept; it is placed again in full or sold at the next open")
 	return fmt.Sprintf("the stop of position %d covers only %s of %s", ap.PositionID, covered, need)
 }
 
