@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 )
@@ -292,5 +293,116 @@ func TestIsAutoAddedAndRegimeText(t *testing.T) {
 	}
 	if x, ok := RegimeTextOf("odd"); ok || x.Label != "odd" {
 		t.Fatalf("unknown regime: %+v", x)
+	}
+}
+
+// TestPresetsTrading212 (D97): on Trading 212 every preset sets no shorts and no crypto, keeps
+// the rest of the eToro row (capped on real as there), and the applied limits pass Trading
+// 212's validation; a preset applied without a minimum order value under a budget is refused
+// there, and the limits a Trading 212 preset sets match that preset again.
+func TestPresetsTrading212(t *testing.T) {
+	t212 := DefaultRiskLimits
+	t212.MaxShort, t212.TradingBudget, t212.MinOrderValue = 0, 200_000, 5_000
+	tests := []struct {
+		name string
+		mode TradingMode
+		pl   Platform
+		cur  RiskLimits
+		zero bool // short and crypto caps forced to 0
+	}{
+		{"Trading 212 practice", ModeDemo, PlatformTrading212, t212, true},
+		{"Trading 212 real (viewed only; capped)", ModeReal, PlatformTrading212, t212, true},
+		{"eToro demo unchanged", ModeDemo, PlatformEtoro, DefaultRiskLimits, false},
+		{"eToro by default", ModeDemo, "", DefaultRiskLimits, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, p := range RiskPresets {
+				row, _ := PresetFor(p, tc.mode)
+				v, ok := PresetOn(p, tc.mode, tc.pl)
+				if !ok {
+					t.Fatalf("%s unknown", p)
+				}
+				want := row
+				if tc.zero {
+					want.MaxShort, want.MaxCrypto = 0, 0
+				}
+				if v != want {
+					t.Fatalf("%s = %+v, want %+v", p, v, want)
+				}
+				if tc.mode == ModeReal {
+					continue // a real Trading 212 account is never traded (D41 g): no apply
+				}
+				got, err := ApplyPresetOn(tc.cur, p, tc.mode, tc.pl)
+				if err != nil {
+					t.Fatalf("%s: %v", p, err)
+				}
+				if err := got.ValidateForPlatform(tc.pl); err != nil {
+					t.Fatalf("%s: %v", p, err)
+				}
+				if tc.zero && (got.MaxShort != 0 || got.MaxCrypto != 0 || got.MinOrderValue != tc.cur.MinOrderValue || got.TradingBudget != tc.cur.TradingBudget) {
+					t.Fatalf("%s applied = %+v", p, got)
+				}
+				if m := MatchPresetOn(got, tc.mode, tc.pl); m != p {
+					t.Fatalf("%s matches %s", p, m)
+				}
+			}
+		})
+	}
+	if _, ok := PresetOn("max", ModeDemo, PlatformTrading212); ok {
+		t.Fatal("an unknown preset on Trading 212")
+	}
+	noMin := t212
+	noMin.MinOrderValue = 0
+	if _, err := ApplyPresetOn(noMin, PresetLow, ModeDemo, PlatformTrading212); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a budget without a minimum order value: %v", err)
+	}
+	// The eToro High preset (shorts, crypto) is never a match on Trading 212 by accident.
+	etoroHigh, _ := ApplyPreset(DefaultRiskLimits, PresetHigh, ModeDemo)
+	if m := MatchPresetOn(etoroHigh, ModeDemo, PlatformTrading212); m != PresetCustom {
+		t.Fatalf("eToro high on Trading 212 matches %s", m)
+	}
+}
+
+// TestAutonomyPolicyTrading212 (D97, Q9): on Trading 212 autonomy only starts a stopped
+// practice agent and adjusts the aggressiveness (full); no research, no themes, no pruning,
+// only the owner's shares; a real Trading 212 account never starts itself.
+func TestAutonomyPolicyTrading212(t *testing.T) {
+	owner := AutonomyPolicy{Research: ResearchOff, ScanEvery: ScanEveryDefault, OwnerSharesOnly: true}
+	full := owner
+	full.AutoStart, full.AdaptAggressiveness = true, true
+	fullReal := owner
+	fullReal.AdaptAggressiveness = true
+	tests := []struct {
+		a    Autonomy
+		mode TradingMode
+		want AutonomyPolicy
+	}{
+		{AutonomyLow, ModeDemo, owner},
+		{AutonomyMedium, ModeDemo, owner},
+		{AutonomyHigh, ModeDemo, owner},
+		{AutonomyFull, ModeDemo, full},
+		{AutonomyFull, ModeReal, fullReal},
+		{"bogus", ModeDemo, owner},
+	}
+	for _, tc := range tests {
+		if got := tc.a.PolicyOn(tc.mode, PlatformTrading212); got != tc.want {
+			t.Errorf("%s/%s = %+v, want %+v", tc.a, tc.mode, got, tc.want)
+		}
+		if got, want := tc.a.PolicyOn(tc.mode, PlatformEtoro), tc.a.Policy(tc.mode); got != want {
+			t.Errorf("eToro %s/%s = %+v, want %+v", tc.a, tc.mode, got, want)
+		}
+	}
+	for _, a := range AutonomyLevels {
+		s := a.SummaryOn(PlatformTrading212)
+		if s == "" || s == a.Summary() || strings.Contains(s, "scanner") {
+			t.Errorf("%s on Trading 212: %q", a, s)
+		}
+		if a.SummaryOn(PlatformEtoro) != a.Summary() {
+			t.Errorf("%s on eToro differs", a)
+		}
+	}
+	if !strings.Contains(AutonomyFull.SummaryOn(PlatformTrading212), "practice") {
+		t.Fatal("full autonomy on Trading 212 must say it starts practice agents only")
 	}
 }

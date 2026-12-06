@@ -6,6 +6,7 @@ import (
 
 	"github.com/albievan/cactustrade/internal/app"
 	"github.com/albievan/cactustrade/internal/domain"
+	"github.com/albievan/cactustrade/internal/ports/fakes"
 	"github.com/albievan/cactustrade/internal/strategy"
 )
 
@@ -134,5 +135,74 @@ func TestReviewBoardCanAcceptAndLiveRegimeWords(t *testing.T) {
 	}
 	if r1.Mood != nil || *r1.Stance != Unknown || *r1.MayDo != "Not reviewed yet" {
 		t.Fatalf("unknown regime = %+v", r1)
+	}
+}
+
+// TestAgentStyleEndpointsT212 (D97): on a Trading 212 practice account the style and the
+// presets read and change through the API: the autonomy levels read as Trading 212's (no
+// research; full starts a practice agent), every preset has no shorts and no crypto, and a
+// preset applied there passes Trading 212's validation. A real Trading 212 account never
+// becomes the current account.
+func TestAgentStyleEndpointsT212(t *testing.T) {
+	sim := &fakes.T212Sim{Currency: "GBP", Cash: 500_000}
+	x := newAgentTCWith(t, func(d *app.Deps) {
+		d.T212 = sim
+		sim.Now = d.Clock.Now
+	})
+	csrf := x.csrfHdr()
+	code, m, _ := x.do("POST", "/api/v1/accounts", `{"name":"Practice","mode":"demo","platform":"trading212"}`, csrf...)
+	if code != 201 {
+		t.Fatalf("create %d %v", code, m)
+	}
+	pr := m["id"].(string)
+	x.keys(t, pr)
+	code, m, _ = x.do("POST", "/api/v1/accounts", `{"name":"ISA","mode":"real","platform":"trading212"}`, csrf...)
+	if code != 201 {
+		t.Fatalf("create real %d %v", code, m)
+	}
+	rl := m["id"].(string)
+	if code, _, _ := x.do("PUT", "/api/v1/accounts/current", `{"accountId":"`+rl+`"}`, csrf...); code < 400 {
+		t.Fatalf("a real Trading 212 account became current: %d", code)
+	}
+	if code, m, _ := x.do("PUT", "/api/v1/accounts/current", `{"accountId":"`+pr+`"}`, csrf...); code != 200 {
+		t.Fatalf("current %d %v", code, m)
+	}
+
+	code, m, _ = x.do("GET", "/api/v1/agent/style", "")
+	if code != 200 || m["autonomy"] != "medium" || m["canEdit"] != true {
+		t.Fatalf("style %d %v", code, m)
+	}
+	if pol := m["policy"].(map[string]any); pol["researchMode"] != "off" || pol["ownerSharesOnly"] != true || pol["autoStart"] != false {
+		t.Fatalf("policy %v", pol)
+	}
+	for _, l := range m["autonomyLevels"].([]any) {
+		if s := l.(map[string]any)["summary"].(string); strings.Contains(s, "scanner") {
+			t.Fatalf("a Trading 212 autonomy level names the scanner: %q", s)
+		}
+	}
+	if code, m, _ := x.do("PUT", "/api/v1/agent/style", `{"autonomy":"full","aggressiveness":"low"}`, csrf...); code != 200 ||
+		m["autonomy"] != "full" || m["aggressiveness"] != "low" || m["policy"].(map[string]any)["autoStart"] != true ||
+		m["policy"].(map[string]any)["autoAssignThemes"] != false {
+		t.Fatalf("set style %d %v", code, m)
+	}
+
+	code, m, _ = x.do("GET", "/api/v1/risk/presets", "")
+	if code != 200 || len(m["presets"].([]any)) != 5 || m["clamped"] != false {
+		t.Fatalf("presets %d %v", code, m)
+	}
+	for _, p := range m["presets"].([]any) {
+		p := p.(map[string]any)
+		if p["maxShortBp"] != 0.0 || (p["maxCryptoBp"] != nil && p["maxCryptoBp"] != 0.0) || strings.Contains(p["summary"].(string), "crypto") {
+			t.Fatalf("a Trading 212 preset with shorts or crypto: %v", p)
+		}
+	}
+	for _, preset := range []string{"medium", "high", "low"} {
+		code, m, _ := x.do("PUT", "/api/v1/risk/limits", `{"preset":"`+preset+`"}`, csrf...)
+		if code != 200 || m["preset"] != preset || m["maxShortBp"] != 0.0 || (m["maxCryptoBp"] != nil && m["maxCryptoBp"] != 0.0) || m["platform"] != "trading212" {
+			t.Fatalf("preset %s %d %v", preset, code, m)
+		}
+	}
+	if code, m, _ := x.do("GET", "/api/v1/risk/presets", ""); code != 200 || m["current"] != "low" {
+		t.Fatalf("current preset %d %v", code, m)
 	}
 }

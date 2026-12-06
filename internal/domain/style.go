@@ -95,12 +95,30 @@ func PresetFor(p RiskPreset, m TradingMode) (PresetLimits, bool) {
 	return v, true
 }
 
-// ApplyPreset returns cur with preset p applied for an account in mode m. The trading budget
-// is kept; the no-entry and flatten windows are never shorter than the defaults (a longer
-// window the owner chose is kept), and the freshness limits never looser than the defaults.
-// The result is validated for the mode (ValidateFor).
-func ApplyPreset(cur RiskLimits, p RiskPreset, m TradingMode) (RiskLimits, error) {
+// PresetOn is the limits preset p sets on an account in mode m on platform pl (D97): PresetFor,
+// and on Trading 212, which is long only and trades no crypto (D41 b, R96), the short and
+// crypto caps are 0, so every preset passes ValidateForPlatform there.
+func PresetOn(p RiskPreset, m TradingMode, pl Platform) (PresetLimits, bool) {
 	v, ok := PresetFor(p, m)
+	if ok && pl == PlatformTrading212 {
+		v.MaxShort, v.MaxCrypto = 0, 0
+	}
+	return v, ok
+}
+
+// ApplyPreset is ApplyPresetOn for an eToro account.
+func ApplyPreset(cur RiskLimits, p RiskPreset, m TradingMode) (RiskLimits, error) {
+	return ApplyPresetOn(cur, p, m, PlatformEtoro)
+}
+
+// ApplyPresetOn returns cur with preset p applied for an account in mode m on platform pl
+// (PresetOn). The trading budget is kept; the no-entry and flatten windows are never shorter
+// than the defaults (a longer window the owner chose is kept), and the freshness limits never
+// looser than the defaults. The result is validated for the mode (ValidateFor) and the
+// platform (ValidateForPlatform: on Trading 212 the minimum order value and the fractional
+// switch are kept, so a budget without a minimum order value is still refused).
+func ApplyPresetOn(cur RiskLimits, p RiskPreset, m TradingMode, pl Platform) (RiskLimits, error) {
+	v, ok := PresetOn(p, m, pl)
 	if !ok {
 		return RiskLimits{}, Invalid("preset", "must be one of "+presetNames())
 	}
@@ -115,6 +133,9 @@ func ApplyPreset(cur RiskLimits, p RiskPreset, m TradingMode) (RiskLimits, error
 	if err := next.ValidateFor(m); err != nil {
 		return RiskLimits{}, err
 	}
+	if err := next.ValidateForPlatform(pl); err != nil {
+		return RiskLimits{}, err
+	}
 	return next, nil
 }
 
@@ -126,14 +147,19 @@ func positiveMin(a, b time.Duration) time.Duration {
 	return min(a, b)
 }
 
-// MatchPreset names the preset limits l correspond to on an account in mode m (the five
-// preset fields are equal, and the crypto cap is at most the preset's), or PresetCustom. The
-// crypto cap may be lower than the preset's: limits stored before the contract carries
-// maxCryptoBp (PLAN 96.15) have it at 0, and less crypto never makes a set bolder than its
-// preset.
+// MatchPreset is MatchPresetOn for an eToro account.
 func MatchPreset(l RiskLimits, m TradingMode) RiskPreset {
+	return MatchPresetOn(l, m, PlatformEtoro)
+}
+
+// MatchPresetOn names the preset limits l correspond to on an account in mode m on platform
+// pl (PresetOn: the five preset fields are equal, and the crypto cap is at most the preset's),
+// or PresetCustom. The crypto cap may be lower than the preset's: limits stored before the
+// contract carries maxCryptoBp (PLAN 96.15) have it at 0, and less crypto never makes a set
+// bolder than its preset.
+func MatchPresetOn(l RiskLimits, m TradingMode, pl Platform) RiskPreset {
 	for _, p := range RiskPresets {
-		v, _ := PresetFor(p, m)
+		v, _ := PresetOn(p, m, pl)
 		if l.DailyLoss == v.DailyLoss && l.Drawdown == v.Drawdown && l.MaxPosition == v.MaxPosition &&
 			l.MaxOpenPositions == v.MaxOpenPositions && l.MaxShort == v.MaxShort &&
 			l.MaxCrypto >= 0 && l.MaxCrypto <= v.MaxCrypto {
@@ -340,9 +366,16 @@ type AutonomyPolicy struct {
 	AdaptAggressiveness bool
 }
 
-// Policy is the level's policy for an account in mode m (an unknown level: the default's).
-// A real-money account never starts itself.
-func (a Autonomy) Policy(m TradingMode) AutonomyPolicy {
+// Policy is PolicyOn for an eToro account.
+func (a Autonomy) Policy(m TradingMode) AutonomyPolicy { return a.PolicyOn(m, PlatformEtoro) }
+
+// PolicyOn is the level's policy for an account in mode m on platform pl (an unknown level:
+// the default's). A real-money account never starts itself. On Trading 212 (D97, Q9) autonomy
+// only starts a stopped practice agent and adjusts the aggressiveness (full): there is no
+// scanner or web research there, and every share needs the owner's confirmed match (D42), so
+// the agent trades only shares a person put on the watchlist and nothing is added, themed or
+// removed by itself.
+func (a Autonomy) PolicyOn(m TradingMode, pl Platform) AutonomyPolicy {
 	if !a.Valid() {
 		a = DefaultAutonomy
 	}
@@ -355,6 +388,9 @@ func (a Autonomy) Policy(m TradingMode) AutonomyPolicy {
 		if a == AutonomyFull {
 			p.AutoStart, p.AdaptAggressiveness = m == ModeDemo, true
 		}
+	}
+	if pl == PlatformTrading212 {
+		p.Research, p.ScanEvery, p.OwnerSharesOnly, p.AutoAssignThemes, p.PruneStale = ResearchOff, ScanEveryDefault, true, false, false
 	}
 	return p
 }
@@ -370,6 +406,17 @@ func (a Autonomy) Summary() string {
 		return "As high, plus a stopped demo agent starts itself at the first market open of each trading day (never when the kill switch is on), and the aggressiveness drops one step after a day that hit the daily loss limit and comes back after 3 clean days. It never changes the risk limits, resets a kill or touches real trading."
 	}
 	return "The scanner and the web research add shares to the watchlist themselves, with an event; the agent trades the whole watchlist."
+}
+
+// SummaryOn says what the level does on an account on platform pl, in plain words.
+func (a Autonomy) SummaryOn(pl Platform) string {
+	if pl != PlatformTrading212 {
+		return a.Summary()
+	}
+	if a == AutonomyFull {
+		return "The agent trades only the shares you matched and confirmed on the watchlist, a stopped practice agent starts itself at the first market open of each trading day (never when the kill switch is on), and the aggressiveness drops one step after a day that hit the daily loss limit and comes back after 3 clean days. It never changes the risk limits, resets a kill, adds a share or touches real trading."
+	}
+	return "On Trading 212 the agent trades only the shares you matched and confirmed on the watchlist; nothing is added, themed or removed by itself."
 }
 
 // IsAutoAdded reports whether a watchlist share was added by the scanner or the web

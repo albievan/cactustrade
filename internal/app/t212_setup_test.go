@@ -479,14 +479,19 @@ func TestT212UseCaseMatrix(t *testing.T) {
 		"Refresh":          func(p Principal) error { _, err := svc.RefreshT212Instruments(ctx, p, ""); return err },
 		"PriceSource":      func(p Principal) error { return svc.SetT212PriceSource(ctx, p, "", te.etoro.ID) },
 		"Status":           func(p Principal) error { _, err := svc.T212CatalogueStatus(ctx, p, ""); return err },
+		// D97: the agent's style and the risk presets serve the practice account too.
+		"AgentStyle":    func(p Principal) error { _, err := svc.AgentStyle(ctx, p); return err },
+		"SetAgentStyle": func(p Principal) error { _, err := svc.SetAgentStyle(ctx, p, "", "bogus"); return err },
+		"RiskPresets":   func(p Principal) error { _, err := svc.RiskPresets(ctx, p); return err },
+		"ApplyPreset":   func(p Principal) error { _, err := svc.ApplyRiskPreset(ctx, p, domain.PresetLow); return err },
 	}
 	// Who is let through on the practice account (a later error, e.g. validation or "not
 	// found", proves the gate passed): the decisive refusal is ErrForbidden (or ErrViewOnly).
 	allowed := map[string]map[string]bool{
-		"owner":  {"RiskLimits": true, "RiskLimitsView": true, "SetRiskLimits": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Confirm": true, "Refresh": true, "PriceSource": true, "Status": true},
-		"api":    {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Status": true},
-		"trader": {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Status": true},
-		"viewer": {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "Status": true},
+		"owner":  {"RiskLimits": true, "RiskLimitsView": true, "SetRiskLimits": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Confirm": true, "Refresh": true, "PriceSource": true, "Status": true, "AgentStyle": true, "SetAgentStyle": true, "RiskPresets": true, "ApplyPreset": true},
+		"api":    {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Status": true, "AgentStyle": true, "RiskPresets": true},
+		"trader": {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "SearchInstrument": true, "AddToWatchlist": true, "Remove": true, "Status": true, "AgentStyle": true, "RiskPresets": true},
+		"viewer": {"RiskLimits": true, "RiskLimitsView": true, "Watchlist": true, "WatchlistQuotes": true, "Status": true, "AgentStyle": true, "RiskPresets": true},
 	}
 	who := map[string]Principal{"owner": owner, "api": api, "trader": trader, "viewer": viewer}
 	for name, p := range who {
@@ -502,7 +507,6 @@ func TestT212UseCaseMatrix(t *testing.T) {
 	eToroOnly := map[string]call{
 		"Portfolio":      func(p Principal) error { _, err := svc.Portfolio(ctx, p); return err },
 		"TestConnection": func(p Principal) error { _, err := svc.TestConnection(ctx, p, te.t212.ID); return err },
-		"ApplyPreset":    func(p Principal) error { _, err := svc.ApplyRiskPreset(ctx, p, domain.PresetLow); return err },
 	}
 	for op, c := range eToroOnly {
 		if err := c(owner); !errors.Is(err, domain.ErrViewOnly) {
