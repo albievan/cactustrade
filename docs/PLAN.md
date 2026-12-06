@@ -3674,6 +3674,15 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   themselves only ever list open agent positions, so a held one never reaches it. Accepted: a released legacy
   position keeps its (closed) agent-position row, so a later trade-history sync still marks its trade "ours" in
   the history views (no order path reads that). Sim broker: `HandOpen`, `HandClose`, `HandPositions`.
+- **Resolve (97.5).** `GET /api/v1/ownership/holds` (view access; any agent account; `canResolve`,
+  `resolveBlockedReason`) and `POST /api/v1/ownership/holds/resolve` (`positionId` or `ticker`, `resolution` ours |
+  holder). Who: the account's owner (owner access, so operator role or above) or an admin with trade access; web
+  session only (an API key may list, never resolve). Audited `ownership.resolve`, info event `ownership.resolved`,
+  then the account is reconciled at once (a failure leaves it to the supervisor). The reconciliation applies "ours":
+  an unrecorded position resolved ours is adopted (`adoptResolved`, asset class from its instrument; unreadable →
+  not yet, a problem), a released one is reopened (`proveOwn` counts a person's "ours" as proof). Trading 212
+  holds are refused (`ErrInvalid`) until 97.6–97.8 define what "ours" means for pooled shares; nothing creates
+  them yet. Web UI: 97.11.
 
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
@@ -3683,7 +3692,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | done (2026-12-06): also `TestUnprovenSuspects`, `TestProofLookups`; reconcile already adopts by proof only (lookups by order), holds follow in 97.3 |
 | 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | done (2026-12-06): also `TestHeldFillNotRecorded`; `TestReconcileAdoptUnrecordedFills` became `TestReconcileAdoptsByOrderLookup` |
 | 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | done (2026-12-06): also `TestReopenNeedsProof` |
-| 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | todo |
+| 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | done (2026-12-06): also `TestOwnershipHoldsView`; RUNBOOK reconciliation table |
 | 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | todo |
 | 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | todo |
 | 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | todo |

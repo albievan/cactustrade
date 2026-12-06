@@ -399,3 +399,126 @@ func TestReopenNeedsProof(t *testing.T) {
 		t.Fatalf("kill: %v closed %v", err, x.b.ClosedPositions)
 	}
 }
+
+// TestResolveOwnershipMatrix (97.5): who may resolve a hold (the account's owner, or an admin
+// with trade access; in a web session only), what input is refused, and what each resolution
+// does: "holder" — the position stays the holder's for good (never adopted, never closed) and
+// entries resume; "ours" — the reconciliation that follows adopts it and from then on it is
+// closed like any position of cactusTrade's. A hold is resolved once.
+func TestResolveOwnershipMatrix(t *testing.T) {
+	type who func(t *testing.T, x *execEnv) Principal
+	owner := func(_ *testing.T, x *execEnv) Principal { return x.admin }
+	shared := func(role domain.Role, access domain.AccountAccess) who {
+		return func(t *testing.T, x *execEnv) Principal {
+			p := x.user(t, "u"+string(role)+string(access), role)
+			if err := x.svc.ShareAccount(x.ctx, x.admin, x.a.ID, p.Username, access); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}
+	}
+	apiKey := func(_ *testing.T, x *execEnv) Principal { p := x.admin; p.Via = ViaAPIKey; return p }
+	tests := []struct {
+		name   string
+		who    who
+		pos    int64 // 0 = the held position
+		res    domain.HoldResolution
+		want   error
+		closed bool // the held position is closed by the kill afterwards
+	}{
+		{"owner: the holder's", owner, 0, domain.HoldHolder, nil, false},
+		{"owner: ours", owner, 0, domain.HoldOurs, nil, true},
+		{"admin with trade access", shared(domain.RoleAdmin, domain.AccessTrade), 0, domain.HoldHolder, nil, false},
+		{"admin with view access", shared(domain.RoleAdmin, domain.AccessView), 0, domain.HoldHolder, domain.ErrForbidden, false},
+		{"operator with trade access", shared(domain.RoleOperator, domain.AccessTrade), 0, domain.HoldOurs, domain.ErrForbidden, false},
+		{"viewer", shared(domain.RoleViewer, domain.AccessView), 0, domain.HoldHolder, domain.ErrForbidden, false},
+		{"the owner with an API key", apiKey, 0, domain.HoldHolder, domain.ErrForbidden, false},
+		{"no such hold", owner, 424242, domain.HoldHolder, domain.ErrNotFound, false},
+		{"back to open", owner, 0, domain.HoldOpen, domain.ErrInvalid, false},
+		{"unknown resolution", owner, 0, "later", domain.ErrInvalid, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			x := supEnv(t, agentStart)
+			_, held := x.lostOpen(t)
+			if r, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || r.OK {
+				t.Fatalf("setup reconcile = %+v %v", r, err)
+			}
+			p := tc.who(t, x)
+			pos := tc.pos
+			if pos == 0 {
+				pos = held.ID
+			}
+			got, err := x.svc.ResolveOwnershipHold(x.ctx, p, x.a.ID, pos, "", tc.res)
+			if tc.want != nil {
+				if !errors.Is(err, tc.want) {
+					t.Fatalf("err = %v, want %v", err, tc.want)
+				}
+				if hs, _ := x.store.OwnershipHolds().ListOpen(x.ctx, x.a.ID); len(hs) != 1 {
+					t.Fatalf("a refused resolve changed the hold: %+v", hs)
+				}
+				return
+			}
+			if err != nil || got.Resolution != tc.res || got.ResolvedBy != p.Username || got.Symbol != "AAPL" {
+				t.Fatalf("= %+v %v", got, err)
+			}
+			if !x.audited("ownership.resolve") || x.countEvents(t, "ownership.resolved") != 1 {
+				t.Fatal("not audited or announced")
+			}
+			// Reconciled at once: entries may resume.
+			if r := x.svc.Reconciled(x.a.ID); !r.OK {
+				t.Fatalf("reconciliation after the resolve = %+v", r)
+			}
+			_, aerr := x.store.AgentPositions().Get(x.ctx, x.a.ID, held.ID)
+			if (aerr == nil) != (tc.res == domain.HoldOurs) {
+				t.Fatalf("agent position: %v, resolution %s", aerr, tc.res)
+			}
+			// Resolved once.
+			if _, err := x.svc.ResolveOwnershipHold(x.ctx, p, x.a.ID, held.ID, "", domain.HoldOurs); !errors.Is(err, domain.ErrConflict) {
+				t.Fatalf("second resolve: %v", err)
+			}
+			if _, err := x.svc.Kill(x.ctx, x.admin, x.a.ID, "drill"); err != nil {
+				t.Fatal(err)
+			}
+			if closed := slices.Contains(x.b.ClosedPositions, held.ID); closed != tc.closed {
+				t.Fatalf("closed %t, want %t", closed, tc.closed)
+			}
+			v, err := x.svc.OwnershipHolds(x.ctx, p, x.a.ID)
+			if err != nil || len(v.Holds) != 1 || v.Open != 0 || !v.CanResolve {
+				t.Fatalf("list = %+v %v", v, err)
+			}
+		})
+	}
+}
+
+// TestOwnershipHoldsView: anyone with view access lists the holds; only those who may resolve
+// see canResolve; a Trading 212 hold cannot be resolved yet.
+func TestOwnershipHoldsView(t *testing.T) {
+	x := newExecEnv(t)
+	h := domain.OwnershipHold{AccountID: x.a.ID, Platform: domain.PlatformTrading212, Ticker: "AAPL_US_EQ", Reason: "test", CreatedAt: x.clock.Now()}
+	if err := x.store.OwnershipHolds().Add(x.ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	viewer := x.user(t, "watcher", domain.RoleViewer)
+	if err := x.svc.ShareAccount(x.ctx, x.admin, x.a.ID, viewer.Username, domain.AccessView); err != nil {
+		t.Fatal(err)
+	}
+	v, err := x.svc.OwnershipHolds(x.ctx, viewer, x.a.ID)
+	if err != nil || len(v.Holds) != 1 || v.Open != 1 || v.CanResolve || v.ResolveBlocked == "" {
+		t.Fatalf("viewer = %+v %v", v, err)
+	}
+	if v, err := x.svc.OwnershipHolds(x.ctx, x.admin, ""); err != nil || !v.CanResolve || v.AccountID != x.a.ID {
+		t.Fatalf("owner = %+v %v", v, err)
+	}
+	if _, err := x.svc.ResolveOwnershipHold(x.ctx, x.admin, x.a.ID, 0, "AAPL_US_EQ", domain.HoldHolder); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("Trading 212 hold: %v", err)
+	}
+	stranger := x.user(t, "stranger", domain.RoleAdmin)
+	if _, err := x.svc.OwnershipHolds(x.ctx, stranger, x.a.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("stranger: %v", err)
+	}
+	x.store.HoldsErr = errors.New("disk read error")
+	if _, err := x.svc.OwnershipHolds(x.ctx, x.admin, x.a.ID); err == nil {
+		t.Fatal("unreadable holds listed")
+	}
+}

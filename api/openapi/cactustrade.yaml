@@ -2690,6 +2690,56 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/ownership/holds:
+    get:
+      tags: [agent]
+      operationId: listOwnershipHolds
+      summary: The account's ownership holds, open and resolved (viewer; R97, D96)
+      description: |
+        Owner's decision D96: cactusTrade never touches a position it did not open. A position
+        one of its orders may have opened but that no execution of that order proves is held:
+        never adopted, closed or changed, and while any hold of the account is open no new
+        entry is made on it (exits of cactusTrade's proven positions go on). A person says
+        whose it is. `canResolve` says whether the caller may.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      responses:
+        "200":
+          description: The holds, oldest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnershipHolds" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/ownership/holds/resolve:
+    post:
+      tags: [agent]
+      operationId: resolveOwnershipHold
+      summary: Say whose a held position is (the account's owner, or an admin with trade access; web UI only — never an API key)
+      description: |
+        `holder`: the account holder's own — cactusTrade never touches it again (permanent).
+        `ours`: cactusTrade opened it — from then on it is managed and closed like any position
+        of cactusTrade's. A hold is resolved once (409 when it already is). The account is
+        reconciled again at once, so entries resume when no hold is left open. Audited.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdQuery"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnershipHoldResolve" }
+      responses:
+        "200":
+          description: The resolved hold
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnershipHold" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /api/v1/orders:
     get:
       tags: [agent]
@@ -3985,6 +4035,44 @@ components:
       required: ["on"]
       properties:
         "on": { type: boolean }
+    OwnershipHold:
+      type: object
+      description: A position (eToro) or ticker (Trading 212) whose ownership cactusTrade cannot prove (R97, D96)
+      required: [accountId, platform, positionId, ticker, reason, createdAt, resolution]
+      properties:
+        accountId: { type: string }
+        platform: { type: string, enum: [etoro, trading212] }
+        positionId: { type: integer, format: int64, description: "eToro's position id (0 for a Trading 212 hold)" }
+        ticker: { type: string, description: "the Trading 212 ticker (empty for an eToro hold)" }
+        instrumentId: { type: integer, format: int64, description: "the eToro instrument (absent on Trading 212)" }
+        symbol: { type: string, description: "the instrument's symbol when known" }
+        direction: { type: string, enum: [long, short], description: "the eToro position's direction (absent on Trading 212)" }
+        amountCents: { type: integer, format: int64, description: "invested when it was seen (USD cents)" }
+        openedAt: { type: string, format: date-time }
+        reason: { type: string, description: "why ownership cannot be proved, for people" }
+        createdAt: { type: string, format: date-time }
+        resolution: { type: string, enum: [open, ours, holder], description: "open: entries wait; ours: cactusTrade's; holder: the account holder's, never touched (permanent)" }
+        resolvedBy: { type: string }
+        resolvedAt: { type: string, format: date-time }
+    OwnershipHolds:
+      type: object
+      required: [accountId, holds, open, canResolve]
+      properties:
+        accountId: { type: string }
+        holds:
+          type: array
+          items: { $ref: "#/components/schemas/OwnershipHold" }
+        open: { type: integer, description: "how many are open (any open hold stops the account's new entries)" }
+        canResolve: { type: boolean, description: "the caller may resolve them (the account's owner or an admin with trade access, in a web session)" }
+        resolveBlockedReason: { type: string, description: "why not, for people (absent when canResolve)" }
+    OwnershipHoldResolve:
+      type: object
+      required: [resolution]
+      additionalProperties: false
+      properties:
+        positionId: { type: integer, format: int64, minimum: 0, description: "the eToro position (0 or absent for a Trading 212 hold)" }
+        ticker: { type: string, maxLength: 64, description: "the Trading 212 ticker (empty or absent for an eToro hold)" }
+        resolution: { type: string, enum: [ours, holder] }
     MissingItem:
       type: object
       required: [what, canFix]

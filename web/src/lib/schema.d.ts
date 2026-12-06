@@ -2391,6 +2391,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ownership/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The account's ownership holds, open and resolved (viewer; R97, D96)
+         * @description Owner's decision D96: cactusTrade never touches a position it did not open. A position
+         *     one of its orders may have opened but that no execution of that order proves is held:
+         *     never adopted, closed or changed, and while any hold of the account is open no new
+         *     entry is made on it (exits of cactusTrade's proven positions go on). A person says
+         *     whose it is. `canResolve` says whether the caller may.
+         */
+        get: operations["listOwnershipHolds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ownership/holds/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whose a held position is (the account's owner, or an admin with trade access; web UI only — never an API key)
+         * @description `holder`: the account holder's own — cactusTrade never touches it again (permanent).
+         *     `ours`: cactusTrade opened it — from then on it is managed and closed like any position
+         *     of cactusTrade's. A hold is resolved once (409 when it already is). The account is
+         *     reconciled again at once, so entries resume when no hold is left open. Audited.
+         */
+        post: operations["resolveOwnershipHold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders": {
         parameters: {
             query?: never;
@@ -3479,6 +3526,71 @@ export interface components {
         };
         CryptoLeverChange: {
             on: boolean;
+        };
+        /** @description A position (eToro) or ticker (Trading 212) whose ownership cactusTrade cannot prove (R97, D96) */
+        OwnershipHold: {
+            accountId: string;
+            /** @enum {string} */
+            platform: "etoro" | "trading212";
+            /**
+             * Format: int64
+             * @description eToro's position id (0 for a Trading 212 hold)
+             */
+            positionId: number;
+            /** @description the Trading 212 ticker (empty for an eToro hold) */
+            ticker: string;
+            /**
+             * Format: int64
+             * @description the eToro instrument (absent on Trading 212)
+             */
+            instrumentId?: number;
+            /** @description the instrument's symbol when known */
+            symbol?: string;
+            /**
+             * @description the eToro position's direction (absent on Trading 212)
+             * @enum {string}
+             */
+            direction?: "long" | "short";
+            /**
+             * Format: int64
+             * @description invested when it was seen (USD cents)
+             */
+            amountCents?: number;
+            /** Format: date-time */
+            openedAt?: string;
+            /** @description why ownership cannot be proved, for people */
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * @description open: entries wait; ours: cactusTrade's; holder: the account holder's, never touched (permanent)
+             * @enum {string}
+             */
+            resolution: "open" | "ours" | "holder";
+            resolvedBy?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+        };
+        OwnershipHolds: {
+            accountId: string;
+            holds: components["schemas"]["OwnershipHold"][];
+            /** @description how many are open (any open hold stops the account's new entries) */
+            open: number;
+            /** @description the caller may resolve them (the account's owner or an admin with trade access, in a web session) */
+            canResolve: boolean;
+            /** @description why not, for people (absent when canResolve) */
+            resolveBlockedReason?: string;
+        };
+        OwnershipHoldResolve: {
+            /**
+             * Format: int64
+             * @description the eToro position (0 or absent for a Trading 212 hold)
+             */
+            positionId?: number;
+            /** @description the Trading 212 ticker (empty or absent for an eToro hold) */
+            ticker?: string;
+            /** @enum {string} */
+            resolution: "ours" | "holder";
         };
         MissingItem: {
             what: components["schemas"]["Missing"];
@@ -9923,6 +10035,64 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listOwnershipHolds: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The holds, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipHolds"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    resolveOwnershipHold: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipHoldResolve"];
+            };
+        };
+        responses: {
+            /** @description The resolved hold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipHold"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     listOrders: {

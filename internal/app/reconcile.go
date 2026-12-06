@@ -276,6 +276,12 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 		return []string{"reading the ownership holds failed: " + err.Error()}
 	}
 	held := heldPositions(holds)
+	resolvedOurs := map[int64]domain.OwnershipHold{}
+	for _, h := range holds {
+		if h.OnPlatform() == domain.PlatformEtoro && h.Resolution == domain.HoldOurs {
+			resolvedOurs[h.PositionID] = h
+		}
+	}
 	inPF := map[int64]bool{}
 	for _, p := range pf.Positions {
 		inPF[p.ID] = true
@@ -307,6 +313,11 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 		case err == nil:
 		case errors.Is(err, domain.ErrNotFound) && held[p.ID]:
 			// Held: never adopted, and no second hold.
+		case errors.Is(err, domain.ErrNotFound) && resolvedOurs[p.ID].Resolution == domain.HoldOurs:
+			// A person said it is cactusTrade's (97.5): adopted.
+			if pr := s.adoptResolved(ctx, a, p, resolvedOurs[p.ID]); pr != "" {
+				problems = append(problems, pr)
+			}
 		case errors.Is(err, domain.ErrNotFound):
 			unrecorded = append(unrecorded, p)
 		default:
