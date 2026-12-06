@@ -109,23 +109,33 @@ func TestHeldNonConformingBlocksEntries(t *testing.T) {
 // TestSuspectShortsClosedAtClose (D99, owner 2026-12-06): a short under an OPEN ownership hold
 // is closed at its short close time (with a danger event), and by the kill switch; never a
 // short resolved "holder", never a long under an open hold, never before the flatten time, and
-// not by a force close.
+// not by a force close. A crypto kill does not stop it (second review, BLOCKER 1), and a short
+// whose session is not known is closed at once like any short (MINOR 1).
 func TestSuspectShortsClosedAtClose(t *testing.T) {
-	for _, path := range []string{"session", "kill", "force"} {
+	for _, path := range []string{"session", "kill", "force", "crypto-killed", "no-session"} {
 		t.Run(path, func(t *testing.T) {
 			x := supEnv(t, agentStart)
-			suspect := x.handPosition(8001, instNYSE, false, x.clock.Now())
+			inst := instNYSE
+			if path == "no-session" {
+				inst = 987_654 // an instrument no calendar knows
+			}
+			suspect := x.handPosition(8001, inst, false, x.clock.Now())
 			holders := x.handPosition(8002, instNYSE, false, x.clock.Now())
 			long := x.handPosition(8003, instNYSE, true, x.clock.Now())
 			x.addHold(t, suspect, domain.HoldOpen)
 			x.addHold(t, holders, domain.HoldHolder)
 			x.addHold(t, long, domain.HoldOpen)
+			if path == "crypto-killed" {
+				if _, err := x.svc.KillCrypto(x.ctx, x.admin, x.a.ID, "drill"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			x.supervise(t)
-			if x.b.Closes != 0 {
+			if x.b.Closes != 0 && path != "no-session" {
 				t.Fatalf("closed before the flatten time: %v", x.b.ClosedPositions)
 			}
 			switch path {
-			case "session":
+			case "session", "crypto-killed":
 				x.clock.Advance(time.Date(2026, 11, 23, 20, 55, 0, 0, time.UTC).Sub(x.clock.Now()))
 				x.supervise(t)
 			case "kill":
@@ -147,11 +157,17 @@ func TestSuspectShortsClosedAtClose(t *testing.T) {
 			if got := x.countEvents(t, "position.suspect_short_closed"); got != len(want) {
 				t.Fatalf("%d suspect-short events", got)
 			}
-			// Another pass while the close works: no second close.
-			x.clock.Advance(time.Second)
-			_, _ = x.svc.Supervise(x.ctx, x.a.ID)
+			// More passes while the close is followed: no second close, and the position (never
+			// cactusTrade's) is not recorded or announced as a closed position of its own.
+			for range 3 {
+				x.clock.Advance(time.Second)
+				_, _ = x.svc.Supervise(x.ctx, x.a.ID)
+			}
 			if len(x.b.ClosedPositions) > len(want) && path != "force" {
 				t.Fatalf("closed again: %v", x.b.ClosedPositions)
+			}
+			if n := x.countEvents(t, "position.closed"); n != 0 {
+				t.Fatalf("%d position.closed events for a position that was never cactusTrade's", n)
 			}
 			noViolations(t, x.b)
 		})

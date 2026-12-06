@@ -117,6 +117,24 @@ func TestT212NeverCancelsForeignOrder(t *testing.T) {
 	}
 }
 
+// TestT212CancelWithoutInitiatedFrom (second review, minor 3): Trading 212 answering without
+// initiatedFrom does not block the cancel of our own stored stop (a sale at the close needs
+// it), while an order listed as placed from the web is still never cancelled.
+func TestT212CancelWithoutInitiatedFrom(t *testing.T) {
+	x := newT212X(t)
+	if _, err := x.place(t, "req-1"); err != nil {
+		t.Fatal(err)
+	}
+	st := x.orders(t, domain.OrderStop)[0]
+	x.sim.NoInitiatedFrom = true
+	if _, err := x.svc.cancelT212(x.ctx, x.a, st, "test"); err != nil {
+		t.Fatalf("cancel of our own stop: %v", err)
+	}
+	if !slices.Contains(x.sim.CancelIDs, st.EtoroOrderID) {
+		t.Fatalf("cancels %v", x.sim.CancelIDs)
+	}
+}
+
 // TestT212DuplicateAccountRefused (97.9): two cactusTrade accounts linked to one Trading 212
 // account are both refused (not reconciled: no entries), each naming the other; removing one
 // lets the other trade again.

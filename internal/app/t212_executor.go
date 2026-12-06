@@ -566,15 +566,26 @@ func (s *Service) placeT212Stop(ctx context.Context, a domain.Account, ap domain
 	if err != nil {
 		return domain.Order{}, fmt.Errorf("t212.placeStop: %w (nothing sent)", err)
 	}
-	if limit <= 0 {
-		if l.Ours(t212Recorded(rd.ours, ap.Ticker)) == 0 && s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
-			return domain.Order{}, fmt.Errorf("t212.placeStop: the holder's hand sales took cactusTrade's shares in %s: released: %w", ap.Ticker, domain.ErrConflict)
-		}
-		limit = ap.Unsold() - ap.Unsold()%step // refused below (more than held): the stop failed
+	if limit <= 0 && l.Ours(t212Recorded(rd.ours, ap.Ticker)) == 0 && s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: the holder's hand sales took cactusTrade's shares in %s: released: %w", ap.Ticker, domain.ErrConflict)
+	}
+	// The stop must cover everything that is cactusTrade's here (CLAUDE.md §2.3: every
+	// position of ours carries a confirmed stop or is sold): one that could cover less (too
+	// little available, or not listed yet) is a stop failure, never a smaller stop (second
+	// review of R97, BLOCKER 2).
+	need := s.t212Need(a, rd, l, ap, step)
+	if need <= 0 {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: nothing of position %d is surely cactusTrade's now: %w", ap.PositionID, domain.ErrConflict)
+	}
+	if limit < need {
+		pos, _ := acct.Position(ap.Ticker)
+		why := fmt.Sprintf("a stop could cover only %s of the %s of cactusTrade's (Trading 212 holds %s, %s available)", max(limit, 0), need, pos.Quantity, pos.QuantityAvailable)
+		s.t212StopFailed(ctx, a, ap, why)
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrUnavailable)
 	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderStop, Platform: domain.PlatformTrading212,
-		Ticker: ap.Ticker, Quantity: limit, Direction: domain.Long, Instrument: ap.Instrument,
+		Ticker: ap.Ticker, Quantity: need, Direction: domain.Long, Instrument: ap.Instrument,
 		StopLoss: domain.T212StopPrice(stop), PositionID: ap.PositionID,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -1156,12 +1167,14 @@ func (s *Service) cancelT212(ctx context.Context, a domain.Account, target domai
 	if target.AccountID != a.ID || target.EtoroOrderID <= 0 || target.OnPlatform() != domain.PlatformTrading212 {
 		return domain.Order{}, domain.Invalid("target", "only an order of ours with a Trading 212 id can be cancelled")
 	}
-	// D96 (97.9): only an order Trading 212 lists as sent through the API, in our order's
-	// ticker, is ever cancelled — never one the account holder placed. One it does not list
-	// as active cannot be cancelled anyway (the cancel answers 404); a failed read cancels
-	// nothing.
+	// D96 (97.9): the target is the Trading 212 id cactusTrade stored on its own order; it is
+	// cancelled unless Trading 212 lists it as placed from somewhere else than the API (the
+	// account holder's) or in another ticker — never one the account holder placed. A missing
+	// initiatedFrom (unverified, R65.3) does not block a cancel of our own stored order (second
+	// review, minor 3). One it does not list as active cannot be cancelled anyway (the cancel
+	// answers 404); a failed read cancels nothing.
 	switch bo, err := s.d.T212.Order(ctx, target.EtoroOrderID); {
-	case err == nil && (bo.InitiatedFrom != domain.T212InitiatedFromAPI || (bo.Ticker != "" && bo.Ticker != target.Ticker)):
+	case err == nil && ((bo.InitiatedFrom != "" && bo.InitiatedFrom != domain.T212InitiatedFromAPI) || (bo.Ticker != "" && bo.Ticker != target.Ticker)):
 		s.d.Log.ErrorContext(ctx, "cancel refused: the Trading 212 order is not ours", "account", a.ID, "request", target.RequestID, "order", target.EtoroOrderID, "initiatedFrom", bo.InitiatedFrom)
 		if s.rt.firstWarning("order.foreign", target.RequestID) {
 			s.orderEvent(ctx, a, domain.Long, "order.foreign", domain.SeverityDanger, "Cancel refused: Trading 212 order "+strconv.FormatInt(target.EtoroOrderID, 10)+" is not cactusTrade's",

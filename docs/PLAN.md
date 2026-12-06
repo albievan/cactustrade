@@ -437,7 +437,7 @@ Nothing here starts before the owner's written approval (R65.0) and the practice
 | R65.13 | **Docs**: ARCHITECTURE, trading212-api, RUNBOOK, README risk note (no profit claims). | docs | `make check` | todo (blocked: R45.13) |
 | R65.14 | **OWNER: first real run (never Claude)**: one whole-share LSE buy at the minimum order value; stop seen; flatten; disarm and kill drills; close L1, L6, L9, L10. | `testdata/`, `docs/trading212-api.md` | real fixtures green | todo (blocked: R45.13) |
 
-Live facts to verify (L): L1 live accepts API market/stop orders; L2 rate limits; L3 GBP and what `availableToTrade` covers; L4 ISA catalogue and ineligible-buy answer; L5 fractions (not needed: whole shares); L6 GBX stop precision; L7 no extended hours on London; L8 answer outside the key's IP restriction; L9 stamp duty/PTM in history; L10 GTC stops across sessions; L11 the owner's own orders never match ours.
+Live facts to verify (L): L1 live accepts API market/stop orders; L2 rate limits; L3 GBP and what `availableToTrade` covers; L4 ISA catalogue and ineligible-buy answer; L5 fractions (not needed: whole shares); L6 GBX stop precision; L7 no extended hours on London; L8 answer outside the key's IP restriction; L9 stamp duty/PTM in history; L10 GTC stops across sessions; L11 the owner's own orders never match ours; L12 `initiatedFrom` is present on `GET /equity/orders/{id}` and in the order lists (API for ours, something else for hand orders: 97.9 refuses to cancel one listed as not from the API; a missing field does not block a cancel of our own stored order).
 
 
 ### R48–R49: steps (planned 2026-11-28)
@@ -3718,7 +3718,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   agent position and was not just adopted — held ones included, also after "holder" — so a non-conforming one keeps
   blocking entries.
 - **D99.** `closeSuspectShorts`: per open eToro hold of a short that eToro lists as a short, closed at its short
-  close time (`SessionExitsDue`, the `flatten` reason only: an unknown session alone does not close it) or when
+  close time (`SessionExitsDue`: the flatten time, or at once for an unknown session — closed like any short, second review minor 1) or when
   killed (the kill switch in `flatten`, the supervisor's killed pass incl. the drawdown trip); not by the force close
   or the crypto kill. Through `closePosition` with the `withSuspectShortClose` mark, which `closeGuard` lets through
   for exactly an OPEN hold of a SHORT closed as a short; the synthetic position is never written as an agent
@@ -3808,6 +3808,27 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   R3 the bounds and the 15-min timer live in memory: a restart in the middle of an undecided reading forgets them
   (the persisted ledger and holds stay). Trading 212's order history lists hand orders (initiatedFrom ≠ API); if
   the owner's live probe (R65.3) shows their fills reliably, counting them would close R1/R2 — not done here.
+
+**Second review fixes (coder, 2026-12-06):**
+- **D99 and the crypto kill (BLOCKER 1).** `closeSuspectShorts` runs on every supervisor pass that read the portfolio;
+  a crypto kill no longer stops it (a coin is never short). `TestSuspectShortsClosedAtClose/crypto-killed`.
+- **Never a short stop (BLOCKER 2).** A Trading 212 stop must cover all that is cactusTrade's in the position
+  (`t212Need` = min(unsold, the ledger's ours, an undecided bound), whole steps; beyond it the shares may be the
+  holder's). `placeT212Stop` places exactly that, or — when less could be covered (too little available, not listed
+  yet) — it is a stop failure (what can be sold is sold, the instrument blocked), never a smaller stop. A listed stop
+  of ours that covers less is placed again in full when it can be (`t212FixShortStop`, from `t212FitStops` and
+  `t212CheckStops`); otherwise in session the position is sold, out of session the short stop is kept with an
+  alert (`order.stop_short`) until the open. A stop listed nowhere keeps its old path (sold, blocked).
+  `TestT212ShortStopNeverProtection`; `TestT212HandTradesProperties` checks after every in-session pass with
+  nothing held back that each open position has listed stops ≥ `t212Need` or a sale in flight, and adds passes
+  with too little available (it fails without the fix).
+- **Minor 1.** An open-hold short with an unknown session is closed at once like any short (`ExitNoSession` kept).
+- **Minor 2.** `markClosed` records and announces nothing for a position that is not an agent position (a D99
+  close); its danger event is the record.
+- **Minor 3.** `cancelT212` refuses only an order listed as placed from somewhere other than the API (or in another
+  ticker); a missing `initiatedFrom` does not block a cancel of the order id cactusTrade stored itself
+  (`TestT212CancelWithoutInitiatedFrom`). L12 (`initiatedFrom` on `GET /equity/orders/{id}`) added to the live-fact
+  checklist and to `docs/trading212-api.md`.
 
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|

@@ -128,6 +128,9 @@ Not used: `POST /equity/orders/limit`, `/stop_limit` (D41), pies, `GET /equity/m
   `quantityAvailableForTrading`, and cactusTrade refuses such a sell itself);
 - GOOD_TILL_CANCEL across sessions (T12);
 - `quantityAvailableForTrading` while a stop is open (T13).
+- `initiatedFrom` on `GET /equity/orders/{id}` and the order lists (R45.13/R65.3, L12): `API` for orders sent
+  through the API, another value for hand orders. cactusTrade refuses to cancel an order listed as not from the API
+  (97.9); a missing field does not block a cancel of an order id cactusTrade stored itself.
 - for a USD share on a GBP account (D75): the currency of `filledValue` and of history's fill
   `price` (cactusTrade assumes dollars: a fill read in pounds fails the 200 bp fill check and is
   sold at once, fail closed), the rate Trading 212 converts at against eToro's GBP/USD, and the

@@ -88,6 +88,9 @@ type T212Sim struct {
 	CancelErr error
 	// PageSize is the history page size (default 50).
 	PageSize int
+	// NoInitiatedFrom: one order read (Order) answers without initiatedFrom, as Trading 212 may
+	// (unverified, R65.3).
+	NoInitiatedFrom bool
 
 	// Records.
 	Intents    []domain.T212Intent // every Place call for an allowed account, in order
@@ -261,7 +264,11 @@ func (s *T212Sim) Order(ctx context.Context, id int64) (domain.BrokerOrder, erro
 	if !ok {
 		return domain.BrokerOrder{}, fmt.Errorf("trading212 order %d: %w", id, domain.ErrNotFound)
 	}
-	return *o, nil
+	out := *o
+	if s.NoInitiatedFrom {
+		out.InitiatedFrom = ""
+	}
+	return out, nil
 }
 
 // History returns one page of the finished orders, newest first; cursor is the index of the

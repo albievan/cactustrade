@@ -310,8 +310,8 @@ func (s *Service) closeGuard(ctx context.Context, a domain.Account, ap domain.Ag
 
 // closeSuspectShorts closes the eToro shorts under an OPEN ownership hold (owner's decision
 // D99, 2026-12-06: "Close suspect shorts at close"): one of cactusTrade's orders may have
-// opened such a short, and no short is held overnight (CLAUDE.md §2.3, §7). It closes them at
-// the short close time (the session flatten; never for an unknown session alone) or when
+// opened such a short, and no short is held overnight (CLAUDE.md §2.3, §7). It closes them like
+// any short: at the short close time (the session flatten, or at once for an unknown session) or when
 // killed (the kill switch or the drawdown trip), each with a danger event. A short resolved
 // "holder" is never closed (D96), nor a long under any hold, nor a position eToro does not
 // list as a short in pf. A short already being closed by an order of ours is left to it. It
@@ -342,11 +342,9 @@ func (s *Service) closeSuspectShorts(ctx context.Context, a domain.Account, pf d
 			exits = append(exits, domain.Exit{PositionID: sp.PositionID, Instrument: sp.Instrument, Reason: domain.ExitKilled, Detail: "the kill switch is on"})
 		}
 	} else {
-		for _, ex := range domain.SessionExitsDue(shorts, s.sessionsFor(ctx, shorts, now), now, l, false) {
-			if ex.Reason == domain.ExitFlatten {
-				exits = append(exits, ex)
-			}
-		}
+		// Closed like any short (D99): at its flatten time, or at once when its session is not
+		// known (SessionExitsDue gives only those two).
+		exits = domain.SessionExitsDue(shorts, s.sessionsFor(ctx, shorts, now), now, l, false)
 	}
 	if len(exits) == 0 {
 		return 0, nil

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
+	"github.com/albievan/cactustrade/internal/ports"
 )
 
 // ledgerSetup buys 3 BARC (with its stop), lets the fill age past FillVisibleAfter, and has
@@ -295,4 +296,80 @@ func TestOwnershipHoldsLedgerView(t *testing.T) {
 	if v, _ := x.svc.OwnershipHolds(x.ctx, x.owner, x.a.ID); v.Ledgers[0].Holder != 5*oneShare || v.Ledgers[0].Ours != oneShare {
 		t.Fatalf("after a hand sale %+v", v.Ledgers)
 	}
+}
+
+// TestT212ShortStopNeverProtection (second review of R97, BLOCKER 2; the reviewer's probe):
+// 3 of ours and 5 of the holder's, our stop gone, Trading 212 making only 1 available. A stop
+// smaller than cactusTrade's shares is never placed as protection: it is a stop failure (what
+// is available is sold, the instrument blocked), and once availability is back the rest is
+// sold too — the holder keeps their 5. A listed stop that covers less than ours is placed
+// again in full.
+func TestT212ShortStopNeverProtection(t *testing.T) {
+	t.Run("too little available", func(t *testing.T) {
+		x, ap := ledgerSetup(t, 5*oneShare)
+		st := x.activeStops(t)[0]
+		if err := x.sim.Cancel(ports.WithAccount(x.ctx, x.a), st.ID); err != nil {
+			t.Fatal(err)
+		}
+		p := x.sim.Held[barc]
+		p.QuantityAvailable = oneShare
+		x.sim.Held[barc] = p
+		if _, err := x.svc.placeT212Stop(x.ctx, x.a, x.position(t, ap.PositionID), 194_000_000); !errors.Is(err, domain.ErrUnavailable) {
+			t.Fatalf("a short stop: %v", err)
+		}
+		for _, in := range intentsOf(x.sim, domain.T212Sell, domain.T212StopOrder) {
+			if in.Quantity < 3*oneShare {
+				t.Fatalf("a stop of %s placed for 3 of ours", in.Quantity)
+			}
+		}
+		if !x.isBlocked(t) {
+			t.Fatal("the instrument is not blocked after a stop failure")
+		}
+		p = x.sim.Held[barc]
+		p.QuantityAvailable = p.Quantity
+		x.sim.Held[barc] = p
+		for range 5 {
+			x.clock.Advance(time.Minute)
+			x.supervise(t)
+		}
+		if got := x.position(t, ap.PositionID); got.Open() || x.held(t) != 5*oneShare {
+			t.Fatalf("position %+v held %s", got, x.held(t))
+		}
+		x.sound(t)
+	})
+	t.Run("a listed stop short of ours", func(t *testing.T) {
+		x, ap := ledgerSetup(t, 5*oneShare)
+		st := x.activeStops(t)[0]
+		if err := x.sim.Cancel(ports.WithAccount(x.ctx, x.a), st.ID); err != nil {
+			t.Fatal(err)
+		}
+		// A 1-share stop of ours, as 97.8 used to place it (set up at the sim directly).
+		hook := x.sim.OnPlace
+		x.sim.OnPlace = nil
+		short, err := x.sim.Place(ports.WithAccount(x.ctx, x.a), domain.T212Intent{
+			RequestID: "short", Ticker: barc, Quantity: oneShare,
+			Side: domain.T212Sell, Type: domain.T212StopOrder, StopPrice: 194_000_000,
+		})
+		x.sim.OnPlace = hook
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := x.svc.d.Store.Orders().Update(x.ctx, x.order(t, x.orders(t, domain.OrderStop)[0].RequestID), func() domain.Order {
+			o := x.order(t, x.orders(t, domain.OrderStop)[0].RequestID)
+			o.EtoroOrderID, o.Quantity = short.ID, oneShare
+			return o
+		}()); err != nil {
+			t.Fatal(err)
+		}
+		x.clock.Advance(time.Minute)
+		x.supervise(t)
+		var covered domain.Micros
+		for _, s := range x.activeStops(t) {
+			covered += s.Quantity - s.FilledQuantity
+		}
+		if covered != 3*oneShare || !x.position(t, ap.PositionID).Open() {
+			t.Fatalf("stops %+v", x.activeStops(t))
+		}
+		x.sound(t)
+	})
 }

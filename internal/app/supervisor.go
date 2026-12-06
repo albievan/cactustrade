@@ -263,9 +263,10 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		}
 		rep.Closing++
 	}
-	if perr == nil && (!rep.CryptoKilled || rep.Killed) {
+	if perr == nil {
 		// D99: a short under an open ownership hold is closed at its short close time, or when
-		// killed; never one resolved as the holder's.
+		// the account is killed; never one resolved as the holder's. A crypto kill changes
+		// nothing here (a coin is never short).
 		n, problems := s.closeSuspectShorts(ctx, a, pf, rep.Killed, now, l)
 		rep.Closing += n
 		for _, p := range problems {

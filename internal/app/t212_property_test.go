@@ -745,7 +745,7 @@ func (s *t212Scenario) checkFlat() {
 // ever takes Trading 212's quantity below them. Nothing is placed twice, only the three shapes,
 // never a sell above what is held.
 func TestT212HandTradesProperties(t *testing.T) {
-	var buys, handSales, handBuys, stopsFired, resized, released, held, resolved, sales int
+	var buys, handSales, handBuys, stopsFired, resized, released, held, resolved, sales, lowPasses int
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 9_710))
 		x := newT212X(t)
@@ -829,9 +829,23 @@ func TestT212HandTradesProperties(t *testing.T) {
 				check("a sale")
 			default:
 				x.clock.Advance(time.Duration(1+r.IntN(20)) * time.Minute)
+				low := r.IntN(5) == 0 && x.held(t) > oneShare // Trading 212 holds shares back (T13)
+				if low {
+					p := x.sim.Held[barc]
+					p.QuantityAvailable = oneShare
+					x.sim.Held[barc] = p
+				}
 				x.supervise(t)
 				readSince = true
 				check("a supervisor pass")
+				if low {
+					p := x.sim.Held[barc]
+					p.QuantityAvailable = p.Quantity
+					x.sim.Held[barc] = p
+					lowPasses++
+				} else {
+					coverCheck(t, x, seed, step)
+				}
 			}
 		}
 		if _, err := x.svc.Kill(x.ctx, x.owner, x.a.ID, "drill"); err != nil {
@@ -855,9 +869,45 @@ func TestT212HandTradesProperties(t *testing.T) {
 		}
 		x.sound(t)
 	}
+	if lowPasses == 0 {
+		t.Fatal("no pass with too little available")
+	}
+	t.Logf("%d low-availability passes", lowPasses)
 	t.Logf("%d buys, %d hand buys, %d hand sales, %d stops fired, %d stops resized, %d closed, %d holds, %d resolved, %d sales",
 		buys, handBuys, handSales, stopsFired, resized, released, held, resolved, sales)
 	if buys == 0 || handBuys == 0 || handSales == 0 || stopsFired == 0 || resized == 0 || held == 0 || resolved == 0 || sales == 0 {
 		t.Fatal("the property did not bite")
+	}
+}
+
+// coverCheck (second review of R97, BLOCKER 2): after a supervisor pass in session with
+// nothing held back, every open position of ours carries listed stops of ours covering at
+// least what is cactusTrade's there (min(unsold, ledger's ours, an undecided bound)), or a
+// sale of ours is in flight.
+func coverCheck(t *testing.T, x *t212X, seed uint64, step int) {
+	t.Helper()
+	if ok, _ := x.svc.t212InSession(x.ctx, 1, x.clock.Now()); !ok {
+		return
+	}
+	acct, err := x.sim.Account(ports.WithAccount(x.ctx, x.a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd, err := x.svc.t212Read(x.ctx, x.a, acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := x.ledger(t)
+	for _, ap := range rd.ours {
+		need := x.svc.t212Need(x.a, rd, l, ap, oneShare)
+		if need == 0 || slices.ContainsFunc(rd.mine, func(o domain.Order) bool {
+			return o.Kind == domain.OrderClose && o.PositionID == ap.PositionID && !o.State.Final()
+		}) {
+			continue
+		}
+		if c := t212Covered(rd, ap); c < need {
+			t.Fatalf("seed %d step %d: position %d (unsold %s) is covered by %s of listed stops, needs %s (ledger %+v, stops %+v)",
+				seed, step, ap.PositionID, ap.Unsold(), c, need, l, x.activeStops(t))
+		}
 	}
 }

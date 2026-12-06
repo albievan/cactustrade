@@ -1013,7 +1013,13 @@ func (s *Service) applyCloseStatus(ctx context.Context, a domain.Account, ap dom
 // markClosed records an agent position as closed and announces it.
 func (s *Service) markClosed(ctx context.Context, a domain.Account, ap domain.AgentPosition, detail string) {
 	ap.ClosedAt = s.d.Clock.Now().UTC()
-	if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
+	switch err := s.d.Store.AgentPositions().Update(ctx, ap); {
+	case errors.Is(err, domain.ErrNotFound):
+		// Not cactusTrade's (a D99 close of a short under an ownership hold): nothing to record;
+		// its danger event is the record (second review of R97, minor 2).
+		s.d.Log.InfoContext(ctx, "closed position is not an agent position: nothing recorded", "account", a.ID, "position", ap.PositionID)
+		return
+	case err != nil:
 		s.d.Log.ErrorContext(ctx, "recording a closed position failed", "account", a.ID, "position", ap.PositionID, "err", err)
 	}
 	s.orderEvent(ctx, a, ap.Direction, "position.closed", domain.SeverityInfo, "Position in "+s.instrumentLabel(ctx, ap.Instrument)+" closed", detail)

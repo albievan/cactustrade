@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
@@ -408,7 +410,19 @@ func (s *Service) t212FitStops(ctx context.Context, a domain.Account, r t212Read
 	if b, ok := s.t212BoundOf(t212LedgerKey(a.ID, ticker), recorded); ok && resting > b {
 		fits = false // an undecided reading left room for less: the stop shrinks to it
 	}
-	if fits && (l.Ours(recorded) > 0 || resting > 0) {
+	// A stop smaller than what is cactusTrade's is never protection enough (second review,
+	// BLOCKER 2): it is placed again in full, or the position is sold.
+	step := domain.T212QuantityStep(s.t212Fractional(ctx, a))
+	var short []domain.AgentPosition
+	if fits && !slices.ContainsFunc(r.tickerOrders(ticker), func(o domain.Order) bool { return o.Kind == domain.OrderClose && !o.State.Final() }) {
+		for _, ap := range r.ours {
+			// Only a listed stop that is short: a stop listed nowhere is t212CheckStops' (sold).
+			if c := t212Covered(r, ap); ap.Ticker == ticker && s.d.Clock.Now().Sub(ap.OpenedAt) >= t212StopConfirm && c > 0 && c < s.t212Need(a, r, l, ap, step) {
+				short = append(short, ap)
+			}
+		}
+	}
+	if fits && len(short) == 0 && (l.Ours(recorded) > 0 || resting > 0) {
 		return ""
 	}
 	ctx, unlock, err := s.t212ExitLock(ctx, a.ID)
@@ -436,6 +450,15 @@ func (s *Service) t212FitStops(ctx context.Context, a domain.Account, r t212Read
 		}
 		s.orderEvent(ctx, a, domain.Long, "order.stop_resized", domain.SeverityWarning, "Stop in "+ticker+" placed again at cactusTrade's shares",
 			fmt.Sprintf("a hand sale left cactusTrade %s of %s (the holder keeps %s): its stop of %s could have sold the holder's shares", l.Ours(recorded), ticker, l.Holder, resting))
+	}
+	if fits && len(short) > 0 {
+		var problems []string
+		for _, ap := range short {
+			if p := s.t212FixShortStop(ctx, a, r, l, ap, t212Covered(r, ap), s.t212Need(a, r, l, ap, step)); p != "" {
+				problems = append(problems, p)
+			}
+		}
+		return strings.Join(problems, "; ")
 	}
 	if s.t212ReleaseIfTaken(ctx, a, ticker) {
 		return ""
@@ -531,6 +554,79 @@ func (s *Service) t212ReleaseTicker(ctx context.Context, a domain.Account, ticke
 		s.markClosed(ctx, a, ap, "released: a person said the shares in "+ticker+" are the account holder's; cactusTrade sold nothing and never trades it again")
 	}
 	return ""
+}
+
+// t212Need is what of position ap a stop of ours must cover on reading rd: its unsold shares,
+// at most what is left of cactusTrade's in the ticker (the ledger, and an undecided reading's
+// bound: beyond them the shares may be the holder's), in whole steps.
+func (s *Service) t212Need(a domain.Account, rd t212Reading, l domain.T212TickerLedger, ap domain.AgentPosition, step domain.Micros) domain.Micros {
+	rec := t212Recorded(rd.ours, ap.Ticker)
+	need := min(ap.Unsold(), l.Ours(rec))
+	if b, ok := s.t212BoundOf(t212LedgerKey(a.ID, ap.Ticker), rec); ok {
+		need = min(need, b)
+	}
+	if step > 0 {
+		need -= need % step
+	}
+	return max(need, 0)
+}
+
+// t212Covered is what the stops of ours on position ap that Trading 212 lists as active still
+// cover on reading rd.
+func t212Covered(rd t212Reading, ap domain.AgentPosition) domain.Micros {
+	var q domain.Micros
+	for _, o := range rd.mine {
+		if o.Kind != domain.OrderStop || o.PositionID != ap.PositionID || o.State.Final() || o.EtoroOrderID <= 0 {
+			continue
+		}
+		if i := slices.IndexFunc(rd.open, func(b domain.BrokerOrder) bool { return b.ID == o.EtoroOrderID }); i >= 0 {
+			q += max(rd.open[i].Quantity-rd.open[i].FilledQuantity, 0)
+		}
+	}
+	return q
+}
+
+// t212FixShortStop deals with a position of ours whose listed stops cover less than is
+// cactusTrade's (t212Need): when a stop of the whole need can be placed now, the short stop is
+// cancelled (ours) and that one placed; otherwise, in session, it is a stop failure (sold as
+// far as it can be, the instrument blocked); out of session the short stop is kept (better
+// than none) and an alert says so until it can be fixed. The caller holds the exit lock.
+func (s *Service) t212FixShortStop(ctx context.Context, a domain.Account, rd t212Reading, l domain.T212TickerLedger, ap domain.AgentPosition, covered, need domain.Micros) string {
+	step := domain.T212QuantityStep(s.t212Fractional(ctx, a))
+	pos, _ := rd.acct.Position(ap.Ticker)
+	limit, _, err := s.t212CapFor(ctx, a, rd, ap, 0, step)
+	if err != nil {
+		return "holder ledger: " + err.Error()
+	}
+	// Our own short stop locks some of what Trading 212 calls available: it is freed on cancel.
+	if limit+covered >= need && min(ap.Unsold(), pos.Quantity-max(l.Holder, 0)) >= need {
+		for _, st := range rd.mine {
+			if st.Kind != domain.OrderStop || st.PositionID != ap.PositionID || st.State.Final() || st.EtoroOrderID <= 0 {
+				continue
+			}
+			gone, fired, err := s.cancelT212Stop(ctx, a, st, fmt.Sprintf("the stop covers %s of the %s of cactusTrade's: placed again in full", covered, need))
+			switch {
+			case err != nil:
+				return fmt.Sprintf("cancelling the short stop %s: %v", st.RequestID, err)
+			case fired:
+				return ""
+			case !gone:
+				return fmt.Sprintf("the short stop %s is not confirmed gone yet", st.RequestID)
+			}
+		}
+		if _, err := s.placeT212Stop(ctx, a, ap, s.t212StopOf(ctx, ap)); err != nil {
+			return fmt.Sprintf("placing the stop of position %d in full: %v", ap.PositionID, err)
+		}
+		return ""
+	}
+	why := fmt.Sprintf("its stop covers %s of the %s of cactusTrade's and Trading 212 makes %s available", covered, need, pos.QuantityAvailable)
+	if ok, _ := s.t212InSession(ctx, ap.Instrument, s.d.Clock.Now()); ok {
+		s.t212StopFailed(ctx, a, ap, why)
+		return ""
+	}
+	s.warnOnce(ctx, a, domain.Order{RequestID: "short-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_short",
+		"Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" does not cover all of cactusTrade's shares", why+": the stop is kept and the rest is sold at the next open")
+	return fmt.Sprintf("the stop of position %d covers only %s of %s", ap.PositionID, covered, need)
 }
 
 // t212CapFor is the most a new sell of ours of position ap may sell on a reading: ap's
