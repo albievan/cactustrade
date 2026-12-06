@@ -3685,6 +3685,25 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   holds are refused (`ErrInvalid`) until 97.6–97.8 define what "ours" means for pooled shares; nothing creates
   them yet. Web UI: 97.11.
 
+**Decisions while building 97.6–97.11 (coder, 2026-12-06):**
+- **Ledger (97.6).** `domain.T212TickerLedger` per (account, ticker): `Holder` (the holder's shares as cactusTrade
+  counts them) and `Taken` (cactusTrade's recorded unsold shares the holder's hand sales took, Q1), with `Seen`, a
+  `Version` for a compare-and-set save. `Ours(recorded) = recorded − Taken`; a decided observation keeps
+  `Holder + Ours = Trading 212's quantity`. `Observe` is state-based (not deltas), so a reading that was undecidable
+  is decided correctly once cactusTrade's records catch up: with no open position of ours every share is the
+  holder's (`Holder = quantity`, `Taken = 0`); a rise beyond `Holder + Ours` is a hand buy (holder); a fall is a hand
+  sale taken from cactusTrade's shares first, only the rest from the holder. `Taken` is clamped to what is recorded
+  (our own sales after a hand sale). Only a *settled* observation is decided (`T212ObservationSettled`: no buy or sale
+  of ours working, no order of ours without a Trading 212 id, every resting stop listed in the open orders read
+  after the positions with no unrecorded fill, no fill of ours younger than `FillVisibleAfter`); otherwise a
+  mismatch is `undecidable` and changes nothing. `T212SellCap` = min(position unsold, Ours, quantity − Holder,
+  available) − resting, cut to the step: under either reading of an undecided mismatch it sells only shares that
+  are cactusTrade's. `T212StopsFit` says whether our resting sells still fit after a hand sale (else the stop is
+  cancelled and placed again at the cap). `T212UndecidedHoldAfter` = 15 min (an undecidable mismatch that long
+  becomes a ticker hold, 97.8). Since an entry is never made in a ticker Trading 212 already holds (T212-i), the
+  holder's and cactusTrade's shares mix only after a hand buy into a ticker of ours, or in a pre-R97 position: a
+  missing ledger reads as zero and the first settled observation counts the rest as the holder's.
+
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
 | 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | done (2026-12-06): also `realgate.go` (per-kind permit), `supervisor.go`, `crypto_control.go`, `data_reset.go`; `TestRealStartMarksClearedByDataReset`; an unknown asset class gets no permit |
@@ -3694,7 +3713,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | done (2026-12-06): also `TestHeldFillNotRecorded`; `TestReconcileAdoptUnrecordedFills` became `TestReconcileAdoptsByOrderLookup` |
 | 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | done (2026-12-06): also `TestReopenNeedsProof` |
 | 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | done (2026-12-06): also `TestOwnershipHoldsView`; RUNBOOK reconciliation table |
-| 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | todo |
+| 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | done (2026-12-06): `internal/domain/t212_ledger.go`; also `T212StopsFit`, `T212ObservationSettled`, `TestT212SellCap`, `TestT212ObservationSettled`, `TestT212LedgerValidate` |
 | 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | todo |
 | 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | todo |
 | 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | todo |
