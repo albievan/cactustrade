@@ -106,6 +106,7 @@ shape the system, in `docs/adr/`.
 | D96 | **Never touch positions cactusTrade did not open** (owner, 2026-12-05: "make sure that any trades not done by cactusTrader will not be touched or traded or closed i.e. any trades before cactusTrader will stay and it's up to the account holder to close etc those shares"). No close, sell, stop, cancel or change ever reaches a position or order the account holder opened, on eToro or Trading 212, demo or real, by any path (session exits, kill, force close, crypto kill, reconciliation). Where ownership cannot be proved, cactusTrade leaves it alone and stops new orders until a person resolves it. | R97 |
 | D97 | **Agent style on Trading 212** (owner, 2026-12-05: Trading 212 has no "how the agent trades e.g. aggressiveness low, med, high & full and autonomy low, med, high and full and the presets"). The aggressiveness, autonomy and risk-preset controls work on Trading 212 accounts as on eToro. | R97 |
 | D98 | **Real-money crypto now** (owner, 2026-12-05: "enable crypto trading on real money"). Lifts R96 step 96.19 without waiting for the demo crypto run (96.18); CU3 (the position's settlementTypeID after a crypto buy) and CU10 (fee on close) are accepted as unverified risks (a crypto fill that is not a real asset is closed at once and blocks entries: fail closed). Every real-money condition stays: the account in `RealConsentFor`, the armed gate with the typed phrase, `CACTUSTRADE_REAL_TRADING=on`, a person-started crypto agent, a fresh permit per entry, the crypto lever on and ≥ 1 coin (D92), the crypto cap ≤ the real ceiling of 20 % (D93). Claude never places a real order. | R96, R97 |
+| D99 | **Close suspect shorts at close** (owner, 2026-12-06, asked "Which rule wins for an unproved short?", chose "Close suspect shorts at close"; relayed by the coordinating agent, to be confirmed in the owner's review). An eToro short under an OPEN ownership hold (one of cactusTrade's orders may have opened it, incl. a released pre-R97 adoption) is closed before its session ends like any short (CLAUDE.md §2.3, §7: no short overnight), and by the kill switch and the drawdown trip; never by the force close or the crypto kill. A position resolved "holder" is never closed (D96); a long under an open hold is never touched. | R97 |
 
 ### Dependencies (phase 1)
 
@@ -3703,6 +3704,35 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   becomes a ticker hold, 97.8). Since an entry is never made in a ticker Trading 212 already holds (T212-i), the
   holder's and cactusTrade's shares mix only after a hand buy into a ticker of ours, or in a pre-R97 position: a
   missing ledger reads as zero and the first settled observation counts the rest as the holder's.
+
+**Review fixes of 97.1–97.5 (coder, 2026-12-06):**
+- **Close guard before the re-proof (BLOCKER).** `closeGuard` (`internal/app/ownership.go`), the last guard of
+  `closePosition`: until `rt.isReproved(account)` a position is closed only when proved locally — a hold resolved
+  `ours`, its open order's stored position id with the same instrument and direction, or the fill of our order just
+  read (a non-conforming fill, `withFillProof`). Anything else is refused (`ErrUnavailable`, logged) and decided by
+  the next reconciliation's re-proof. No broker call is needed for the proof. Accepted: right after a start, a
+  position proved only by its order's lookup (not its stored id) waits for that reconciliation before it can exit.
+- **Unreadable holds refuse exits.** The guard reads the hold twice; still unreadable → the close is refused before
+  any order row (fail closed: an exit waits until the store answers; RUNBOOK).
+- **Non-conforming positions (MAJOR).** The OD1 problem now runs over every portfolio position that is not an open
+  agent position and was not just adopted — held ones included, also after "holder" — so a non-conforming one keeps
+  blocking entries.
+- **D99.** `closeSuspectShorts`: per open eToro hold of a short that eToro lists as a short, closed at its short
+  close time (`SessionExitsDue`, the `flatten` reason only: an unknown session alone does not close it) or when
+  killed (the kill switch in `flatten`, the supervisor's killed pass incl. the drawdown trip); not by the force close
+  or the crypto kill. Through `closePosition` with the `withSuspectShortClose` mark, which `closeGuard` lets through
+  for exactly an OPEN hold of a SHORT closed as a short; the synthetic position is never written as an agent
+  position; a close of ours already working on it is not sent twice. A danger event `position.suspect_short_closed`
+  (there is no "critical" severity; danger is the highest). The hold stays open. Released legacy shorts are open
+  holds, so they count.
+- **Minor.** `adoptResolved` announces once (no event on `ErrConflict`); the reconciliation after a resolution runs
+  with a 30 s timeout; the resolve contract says what `ours` closes at once and what D99 does with open-hold shorts.
+- **Tests.** `TestCloseWaitsForReproof` (the reviewer's probe), `TestCloseGuardUnreadableHolds`,
+  `TestHeldNonConformingBlocksEntries`, `TestSuspectShortsClosedAtClose` (session, kill, force),
+  `TestCloseGuardSuspectShortOnly`, `TestAdoptResolvedAnnouncesOnce`; `TestEtoroHandPositionsNeverClosed` now seeds
+  legacy adoptions on hand positions at restarts, fails the portfolio, every read or the hold store for that
+  reconciliation (sometimes followed by a kill), resolves holds `ours`/`holder`, and asserts every closed hand
+  position is under a hold resolved `ours` or is a short under an open hold (D99); it fails without the guard.
 
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|

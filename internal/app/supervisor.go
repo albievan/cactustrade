@@ -263,6 +263,15 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		}
 		rep.Closing++
 	}
+	if perr == nil && (!rep.CryptoKilled || rep.Killed) {
+		// D99: a short under an open ownership hold is closed at its short close time, or when
+		// killed; never one resolved as the holder's.
+		n, problems := s.closeSuspectShorts(ctx, a, pf, rep.Killed, now, l)
+		rep.Closing += n
+		for _, p := range problems {
+			rep.fail("%s", p)
+		}
+	}
 	s.superviseOrders(ctx, a, &rep)
 	if last := s.Reconciled(a.ID).At; s.d.Clock.Now().Sub(last) >= ReconcileEvery {
 		if _, err := s.Reconcile(ctx, a.ID); err != nil {

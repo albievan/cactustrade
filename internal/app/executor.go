@@ -783,7 +783,7 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 	}
 	s.orderEvent(ctx, a, o.Direction, "order.nonconforming", domain.SeverityDanger, title, why)
 	for _, ap := range fresh {
-		if _, err := s.closePosition(ctx, a, ap, "non-conforming fill: "+why, closePolls); err != nil {
+		if _, err := s.closePosition(withFillProof(ctx, ap.PositionID), a, ap, "non-conforming fill: "+why, closePolls); err != nil {
 			s.d.Log.ErrorContext(ctx, "closing a non-conforming position failed", "account", a.ID, "position", ap.PositionID, "err", err)
 		}
 	}
@@ -802,12 +802,10 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 		return domain.Order{}, fmt.Errorf("executor.closePosition: %w", err)
 	}
 	// D96, the last guard of every close path: a position under an ownership hold (open, or
-	// the holder's) is never closed by cactusTrade; nor while the holds cannot be read.
-	switch isHeld, herr := s.heldPosition(ctx, a.ID, ap.PositionID); {
-	case herr != nil:
-		return domain.Order{}, fmt.Errorf("executor.closePosition: %w: %w", herr, domain.ErrUnavailable)
-	case isHeld:
-		return domain.Order{}, fmt.Errorf("executor.closePosition: position %d is under an ownership hold: cactusTrade never closes it: %w", ap.PositionID, domain.ErrConflict)
+	// the holder's) is never closed by cactusTrade (except D99's open-hold short), nor while
+	// the holds cannot be read, nor before the account's re-proof unless proved locally.
+	if err := s.closeGuard(ctx, a, ap); err != nil {
+		return domain.Order{}, fmt.Errorf("executor.closePosition: %w", err)
 	}
 	if ap.CloseRequestID != "" {
 		prev, err := s.d.Store.Orders().Get(ctx, ap.CloseRequestID)
@@ -841,8 +839,10 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 		return domain.Order{}, fmt.Errorf("executor.closePosition: storing the close (nothing sent): %w", err)
 	}
 	ap.CloseRequestID = o.RequestID
-	if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
-		s.d.Log.WarnContext(ctx, "recording the close on the agent position failed", "account", a.ID, "position", ap.PositionID, "err", err)
+	if !ctxFlag(ctx, suspectShortKey{ap.PositionID}) { // D99: not an agent position (never written as one)
+		if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
+			s.d.Log.WarnContext(ctx, "recording the close on the agent position failed", "account", a.ID, "position", ap.PositionID, "err", err)
+		}
 	}
 	if o, err = s.move(ctx, o, domain.OrderSent, "", nil); err != nil {
 		return o, fmt.Errorf("executor.closePosition: marking the close sent (nothing sent): %w", err)

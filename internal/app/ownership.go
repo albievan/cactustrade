@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
 )
@@ -142,12 +144,18 @@ func (s *Service) ResolveOwnershipHold(ctx context.Context, p Principal, account
 	s.emitFor(ctx, v.ID, p.Username, "ownership.resolved", domain.SeverityInfo,
 		fmt.Sprintf("%s on %s resolved", done.Subject(), v.Name), p.Username+" said it is "+what+".")
 	if v.Tradable() && s.hasKeys(ctx, v.Account) {
-		if _, err := s.Reconcile(context.WithoutCancel(ctx), v.ID); err != nil {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resolveReconcileTimeout)
+		defer cancel()
+		if _, err := s.Reconcile(rctx, v.ID); err != nil {
 			s.d.Log.WarnContext(ctx, "reconciling after a hold was resolved failed; the supervisor tries again", "account", v.ID, "err", err)
 		}
 	}
 	return s.holdView(ctx, done), nil
 }
+
+// resolveReconcileTimeout bounds the reconciliation that follows a resolution (the request
+// waits for it; what it does not finish the supervisor's next pass does).
+const resolveReconcileTimeout = 30 * time.Second
 
 // adoptResolved records as cactusTrade's a position a person resolved as "ours" (R97-b) that
 // eToro holds and nothing recorded yet. Its asset class comes from its instrument; when that
@@ -158,11 +166,158 @@ func (s *Service) adoptResolved(ctx context.Context, a domain.Account, p domain.
 		return fmt.Sprintf("position %d (resolved as cactusTrade's): the asset class of instrument %d cannot be read, so it is not adopted yet", p.ID, p.Instrument)
 	}
 	ap := domain.AgentPosition{AccountID: a.ID, PositionID: p.ID, Instrument: p.Instrument, Direction: p.Direction(), Asset: cls, OpenedAt: s.d.Clock.Now().UTC()}
-	if err := s.d.Store.AgentPositions().Add(ctx, ap); err != nil && !errors.Is(err, domain.ErrConflict) {
+	switch err := s.d.Store.AgentPositions().Add(ctx, ap); {
+	case errors.Is(err, domain.ErrConflict):
+		return "" // adopted already (another pass): announced then
+	case err != nil:
 		return fmt.Sprintf("adopting position %d (resolved as cactusTrade's) failed: %v", p.ID, err)
 	}
 	s.orderEvent(ctx, a, p.Direction(), "position.adopted", domain.SeverityWarning,
 		"Position in "+s.instrumentLabel(ctx, p.Instrument)+" adopted as cactusTrade's",
 		fmt.Sprintf("eToro holds position %d ($%s); %s said cactusTrade opened it, so it is now closed like any position of cactusTrade", p.ID, p.Amount, h.ResolvedBy))
 	return ""
+}
+
+// holdOf reads the ownership hold of an eToro position (found false: none). An unreadable
+// hold store is read once more before the error is returned (the caller fails closed).
+func (s *Service) holdOf(ctx context.Context, accountID string, positionID int64) (domain.OwnershipHold, bool, error) {
+	var err error
+	for range 2 {
+		var h domain.OwnershipHold
+		h, err = s.d.Store.OwnershipHolds().Get(ctx, accountID, positionID, "")
+		switch {
+		case err == nil:
+			return h, true, nil
+		case errors.Is(err, domain.ErrNotFound):
+			return domain.OwnershipHold{}, false, nil
+		}
+	}
+	return domain.OwnershipHold{}, false, fmt.Errorf("reading the ownership hold of position %d: %w", positionID, err)
+}
+
+// closeProofKey marks a context whose caller proved the position cactusTrade's by its own
+// order's executions just now (a non-conforming fill of ours being closed).
+type closeProofKey struct{ position int64 }
+
+// withFillProof marks ctx: position was proved by the fill of our own order just read.
+func withFillProof(ctx context.Context, position int64) context.Context {
+	return context.WithValue(ctx, closeProofKey{position}, true)
+}
+
+// suspectShortKey marks a context that closes a short under an open ownership hold (D99).
+type suspectShortKey struct{ position int64 }
+
+// withSuspectShortClose marks ctx as the D99 close of the suspect short position.
+func withSuspectShortClose(ctx context.Context, position int64) context.Context {
+	return context.WithValue(ctx, suspectShortKey{position}, true)
+}
+
+func ctxFlag(ctx context.Context, key any) bool {
+	v, _ := ctx.Value(key).(bool)
+	return v
+}
+
+// closeGuard is the last guard of every eToro close (D96, D99, R97 review of 97.1–97.5). A
+// position under an ownership hold is never closed — with one exception: an OPEN hold of a
+// SHORT, closed by the D99 path (the session's short close time or the kill switch), never one
+// resolved "holder". An unreadable hold store refuses the close (read twice). Until the
+// account's agent positions were proved again in this process (reprove), a position is closed
+// only when proved locally: a hold resolved "ours", the open order's stored position id with
+// the same instrument and direction, or the fill of our order just read; anything else waits
+// for the next reconciliation (a pre-R97 heuristic adoption may be the holder's).
+func (s *Service) closeGuard(ctx context.Context, a domain.Account, ap domain.AgentPosition) error {
+	h, held, err := s.holdOf(ctx, a.ID, ap.PositionID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", err, domain.ErrUnavailable)
+	}
+	suspect := ctxFlag(ctx, suspectShortKey{ap.PositionID})
+	switch {
+	case suspect && held && h.Open() && h.Direction == domain.Short && ap.Direction == domain.Short:
+		return nil // D99: an open-hold short is closed before its session ends (no short overnight)
+	case suspect:
+		return fmt.Errorf("position %d is not a short under an open ownership hold: %w", ap.PositionID, domain.ErrConflict)
+	case held && h.Resolution == domain.HoldOurs:
+		return nil // a person said it is cactusTrade's
+	case held:
+		return fmt.Errorf("position %d is under an ownership hold: cactusTrade never closes it: %w", ap.PositionID, domain.ErrConflict)
+	case s.rt.isReproved(a.ID) || ctxFlag(ctx, closeProofKey{ap.PositionID}):
+		return nil
+	}
+	o, err := s.d.Store.Orders().Get(ctx, ap.OpenRequestID)
+	switch {
+	case err == nil && o.Kind == domain.OrderOpen && o.AccountID == a.ID && o.PositionID == ap.PositionID &&
+		o.Instrument == ap.Instrument && o.Direction == ap.Direction:
+		return nil
+	case err != nil && !errors.Is(err, domain.ErrNotFound) && ap.OpenRequestID != "":
+		return fmt.Errorf("reading order %s of position %d: %w: %w", ap.OpenRequestID, ap.PositionID, err, domain.ErrUnavailable)
+	}
+	s.d.Log.WarnContext(ctx, "close refused: the position is not proved cactusTrade's yet", "account", a.ID, "position", ap.PositionID, "request", ap.OpenRequestID)
+	return fmt.Errorf("position %d is not proved cactusTrade's yet (its re-proof after the start has not run): the next reconciliation decides: %w", ap.PositionID, domain.ErrUnavailable)
+}
+
+// closeSuspectShorts closes the eToro shorts under an OPEN ownership hold (owner's decision
+// D99, 2026-12-06: "Close suspect shorts at close"): one of cactusTrade's orders may have
+// opened such a short, and no short is held overnight (CLAUDE.md §2.3, §7). It closes them at
+// the short close time (the session flatten; never for an unknown session alone) or when
+// killed (the kill switch or the drawdown trip), each with a danger event. A short resolved
+// "holder" is never closed (D96), nor a long under any hold, nor a position eToro does not
+// list as a short in pf. A short already being closed by an order of ours is left to it. It
+// returns how many closes were sent and problems.
+func (s *Service) closeSuspectShorts(ctx context.Context, a domain.Account, pf domain.Portfolio, killed bool, now time.Time, l domain.RiskLimits) (int, []string) {
+	holds, err := s.d.Store.OwnershipHolds().ListOpen(ctx, a.ID)
+	if err != nil {
+		return 0, []string{"reading the ownership holds failed: " + err.Error()}
+	}
+	listed := map[int64]domain.Position{}
+	for _, p := range pf.Positions {
+		listed[p.ID] = p
+	}
+	var shorts []domain.AgentPosition
+	for _, h := range holds {
+		p, ok := listed[h.PositionID]
+		if h.OnPlatform() != domain.PlatformEtoro || h.Direction != domain.Short || !ok || p.Long {
+			continue
+		}
+		shorts = append(shorts, domain.AgentPosition{AccountID: a.ID, PositionID: p.ID, Instrument: p.Instrument, Direction: domain.Short, OpenedAt: p.OpenedAt})
+	}
+	if len(shorts) == 0 {
+		return 0, nil
+	}
+	var exits []domain.Exit
+	if killed {
+		for _, sp := range shorts {
+			exits = append(exits, domain.Exit{PositionID: sp.PositionID, Instrument: sp.Instrument, Reason: domain.ExitKilled, Detail: "the kill switch is on"})
+		}
+	} else {
+		for _, ex := range domain.SessionExitsDue(shorts, s.sessionsFor(ctx, shorts, now), now, l, false) {
+			if ex.Reason == domain.ExitFlatten {
+				exits = append(exits, ex)
+			}
+		}
+	}
+	if len(exits) == 0 {
+		return 0, nil
+	}
+	open, err := s.d.Store.Orders().ListOpen(ctx, a.ID)
+	if err != nil {
+		return 0, []string{"reading our orders failed: " + err.Error()}
+	}
+	var problems []string
+	n := 0
+	for _, ex := range exits {
+		if slices.ContainsFunc(open, func(o domain.Order) bool { return o.Kind == domain.OrderClose && o.PositionID == ex.PositionID }) {
+			continue // a close of ours is working on it: settleOrder follows it
+		}
+		i := slices.IndexFunc(shorts, func(sp domain.AgentPosition) bool { return sp.PositionID == ex.PositionID })
+		why := "D99, short under an open ownership hold: " + string(ex.Reason) + ": " + ex.Detail
+		if _, err := s.closePosition(withSuspectShortClose(ctx, ex.PositionID), a, shorts[i], why, nil); err != nil {
+			problems = append(problems, fmt.Sprintf("closing the held short %d: %v", ex.PositionID, err))
+			continue
+		}
+		n++
+		s.orderEvent(ctx, a, domain.Short, "position.suspect_short_closed", domain.SeverityDanger,
+			"Held short in "+s.instrumentLabel(ctx, shorts[i].Instrument)+" closed before the session ends",
+			fmt.Sprintf("position %d is under an open ownership hold (one of cactusTrade's orders may have opened it, but nothing proves it). No short is held overnight, so it was closed (%s; owner's decision D99). A short resolved as the account holder's is never closed.", ex.PositionID, ex.Detail))
+	}
+	return n, problems
 }

@@ -2426,10 +2426,14 @@ export interface paths {
         put?: never;
         /**
          * Say whose a held position is (the account's owner, or an admin with trade access; web UI only — never an API key)
-         * @description `holder`: the account holder's own — cactusTrade never touches it again (permanent).
+         * @description `holder`: the account holder's own — cactusTrade never touches it again (permanent); a
+         *     short resolved `holder` stays open with the holder, also overnight.
          *     `ours`: cactusTrade opened it — from then on it is managed and closed like any position
-         *     of cactusTrade's. A hold is resolved once (409 when it already is). The account is
-         *     reconciled again at once, so entries resume when no hold is left open. Audited.
+         *     of cactusTrade's: one that is not a real share long or a CFD short at leverage 1, or a
+         *     crypto position while the account's crypto agent is killed, is closed at once. While a hold is open, a short under it is closed before its
+         *     session ends and by the kill switch (owner's decision D99); a long under it is never
+         *     touched. A hold is resolved once (409 when it already is). The account is reconciled
+         *     again at once, so entries resume when no hold is left open. Audited.
          */
         post: operations["resolveOwnershipHold"];
         delete?: never;

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
+	"github.com/albievan/cactustrade/internal/ports"
 )
 
 // Agent control (PLAN 4.11): start, pause, stop, the kill switch and its reset, and the
@@ -413,6 +414,18 @@ func (s *Service) flatten(ctx context.Context, a domain.Account, exit domain.Exi
 			continue
 		}
 		rep.Closing++
+	}
+	if exit == domain.ExitKilled && only == "" {
+		// D99: the kill switch also closes the shorts under an open ownership hold (never one
+		// resolved as the holder's); the force close and the crypto kill do not.
+		pf, err := s.d.Broker.Portfolio(ports.WithAccount(ctx, a))
+		if err != nil {
+			rep.Errors = append(rep.Errors, "reading the portfolio for the held shorts: "+err.Error())
+			return
+		}
+		n, problems := s.closeSuspectShorts(ctx, a, pf, true, s.d.Clock.Now(), s.riskLimitsFor(ctx, a))
+		rep.Closing += n
+		rep.Errors = append(rep.Errors, problems...)
 	}
 }
 

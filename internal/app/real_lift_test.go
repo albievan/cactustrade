@@ -22,6 +22,9 @@ func realPosition(t *testing.T, x *execEnv, a domain.Account, id int64) domain.A
 	if err := x.store.AgentPositions().Add(x.ctx, ap); err != nil {
 		t.Fatal(err)
 	}
+	// Its open order is not stored: the account is taken as proved again in this process (as
+	// after a start-up reconciliation), so the close guard does not wait for the re-proof.
+	x.svc.rt.setReproved(a.ID)
 	x.b.Positions = append(x.b.Positions, domain.Position{
 		ID: id, Instrument: instNYSE, Amount: 100_00, Units: 1_000_000, OpenRate: 100_000_000, Long: true, RealAsset: true, Leverage: 1,
 		StopLossRate: 97_000_000,

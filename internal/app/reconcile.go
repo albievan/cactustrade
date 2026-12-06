@@ -336,10 +336,20 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 	if herr != "" {
 		problems = append(problems, herr)
 	}
-	for _, p := range unrecorded {
-		if !adopted[p.ID] && !p.Conforms() {
-			// OD1: never closed by cactusTrade; blocks entries until the owner acts.
-			problems = append(problems, fmt.Sprintf("position %d (not opened by cactusTrade) is not a real share long or a CFD short at leverage 1: close it on eToro", p.ID))
+	// OD1 over every position that is not cactusTrade's — held ones included (open or
+	// resolved "holder"; review of 97.1–97.5): one that is not a real share long or a CFD short
+	// at leverage 1 is never closed by cactusTrade and blocks entries until the owner acts.
+	if mine, err := s.d.Store.AgentPositions().ListOpen(ctx, a.ID); err != nil {
+		problems = append(problems, "reading the agent positions failed: "+err.Error())
+	} else {
+		agent := map[int64]bool{}
+		for _, ap := range mine {
+			agent[ap.PositionID] = true
+		}
+		for _, p := range pf.Positions {
+			if !agent[p.ID] && !adopted[p.ID] && !p.Conforms() {
+				problems = append(problems, fmt.Sprintf("position %d (not opened by cactusTrade) is not a real share long or a CFD short at leverage 1: close it on eToro", p.ID))
+			}
 		}
 	}
 	if p := openHoldsProblem(append(holds, created...)); p != "" {
