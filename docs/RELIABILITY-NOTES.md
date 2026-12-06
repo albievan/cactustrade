@@ -305,6 +305,14 @@ Rules for this work (CLAUDE.md applies in full):
   waiting for the owner). No orders after 16:35 in this window; no other errors.
 - TLS handshake noise (candidate 2). App backup 17:00 and history sync fine.
 
+### 2026-12-06 18:19 UTC — hourly pass
+- The app is 0.25.0 (build 271), up since 18:02 (owner's deploy); healthy. Trading check exit 3
+  (crypto agent running on the live and demo accounts, crypto session open until 22:00 UTC), so no
+  deploy; nothing waiting anyway. Since the restart: no errors, no orders sent (only UI reads of
+  the crypto pages), only the REAL_TRADING=on warning and TLS noise (candidate 2). The crypto
+  rejection from 17:20 (candidate 6) is not seen again in this window. App backup 18:00 fine.
+  Next 6-hour summary due after 21:17.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
