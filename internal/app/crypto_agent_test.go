@@ -212,8 +212,8 @@ func TestCryptoTick(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, wantShare: true, skip: "crypto watchlist is empty"},
-		{name: "the cost gate refuses (4 % fee each way)", setup: func(_ *testing.T, ce *cryptoTickEnv) {
-			ce.cb.setFee(400)
+		{name: "the cost gate refuses (12 % fee each way: above the 21 % target counted twice)", setup: func(_ *testing.T, ce *cryptoTickEnv) {
+			ce.cb.setFee(1_200)
 		}, wantShare: true, btcCheck: "not below the gross gain", outcome: domain.DecisionRejectedCost},
 		{name: "no fee line: the cost is unknown", setup: func(_ *testing.T, ce *cryptoTickEnv) {
 			ce.cb.setFee(0)

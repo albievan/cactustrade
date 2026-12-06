@@ -333,3 +333,21 @@ func CryptoCostCheck(size Cents, entry, takeProfit Micros, costs []CostItem, fx 
 	}
 	return CostCheck(size, Long, entry, takeProfit, both, fx)
 }
+
+// CryptoTarget moves a long's take-profit out with its stop (owner, 2026-12-06: "Why aren't we
+// trading in crypto"): the crypto stop (CryptoStop) is wider than the strategy's, and a target
+// set for the strategy's stop would ask a coin to risk 10 % or more for a 2 % gain, which the
+// cost check and the reviewer refuse. The strategy's reward-to-risk is kept: the new target is
+// entry + (tp − entry) × (entry − newStop) ÷ (entry − oldStop), rounded down (never flattering
+// the cost check). The target is returned unchanged unless it is above the entry, both stops
+// are below it and the new stop is the wider; the result saturates at the int64 range.
+func CryptoTarget(entry, oldStop, newStop, tp Micros) Micros {
+	if tp <= entry || oldStop <= 0 || oldStop >= entry || newStop <= 0 || newStop >= oldStop {
+		return tp
+	}
+	gain := mulDivTrunc(int64(tp-entry), int64(entry-newStop), int64(entry-oldStop))
+	if gain > math.MaxInt64-int64(entry) {
+		return Micros(math.MaxInt64)
+	}
+	return entry + Micros(gain)
+}

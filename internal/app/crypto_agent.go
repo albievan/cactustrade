@@ -247,9 +247,12 @@ func (s *Service) cryptoStopThenDecide(ctx context.Context, a domain.Account, l 
 		dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 		return ""
 	}
-	it.pass(StepStop, fmt.Sprintf("stop %s (the strategy's %s), daily ATR(%d) %s, eToro's minimum %s", stop, c.StopLossRate, cryptoATRPeriod, atr, domain.PercentText(el.LongStop.Min)))
-	c.StopLossRate = stop
-	dl.d.Signal.StopLoss = stop
+	// The target moves out with the wider stop, keeping the strategy's reward-to-risk (R101).
+	tp := domain.CryptoTarget(c.Entry, c.StopLossRate, stop, c.TakeProfitRate)
+	it.pass(StepStop, fmt.Sprintf("stop %s (the strategy's %s), daily ATR(%d) %s, eToro's minimum %s; target %s (the strategy's %s, same reward-to-risk)",
+		stop, c.StopLossRate, cryptoATRPeriod, atr, domain.PercentText(el.LongStop.Min), tp, c.TakeProfitRate))
+	c.StopLossRate, c.TakeProfitRate = stop, tp
+	dl.d.Signal.StopLoss, dl.d.Signal.TakeProfit = stop, tp
 	return s.decide(ctx, a, l, learnTick{mode: domain.LearnOff}, in, el, c, sizing, bars, pf, dl, it, ep)
 }
 
