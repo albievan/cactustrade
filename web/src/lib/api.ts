@@ -152,6 +152,7 @@ export type BackupRecipient = components["schemas"]["BackupRecipient"];
 export type KnowledgeStatus = components["schemas"]["KnowledgeStatus"];
 export type KnowledgeVersion = components["schemas"]["KnowledgeVersion"];
 export type KnowledgeOutcome = components["schemas"]["KnowledgeOutcome"];
+export type KnowledgeWhatIf = components["schemas"]["KnowledgeWhatIf"];
 export type KnowledgeLearnResult = components["schemas"]["KnowledgeLearnResult"];
 export type KnowledgeConstants = components["schemas"]["KnowledgeConstants"];
 export type KnowledgeNote = components["schemas"]["KnowledgeNote"];
@@ -485,6 +486,8 @@ export const api = {
     request<KnowledgeStatus>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/reset`, { confirm }),
   knowledgeVersions: (accountId: string, q: { beforeSeq?: number; limit?: number } = {}) =>
     request<KnowledgeVersion[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/versions?${historyQuery(q)}`),
+  knowledgeWhatIf: (accountId: string) =>
+    request<KnowledgeWhatIf>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/whatif`),
   knowledgeOutcomes: (accountId: string, q: { before?: string; beforePositionId?: number; limit?: number } = {}) =>
     request<KnowledgeOutcome[]>("GET", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/outcomes?${historyQuery(q)}`),
   // 85.11: notes read from public sources (untrusted text: shown as text only), and the

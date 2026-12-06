@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  agentTradable, amount, api, type Account, type KnowledgeOutcome, type KnowledgeStatus, type KnowledgeVersion, type LearnMode, type TrackRecord,
+  agentTradable, amount, api, type Account, type KnowledgeOutcome, type KnowledgeStatus, type KnowledgeVersion, type KnowledgeWhatIf, type LearnMode, type TrackRecord,
 } from "../lib/api";
 import { useMode } from "../lib/mode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -196,6 +196,7 @@ function AccountKnowledge({ accountId, currency }: { accountId: string; currency
           </InfoCard>
         </div>
       </div>
+      <WhatIf key={"w" + listsKey} accountId={accountId} currency={currency} />
       <Records st={st} />
       <Versions key={"v" + listsKey} accountId={accountId} />
       <Outcomes key={"o" + listsKey} accountId={accountId} currency={currency} />
@@ -206,6 +207,88 @@ function AccountKnowledge({ accountId, currency }: { accountId: string; currency
           onDone={(next) => { setResetting(false); setSt(next); setListsKey((k) => k + 1); setMsg("The track records were reset; earlier versions are kept."); }} />
       )}
     </>
+  );
+}
+
+// WhatIf is the "what if apply" tile (goal 2026-12-06): the learnt trades' net as made against
+// what apply mode would have made of them, replayed by the server against the records current
+// when each trade was opened. An estimate of past results only.
+export function WhatIf({ accountId, currency }: { accountId: string; currency?: string }) {
+  const [w, setW] = useState<KnowledgeWhatIf | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    api.knowledgeWhatIf(accountId).then((x) => { setW(x); setError(null); }).catch(setError);
+  }, [accountId]);
+  const diff = w ? w.whatIfCents - w.actualCents : 0;
+  const tone = (c: number) => (c > 0 ? "text-success" : c < 0 ? "text-danger" : "");
+  const signed = (c: number) => (c > 0 ? "+" : c < 0 ? "−" : "") + amount(Math.abs(c), currency);
+  const actionLabel = (a: string, f: number) => (a === "skip" ? "skip" : `${a} to ${pct(f)}`);
+  return (
+    <InfoCard id="knowledge-whatif" title="What if the mode was apply">
+      <ProblemAlert error={error} />
+      {!w && !error && <p className="text-secondary mb-0">Loading…</p>}
+      {w && w.trades === 0 && <p className="text-secondary mb-0">No learnt trades yet: the comparison starts once learning has closed trades of cactusTrade's.</p>}
+      {w && w.trades > 0 && (
+        <>
+          <div className="row g-3 text-center mb-2" aria-label="P&L comparison">
+            <div className="col-sm-4">
+              <div className="small text-secondary">P&L as made{w.mode === "apply" ? "" : ` (mode ${w.mode})`}</div>
+              <div className={"fs-4 fw-semibold " + tone(w.actualCents)} data-testid="whatif-actual">{signed(w.actualCents)}</div>
+            </div>
+            <div className="col-sm-4">
+              <div className="small text-secondary">P&L with mode = apply</div>
+              <div className={"fs-4 fw-semibold " + tone(w.whatIfCents)} data-testid="whatif-apply">{signed(w.whatIfCents)}</div>
+            </div>
+            <div className="col-sm-4">
+              <div className="small text-secondary">Difference</div>
+              <div className={"fs-4 fw-semibold " + tone(diff)} data-testid="whatif-diff">{signed(diff)}</div>
+            </div>
+          </div>
+          <p className="small mb-1">
+            Over {w.trades} closed trade{w.trades === 1 ? "" : "s"}
+            {w.from && w.to && <> from {new Date(w.from).toLocaleDateString()} to {new Date(w.to).toLocaleDateString()}</>}: apply would have
+            skipped {w.skipped}, shrunk {w.shrunk}, enlarged {w.enlarged} and kept {w.kept}
+            {w.applied > 0 && <>; {w.applied} {w.applied === 1 ? "was" : "were"} sized by apply already</>}.
+            {w.capped && " Only the newest 5 000 trades are counted."}
+          </p>
+          <p className="small text-secondary mb-2">
+            Each trade is checked against the track records the agent had when it opened it. A skipped trade counts as 0, a shrunk or
+            enlarged one as its net times the factor. An estimate of past results, not a forecast: event-day shrinks, the playbook cap
+            on an enlargement and the trades apply might have opened instead are not known after the fact.
+          </p>
+          {w.rows.length > 0 && (
+            <>
+              <button type="button" className="btn btn-sm btn-outline-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+                {open ? "Hide" : "Show"} the {w.changed} trade{w.changed === 1 ? "" : "s"} apply would have changed
+              </button>
+              {open && (
+                <div className="table-responsive mt-2">
+                  <table className="table table-sm" aria-label="Trades apply would have changed">
+                    <thead>
+                      <tr><th>Closed</th><th>Share</th><th>Direction</th><th>Apply would</th><th className="text-end">Net as made</th><th className="text-end">With apply</th></tr>
+                    </thead>
+                    <tbody>
+                      {w.rows.map((x) => (
+                        <tr key={x.positionId}>
+                          <td>{new Date(x.closedAt).toLocaleString()}</td>
+                          <td>{x.symbol}</td>
+                          <td>{x.direction}</td>
+                          <td>{actionLabel(x.action, x.factorBp)}</td>
+                          <td className="text-end">{amount(x.actualCents, currency)}</td>
+                          <td className="text-end">{amount(x.whatIfCents, currency)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {w.changed > w.rows.length && <p className="small text-secondary mb-0">The newest {w.rows.length} of {w.changed} are listed.</p>}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </InfoCard>
   );
 }
 

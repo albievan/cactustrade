@@ -38,6 +38,18 @@ const outcome = {
   learnedAt: "2026-11-23T21:30:00Z",
 };
 
+function whatIf(over: Record<string, unknown> = {}) {
+  return {
+    mode: "observe", trades: 14, actualCents: -32_000, whatIfCents: -29_000, kept: 12, skipped: 1, shrunk: 1, enlarged: 0, applied: 0, changed: 2,
+    from: "2026-11-20T16:00:00Z", to: "2026-11-24T17:00:00Z", capped: false,
+    rows: [
+      { positionId: 21, symbol: "AAPL", direction: "long", closedAt: "2026-11-24T17:00:00Z", action: "skip", factorBp: 0, actualCents: -3_000, whatIfCents: 0 },
+      { positionId: 20, symbol: "MSFT", direction: "short", closedAt: "2026-11-24T16:00:00Z", action: "shrink", factorBp: 8_000, actualCents: 0, whatIfCents: 0 },
+    ],
+    ...over,
+  };
+}
+
 interface Call { method: string; url: string; body?: unknown }
 
 function serve(k: ReturnType<typeof know>, answers: Record<string, { status: number; body: unknown }> = {}, accounts: unknown[] = [demo, live, saxo]) {
@@ -56,6 +68,7 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
     if (url.includes("/api/v1/knowledge/feeds")) return json([]);
     if (url.includes("/knowledge/versions")) return json([version]);
     if (url.includes("/knowledge/outcomes")) return json([outcome]);
+    if (url.includes("/knowledge/whatif")) return json(whatIf({ trades: 0, actualCents: 0, whatIfCents: 0, kept: 0, skipped: 0, shrunk: 0, changed: 0, rows: [], from: undefined, to: undefined }));
     if (url.includes("/knowledge/settings")) return json({ ...k, mode: body.mode });
     if (url.includes("/knowledge/learn")) return json({ version: { ...version, seq: 3 }, positions: [8, 9], skipped: {} });
     if (url.includes("/knowledge/reset")) return json({ ...k, records: [], version: { ...version, seq: 3, reset: true } });
@@ -194,5 +207,37 @@ describe("Knowledge", () => {
     expect(source).toMatch(/past results/);
     expect(source).toMatch(/not a\s+forecast/);
     expect(source).not.toMatch(/profit/i);
+  });
+});
+
+describe("Knowledge: what if the mode was apply", () => {
+  it("shows the P&L as made, with apply and the difference, and lists the changed trades on demand", async () => {
+    const calls = serve(know(), { "/knowledge/whatif": { status: 200, body: whatIf() } });
+    expect(await screen.findByText("What if the mode was apply")).toBeInTheDocument();
+    expect(await screen.findByTestId("whatif-actual")).toHaveTextContent("−$320.00");
+    expect(screen.getByTestId("whatif-apply")).toHaveTextContent("−$290.00");
+    expect(screen.getByTestId("whatif-diff")).toHaveTextContent("+$30.00");
+    expect(screen.getByTestId("whatif-diff")).toHaveClass("text-success");
+    expect(screen.getByText(/Over 14 closed trades/)).toHaveTextContent("apply would have skipped 1, shrunk 1, enlarged 0 and kept 12");
+    expect(screen.getByText(/the trades apply might have opened instead are not known/)).toHaveTextContent("not a forecast");
+    expect(screen.queryByRole("table", { name: "Trades apply would have changed" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show the 2 trades apply would have changed" }));
+    const rows = within(screen.getByRole("table", { name: "Trades apply would have changed" })).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("AAPL");
+    expect(rows[1]).toHaveTextContent("skip");
+    expect(rows[2]).toHaveTextContent("shrink to 80 %");
+    expect(calls.some((c) => c.url.endsWith("/api/v1/accounts/d1/knowledge/whatif"))).toBe(true);
+  });
+
+  it("says when there is nothing to compare yet", async () => {
+    serve(know());
+    expect(await screen.findByText(/No learnt trades yet/)).toBeInTheDocument();
+  });
+
+  it("notes trades apply sized already", async () => {
+    serve(know({ mode: "apply" }), { "/knowledge/whatif": { status: 200, body: whatIf({ mode: "apply", applied: 3, rows: [], changed: 0 }) } });
+    expect(await screen.findByText(/3 were sized by apply already/)).toBeInTheDocument();
+    expect(screen.getByText("P&L as made")).toBeInTheDocument();
   });
 });

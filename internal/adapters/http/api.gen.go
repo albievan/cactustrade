@@ -729,6 +729,45 @@ func (e KnowledgeOutcomeDirection) Valid() bool {
 	}
 }
 
+// Defines values for KnowledgeWhatIfRowAction.
+const (
+	KnowledgeWhatIfRowActionEnlarge KnowledgeWhatIfRowAction = "enlarge"
+	KnowledgeWhatIfRowActionShrink  KnowledgeWhatIfRowAction = "shrink"
+	KnowledgeWhatIfRowActionSkip    KnowledgeWhatIfRowAction = "skip"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeWhatIfRowAction enum.
+func (e KnowledgeWhatIfRowAction) Valid() bool {
+	switch e {
+	case KnowledgeWhatIfRowActionEnlarge:
+		return true
+	case KnowledgeWhatIfRowActionShrink:
+		return true
+	case KnowledgeWhatIfRowActionSkip:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KnowledgeWhatIfRowDirection.
+const (
+	KnowledgeWhatIfRowDirectionLong  KnowledgeWhatIfRowDirection = "long"
+	KnowledgeWhatIfRowDirectionShort KnowledgeWhatIfRowDirection = "short"
+)
+
+// Valid indicates whether the value is a known member of the KnowledgeWhatIfRowDirection enum.
+func (e KnowledgeWhatIfRowDirection) Valid() bool {
+	switch e {
+	case KnowledgeWhatIfRowDirectionLong:
+		return true
+	case KnowledgeWhatIfRowDirectionShort:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LearnMode.
 const (
 	LearnModeApply   LearnMode = "apply"
@@ -3653,6 +3692,66 @@ type KnowledgeVersion struct {
 	Seq int64 `json:"seq"`
 }
 
+// KnowledgeWhatIf The account's learnt trades as made and as apply mode would have made them (past results only; money in minor units of the account currency)
+type KnowledgeWhatIf struct {
+	// ActualCents their net as made
+	ActualCents int64 `json:"actualCents"`
+
+	// Applied trades apply mode sized already (their result is the actual one)
+	Applied int `json:"applied"`
+
+	// Capped the account has more trades than the what-if reads; the newest 5 000 are counted
+	Capped bool `json:"capped"`
+
+	// Changed skipped + shrunk + enlarged
+	Changed  int `json:"changed"`
+	Enlarged int `json:"enlarged"`
+
+	// From the first close counted (absent when none)
+	From *time.Time `json:"from,omitempty"`
+
+	// Kept trades apply mode would have left as they were
+	Kept int `json:"kept"`
+
+	// Mode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
+	Mode LearnMode `json:"mode"`
+
+	// Rows the changed trades, newest close first, at most 50
+	Rows    []KnowledgeWhatIfRow `json:"rows"`
+	Shrunk  int                  `json:"shrunk"`
+	Skipped int                  `json:"skipped"`
+
+	// To the last close counted (absent when none)
+	To *time.Time `json:"to,omitempty"`
+
+	// Trades closed trades counted
+	Trades int `json:"trades"`
+
+	// WhatIfCents their net as apply mode would have made it
+	WhatIfCents int64 `json:"whatIfCents"`
+}
+
+// KnowledgeWhatIfRow defines model for KnowledgeWhatIfRow.
+type KnowledgeWhatIfRow struct {
+	// Action what apply mode would have done
+	Action      KnowledgeWhatIfRowAction    `json:"action"`
+	ActualCents int64                       `json:"actualCents"`
+	ClosedAt    time.Time                   `json:"closedAt"`
+	Direction   KnowledgeWhatIfRowDirection `json:"direction"`
+
+	// FactorBp the size factor in basis points (0 for a skip)
+	FactorBp    int    `json:"factorBp"`
+	PositionId  int64  `json:"positionId"`
+	Symbol      string `json:"symbol"`
+	WhatIfCents int64  `json:"whatIfCents"`
+}
+
+// KnowledgeWhatIfRowAction what apply mode would have done
+type KnowledgeWhatIfRowAction string
+
+// KnowledgeWhatIfRowDirection defines model for KnowledgeWhatIfRow.Direction.
+type KnowledgeWhatIfRowDirection string
+
 // LearnMode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
 type LearnMode string
 
@@ -6354,6 +6453,9 @@ type ServerInterface interface {
 	// ListKnowledgeVersions The account's knowledge versions, newest first (view access)
 	// (GET /api/v1/accounts/{accountId}/knowledge/versions)
 	ListKnowledgeVersions(w http.ResponseWriter, r *http.Request, accountId string, params ListKnowledgeVersionsParams)
+	// GetKnowledgeWhatIf What the account's learnt trades made, and what they would have made with learning in apply mode (view access)
+	// (GET /api/v1/accounts/{accountId}/knowledge/whatif)
+	GetKnowledgeWhatIf(w http.ResponseWriter, r *http.Request, accountId string)
 	// SetPriceSource Choose the eToro demo account whose prices feed a Trading 212 practice account (owner, web UI, agent stopped)
 	// (PUT /api/v1/accounts/{accountId}/price-source)
 	SetPriceSource(w http.ResponseWriter, r *http.Request, accountId string)
@@ -7323,6 +7425,32 @@ func (siw *ServerInterfaceWrapper) ListKnowledgeVersions(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListKnowledgeVersions(w, r, accountId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKnowledgeWhatIf operation middleware
+func (siw *ServerInterfaceWrapper) GetKnowledgeWhatIf(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKnowledgeWhatIf(w, r, accountId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11615,6 +11743,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/reset", wrapper.ResetKnowledge)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/versions", wrapper.ListKnowledgeVersions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/outcomes", wrapper.ListKnowledgeOutcomes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/whatif", wrapper.GetKnowledgeWhatIf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/notes", wrapper.ListKnowledgeNotes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.GetKnowledgeSources)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.SetKnowledgeSources)

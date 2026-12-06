@@ -254,3 +254,43 @@ func TestKnowledgeNotesSourcesFeeds(t *testing.T) {
 		t.Fatalf("viewer feeds %d", code)
 	}
 }
+
+// TestKnowledgeWhatIfEndpoint (goal 2026-12-06): position 41 opened before version 1 (kept);
+// 42 after it, and version 1 skips AAPL.
+func TestKnowledgeWhatIfEndpoint(t *testing.T) {
+	x := newAgentTC(t)
+	ctx := context.Background()
+	base := "/api/v1/accounts/" + x.acct + "/knowledge"
+	at := time.Date(2026, 11, 20, 22, 0, 0, 0, time.UTC)
+	for _, o := range []domain.TradeOutcome{
+		{
+			AccountID: x.acct, PositionID: 41, Instrument: 1001, Symbol: "AAPL", Market: domain.MarketNYSE, Direction: domain.Long,
+			Entry: 100_000_000, Stop: 97_000_000, Open: 100_100_000, Close: 101_000_000,
+			OpenedAt: at.Add(-time.Hour), ClosedAt: at, HoldSeconds: 3600, Net: 9_00, Invested: 1_000_00, Risk: 30_00, Rbp: 3_000, LearnedAt: at,
+		},
+		{
+			AccountID: x.acct, PositionID: 42, Instrument: 1001, Symbol: "AAPL", Market: domain.MarketNYSE, Direction: domain.Long,
+			Entry: 100_000_000, Stop: 97_000_000, Open: 100_000_000, Close: 100_500_000,
+			OpenedAt: at.Add(time.Hour), ClosedAt: at.Add(2 * time.Hour), HoldSeconds: 3600, Net: 5_00, Invested: 1_000_00, Risk: 30_00, Rbp: 1_666, LearnedAt: at.Add(3 * time.Hour),
+		},
+	} {
+		if err := x.store.Knowledge().UpsertOutcome(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := x.store.Knowledge().CreateVersion(ctx, domain.KnowledgeVersion{ID: "kv-1", AccountID: x.acct, CreatedAt: at, Outcomes: 12, Note: "positions 41"},
+		[]domain.TrackRecord{{Scope: domain.ScopeInstrument, Key: "1001", N: 12, Wins: 1, SumRbp: -120_000, SumNet: -300_00}}); err != nil {
+		t.Fatal(err)
+	}
+	code, m, _ := x.do("GET", base+"/whatif", "")
+	if code != 200 || m["trades"] != 2.0 || m["actualCents"] != 14_00.0 || m["whatIfCents"] != 9_00.0 || m["skipped"] != 1.0 || m["kept"] != 1.0 ||
+		m["mode"] != "observe" || m["from"] == nil || m["capped"] != false {
+		t.Fatalf("what-if %d %v", code, m)
+	}
+	if rows := m["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["action"] != "skip" || rows[0].(map[string]any)["positionId"] != 42.0 {
+		t.Fatalf("what-if rows %v", rows)
+	}
+	if code, _, _ := x.do("GET", "/api/v1/accounts/nope/knowledge/whatif", ""); code != 404 {
+		t.Fatalf("what-if of another account: %d", code)
+	}
+}
