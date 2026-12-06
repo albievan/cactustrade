@@ -88,9 +88,10 @@ Each rule has a test; a change that breaks one is a BLOCKER.
    account's **crypto cap** × the trading budget (D93, "A % I set per account"; 0 = no
    crypto, the default; real ceiling 20 %). Killing the crypto agent cancels and closes only
    crypto orders and positions; the account's kill switch (and the drawdown trip) stops both
-   agents. Real accounts are refused for crypto until the owner has reviewed a demo crypto run
-   (96.19); after that every real-money condition below still applies. Trading 212: no crypto.
-   ADR-011.
+   agents. Real accounts may trade crypto since the owner's D98 (2026-12-05: "enable crypto
+   trading on real money"; confirmed 2026-12-06: no demo crypto review first), under every
+   real-money condition below and only with the crypto agent itself started by a person in this
+   process (96.19a–b). Trading 212: no crypto. ADR-011.
 4. **No margin, no orders that could together exceed cash:** reserve cash for every open order.
 5. **The LLM never calls the broker.** No tools, no credentials, no network path to eToro;
    it only returns a structured verdict and can only shrink or reject.
