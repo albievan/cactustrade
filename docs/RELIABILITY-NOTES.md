@@ -313,6 +313,15 @@ Rules for this work (CLAUDE.md applies in full):
   rejection from 17:20 (candidate 6) is not seen again in this window. App backup 18:00 fine.
   Next 6-hour summary due after 21:17.
 
+### 2026-12-06 19:20 UTC — hourly pass
+- 0.25.0 (build 271) healthy for 1 h 20 min. Trading check exit 3 (crypto agent running on the live
+  and demo accounts, session open until 22:00 UTC), so no deploy; nothing waiting anyway.
+- **Candidate 6 is still happening:** 8 crypto open orders in the last 70 min (demo 18:25, 18:45,
+  18:55, 19:15; real 18:25, 18:30, 18:45, 18:55), each accepted (200) and rejected by eToro within
+  1–3 s with "manual Trading is disallowed for this instrument type(10:CRYPTO)". No position, no
+  money moved. Two `order_lookup` 404s (real 18:30, demo 18:45; candidate 7). TLS noise
+  (candidate 2). App backup 19:00 fine. Next 6-hour summary due after 21:17.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
