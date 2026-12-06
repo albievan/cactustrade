@@ -129,7 +129,6 @@ const agentBadge: Record<string, string> = {
 function AssetStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
   const rows = snapshot?.byAsset ?? [];
   const cur = snapshot?.currency;
-  const when = tradeDay(snapshot?.exchangesDay, snapshot?.at);
   return (
     <div className="col-12">
       <div className="card stat h-100">
@@ -142,6 +141,7 @@ function AssetStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
               {rows.map((r) => {
                 const name = assetName[r.asset] ?? { label: r.asset, icon: "bi-question-circle" };
                 const gain = r.unrealisedCents;
+                const when = tradeDay(r.day ?? snapshot?.exchangesDay, snapshot?.at);
                 return (
                   <div key={r.asset} className={rows.length > 1 ? "col-12 col-md" : "col-12"} role="listitem" aria-label={name.label}>
                     <div className="border rounded p-2 h-100">
@@ -167,6 +167,16 @@ function AssetStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
                         <span className="fw-semibold">{amount(r.tradedCents, cur)}</span>
                         <span className="text-secondary"> in {r.trades} {r.trades === 1 ? "trade" : "trades"} {when}</span>
                       </div>
+                      {r.refused > 0 && (
+                        <div className="small text-danger mt-1" data-testid="asset-refused">
+                          <i className="bi bi-x-octagon me-1" />
+                          {refusedText(r.refused, r.trades, when)}
+                          {r.refusedReason && <> It said: <q>{r.refusedReason}</q>.</>}
+                          {r.refusedReason && /disallowed|not allowed/i.test(r.refusedReason) && r.asset === "crypto" && (
+                            <> Your eToro account or API key does not allow crypto trading through the API; eToro support can enable it. Until then stop the crypto agent.</>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -178,6 +188,14 @@ function AssetStat({ snapshot }: { snapshot: LiveSnapshot | null }) {
       </div>
     </div>
   );
+}
+
+// refusedText says how many of an asset class's orders the broker refused on its day.
+export function refusedText(refused: number, trades: number, when: string): string {
+  if (trades === 0) {
+    return (refused === 1 ? "The only order was" : `All ${refused} orders were`) + ` refused by the broker ${when}, so nothing was bought.`;
+  }
+  return `${refused} ${refused === 1 ? "order was" : "orders were"} refused by the broker ${when}.`;
 }
 
 function Stat({ label, icon, value, sub, valueClass = "" }: { label: string; icon: string; value: string; sub: ReactNode; valueClass?: string }) {

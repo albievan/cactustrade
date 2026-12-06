@@ -28,9 +28,9 @@ func TestInvestedByAsset(t *testing.T) {
 		Shares: AgentRunning, Crypto: AgentPaused, WithCrypto: true,
 	})
 	want := []AssetSplit{
-		{Asset: AssetShare, Agent: AgentRunning, Positions: 1, Invested: 1_000, Unrealised: 50, Value: 1_050, Trades: 1, Traded: 1_000},
-		{Asset: AssetCrypto, Agent: AgentPaused, Positions: 2, Invested: 2_700, Unrealised: -300, Value: 2_400, PnLUnknown: 1, Trades: 1, Traded: 2_000},
-		{Asset: AssetUnknown, Trades: 1, Traded: 300},
+		{Asset: AssetShare, Agent: AgentRunning, Positions: 1, Invested: 1_000, Unrealised: 50, Value: 1_050, Trades: 1, Traded: 1_000, Since: since},
+		{Asset: AssetCrypto, Agent: AgentPaused, Positions: 2, Invested: 2_700, Unrealised: -300, Value: 2_400, PnLUnknown: 1, Trades: 1, Traded: 2_000, Since: since},
+		{Asset: AssetUnknown, Trades: 1, Traded: 300, Since: since},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("rows %+v", got)
@@ -39,6 +39,32 @@ func TestInvestedByAsset(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("row %d: got %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// Crypto counts from the current risk day (its session runs every day), shares from the last
+// day with a fill; refused entries are counted with the platform's latest reason (owner,
+// 2026-12-06).
+func TestInvestedByAssetRefusedAndCryptoToday(t *testing.T) {
+	friday := time.Date(2026, 12, 3, 22, 0, 0, 0, time.UTC)
+	today := time.Date(2026, 12, 5, 22, 0, 0, 0, time.UTC)
+	at := today.Add(19 * time.Hour)
+	orders := []Order{
+		{RequestID: "s1", Kind: OrderOpen, Amount: 1_000, State: OrderFilled, CreatedAt: friday.Add(time.Hour)},
+		{RequestID: "c0", Kind: OrderOpen, Asset: AssetCrypto, Amount: 1_500, State: OrderRejected, Reason: "old", CreatedAt: friday.Add(2 * time.Hour), UpdatedAt: friday.Add(2 * time.Hour)},
+		{RequestID: "c1", Kind: OrderOpen, Asset: AssetCrypto, Amount: 1_500, State: OrderRejected, Reason: "first", CreatedAt: at, UpdatedAt: at},
+		{RequestID: "c2", Kind: OrderOpen, Asset: AssetCrypto, Amount: 1_600, State: OrderRejected, Reason: "latest", CreatedAt: at.Add(time.Minute), UpdatedAt: at.Add(time.Minute)},
+		{RequestID: "c3", Kind: OrderClose, Asset: AssetCrypto, Amount: 1_600, State: OrderRejected, Reason: "a close", CreatedAt: at.Add(2 * time.Minute), UpdatedAt: at.Add(2 * time.Minute)},
+	}
+	got := InvestedByAsset(AssetSplitInput{Orders: orders, Since: friday, Today: today, Shares: AgentRunning, Crypto: AgentRunning, WithCrypto: true})
+	if len(got) != 2 {
+		t.Fatalf("rows %+v", got)
+	}
+	if s := got[0]; s.Since != friday || s.Trades != 1 || s.Refused != 0 {
+		t.Errorf("shares %+v", s)
+	}
+	if c := got[1]; c.Since != today || c.Trades != 0 || c.Refused != 2 || c.RefusedReason != "latest" {
+		t.Errorf("crypto %+v", c)
 	}
 }
 

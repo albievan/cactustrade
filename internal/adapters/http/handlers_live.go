@@ -515,7 +515,13 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 			r := AssetSplitRow{
 				Asset: string(a.Asset), Positions: a.Positions, InvestedCents: Cents(a.Invested),
 				ValueCents: Cents(a.Value), UnrealisedCents: Cents(a.Unrealised), PnlUnknown: a.PnLUnknown,
-				Trades: a.Trades, TradedCents: Cents(a.Traded),
+				Trades: a.Trades, TradedCents: Cents(a.Traded), Refused: a.Refused,
+			}
+			if !a.Since.IsZero() {
+				r.Day = &openapi_types.Date{Time: a.Since}
+			}
+			if a.RefusedReason != "" {
+				r.RefusedReason = ptr(a.RefusedReason)
 			}
 			if a.Agent != "" {
 				r.AgentState = ptr(AgentState(a.Agent))

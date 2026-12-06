@@ -6247,6 +6247,15 @@ export interface components {
             /** @description entries filled (in full or in part) since the start of the risk day */
             trades: number;
             tradedCents: components["schemas"]["Cents"];
+            /**
+             * Format: date
+             * @description the risk day trades and refused count from (shares: the last day with a fill; crypto: today, its session runs every day)
+             */
+            day?: string;
+            /** @description entries the platform refused since the start of that day */
+            refused: number;
+            /** @description the platform's reason for the latest refused entry */
+            refusedReason?: string;
         };
         /** @description One exchange's invested amounts (R88) */
         ExchangeInvested: {

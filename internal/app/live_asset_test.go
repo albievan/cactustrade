@@ -42,6 +42,9 @@ func TestLiveSnapshotByAsset(t *testing.T) {
 			if share.Trades != 1 || crypto.Trades != 1 || share.Traded <= 0 || crypto.Traded <= 0 {
 				t.Fatalf("entries = %+v / %+v", share, crypto)
 			}
+			if crypto.Since.IsZero() || crypto.Since != share.Since || share.Refused != 0 || crypto.Refused != 0 {
+				t.Fatalf("days and refusals = %+v / %+v", share, crypto) // both filled today, none refused
+			}
 			var positions, trades int
 			var open, traded domain.Cents
 			for _, x := range snap.Exchanges {

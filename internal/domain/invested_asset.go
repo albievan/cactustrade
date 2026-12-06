@@ -14,7 +14,10 @@ const AssetUnknown AssetClass = "unknown"
 // their unrealised P&L as the platform reports it (Unrealised; a position without a P&L adds
 // 0 and is counted in PnLUnknown) and what they are worth (Value = Invested + Unrealised); the
 // entries filled (in full or in part) since the start of the risk day (Trades) and what they
-// invested (Traded). Sums saturate at the int64 range.
+// invested (Traded). Since is the start of the risk day Trades, Traded and Refused count from.
+// Refused is the entries the platform refused since then and RefusedReason the reason it gave
+// for the latest of them (owner, 2026-12-06: crypto showed only zeros while eToro refused every
+// crypto order). Sums saturate at the int64 range.
 type AssetSplit struct {
 	Asset      AssetClass
 	Agent      AgentState
@@ -25,15 +28,21 @@ type AssetSplit struct {
 	PnLUnknown int
 	Trades     int
 	Traded     Cents
+	Since      time.Time
+	Refused    int
+	// RefusedReason is the platform's reason for the latest refused entry ("" = none given).
+	RefusedReason string
 }
 
 // AssetSplitInput is what InvestedByAsset sums. Positions carry their asset class (Asset);
 // orders theirs (Order.Asset). Since is the start of the risk day the entries are counted
-// from. Shares and Crypto are the two agents' states; WithCrypto is false on a platform
+// from for shares; Today is the start of the current risk day, which crypto counts from, as
+// its session runs every day (D88; zero = Since). Shares and Crypto are the two agents' states; WithCrypto is false on a platform
 // without crypto (Trading 212), which has no crypto row.
 type AssetSplitInput struct {
 	Orders     []Order
 	Since      time.Time
+	Today      time.Time
 	Positions  []Position
 	Shares     AgentState
 	Crypto     AgentState
@@ -60,9 +69,11 @@ func splitClass(a AssetClass, withCrypto bool) AssetClass {
 // sums are the account's totals: every position and entry is in exactly one row.
 func InvestedByAsset(in AssetSplitInput) []AssetSplit {
 	type sums struct {
-		positions, pnlUnknown, trades int
-		invested, unrealised, traded  wide
-		used                          bool
+		positions, pnlUnknown, trades, refused int
+		invested, unrealised, traded           wide
+		used                                   bool
+		lastRefused                            time.Time
+		refusedReason                          string
 	}
 	order := []AssetClass{AssetShare}
 	if in.WithCrypto {
@@ -84,12 +95,30 @@ func InvestedByAsset(in AssetSplitInput) []AssetSplit {
 		}
 		s.unrealised = s.unrealised.add(p.UnrealisedPnL)
 	}
+	since := func(a AssetClass) time.Time {
+		if a == AssetCrypto && !in.Today.IsZero() {
+			return in.Today
+		}
+		return in.Since
+	}
 	for _, o := range in.Orders {
-		v, ok := entryInvested(o)
-		if !ok || o.CreatedAt.Before(in.Since) {
+		a := splitClass(o.Asset, in.WithCrypto)
+		if o.CreatedAt.Before(since(a)) {
 			continue
 		}
-		s := by[splitClass(o.Asset, in.WithCrypto)]
+		s := by[a]
+		if o.Kind == OrderOpen && o.State == OrderRejected {
+			s.used = true
+			s.refused++
+			if !o.UpdatedAt.Before(s.lastRefused) {
+				s.lastRefused, s.refusedReason = o.UpdatedAt, o.Reason
+			}
+			continue
+		}
+		v, ok := entryInvested(o)
+		if !ok {
+			continue
+		}
 		s.used = true
 		s.trades++
 		s.traded = s.traded.add(v)
@@ -104,6 +133,7 @@ func InvestedByAsset(in AssetSplitInput) []AssetSplit {
 			Asset: a, Positions: s.positions, Invested: s.invested.clamp(), Unrealised: s.unrealised.clamp(),
 			Value: s.invested.addWide(s.unrealised).clamp(), PnLUnknown: s.pnlUnknown,
 			Trades: s.trades, Traded: s.traded.clamp(),
+			Since: since(a), Refused: s.refused, RefusedReason: s.refusedReason,
 		}
 		switch a {
 		case AssetShare:

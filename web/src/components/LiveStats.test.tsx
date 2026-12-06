@@ -66,8 +66,8 @@ describe("LiveStats: held past the close (D84)", () => {
 describe("LiveStats: shares vs crypto (R98)", () => {
   it("shows a column per asset class with its agent, open positions, value, gain or loss and today's trades", () => {
     render(<LiveStats snapshot={snap({ byAsset: [
-      { asset: "share", agentState: "running", positions: 2, investedCents: 300000, valueCents: 310000, unrealisedCents: 10000, pnlUnknown: 0, trades: 3, tradedCents: 150000 },
-      { asset: "crypto", agentState: "paused", positions: 1, investedCents: 100000, valueCents: 90000, unrealisedCents: -10000, pnlUnknown: 1, trades: 1, tradedCents: 100000 },
+      { asset: "share", agentState: "running", positions: 2, investedCents: 300000, valueCents: 310000, unrealisedCents: 10000, pnlUnknown: 0, trades: 3, tradedCents: 150000, refused: 0 },
+      { asset: "crypto", agentState: "paused", positions: 1, investedCents: 100000, valueCents: 90000, unrealisedCents: -10000, pnlUnknown: 1, trades: 1, tradedCents: 100000, refused: 0 },
     ] })} />);
     const cols = within(screen.getByRole("list", { name: "Shares vs crypto" })).getAllByRole("listitem");
     expect(cols).toHaveLength(2);
@@ -86,9 +86,25 @@ describe("LiveStats: shares vs crypto (R98)", () => {
     expect(screen.getByText(/your own positions are not counted/)).toBeInTheDocument();
   });
 
+  it("says when the broker refused every crypto order, and why (owner, 2026-12-06)", () => {
+    render(<LiveStats snapshot={snap({ byAsset: [
+      { asset: "share", agentState: "running", positions: 0, investedCents: 0, valueCents: 0, unrealisedCents: 0, pnlUnknown: 0, trades: 19, tradedCents: 40924, refused: 0, day: "2026-12-04" },
+      { asset: "crypto", agentState: "running", positions: 0, investedCents: 0, valueCents: 0, unrealisedCents: 0, pnlUnknown: 0, trades: 0, tradedCents: 0, refused: 18,
+        refusedReason: "manual Trading is disallowed for this instrument type(10:CRYPTO)", day: "2026-12-06" },
+    ] })} />);
+    const cols = within(screen.getByRole("list", { name: "Shares vs crypto" })).getAllByRole("listitem");
+    expect(cols[0]).toHaveTextContent("19 trades");
+    expect(within(cols[0]).queryByTestId("asset-refused")).toBeNull();
+    const refused = within(cols[1]).getByTestId("asset-refused");
+    expect(refused).toHaveTextContent("All 18 orders were refused by the broker");
+    expect(refused).toHaveTextContent("so nothing was bought");
+    expect(refused).toHaveTextContent("disallowed for this instrument type(10:CRYPTO)");
+    expect(refused).toHaveTextContent("eToro support can enable it");
+  });
+
   it("has only a shares column on Trading 212 (no crypto row)", () => {
     render(<LiveStats snapshot={snap({ currency: "GBP", byAsset: [
-      { asset: "share", agentState: "stopped", positions: 0, investedCents: 0, valueCents: 0, unrealisedCents: 0, pnlUnknown: 0, trades: 0, tradedCents: 0 },
+      { asset: "share", agentState: "stopped", positions: 0, investedCents: 0, valueCents: 0, unrealisedCents: 0, pnlUnknown: 0, trades: 0, tradedCents: 0, refused: 0 },
     ] })} />);
     const cols = within(screen.getByRole("list", { name: "Shares vs crypto" })).getAllByRole("listitem");
     expect(cols).toHaveLength(1);

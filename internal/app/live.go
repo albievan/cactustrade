@@ -160,7 +160,7 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	out.PortfolioKnown, out.PortfolioAt = ok, at.UTC()
 	out.Stale = !ok || now.Sub(at) > liveStaleAfter
 	split := domain.AssetSplitInput{
-		Orders: today, Since: day, Shares: out.State, Crypto: out.CryptoState,
+		Orders: today, Since: domain.InvestedDay(sharesOnly(today), now), Today: domain.RiskDayStart(now), Shares: out.State, Crypto: out.CryptoState,
 		WithCrypto: v.OnPlatform() != domain.PlatformTrading212,
 	}
 	if !ok {
@@ -187,6 +187,18 @@ func (s *Service) LiveSnapshot(ctx context.Context, p Principal, accountID strin
 	}
 	out.ByAsset = domain.InvestedByAsset(split)
 	return out, nil
+}
+
+// sharesOnly is the orders that are not crypto: the shares column counts from the last day
+// with a share fill, whatever crypto (which trades every day) did since.
+func sharesOnly(orders []domain.Order) []domain.Order {
+	out := make([]domain.Order, 0, len(orders))
+	for _, o := range orders {
+		if !o.Asset.Crypto() {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // orderMarkets gives the exchange of every instrument among the orders and positions.

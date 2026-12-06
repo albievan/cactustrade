@@ -2420,6 +2420,9 @@ type AssetSplitRow struct {
 	// Asset share, crypto or unknown (an asset class that could not be read)
 	Asset string `json:"asset"`
 
+	// Day the risk day trades and refused count from (shares: the last day with a fill; crypto: today, its session runs every day)
+	Day *openapi_types.Date `json:"day,omitempty"`
+
 	// InvestedCents US dollars in cents (the eToro account currency is USD)
 	InvestedCents Cents `json:"investedCents"`
 
@@ -2428,6 +2431,12 @@ type AssetSplitRow struct {
 
 	// Positions positions cactusTrade opened that are open now
 	Positions int `json:"positions"`
+
+	// Refused entries the platform refused since the start of that day
+	Refused int `json:"refused"`
+
+	// RefusedReason the platform's reason for the latest refused entry
+	RefusedReason *string `json:"refusedReason,omitempty"`
 
 	// TradedCents US dollars in cents (the eToro account currency is USD)
 	TradedCents Cents `json:"tradedCents"`

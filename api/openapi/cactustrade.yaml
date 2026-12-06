@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.25.0
+  version: 0.26.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -6516,7 +6516,7 @@ components:
     AssetSplitRow:
       type: object
       description: One asset class of cactusTrade's own trading on an account (R98)
-      required: [asset, positions, investedCents, valueCents, unrealisedCents, pnlUnknown, trades, tradedCents]
+      required: [asset, positions, investedCents, valueCents, unrealisedCents, pnlUnknown, trades, tradedCents, refused]
       properties:
         asset: { type: string, description: "share, crypto or unknown (an asset class that could not be read)" }
         agentState:
@@ -6529,6 +6529,9 @@ components:
         pnlUnknown: { type: integer, description: "open positions whose P&L the platform did not report (counted at their invested value)" }
         trades: { type: integer, description: "entries filled (in full or in part) since the start of the risk day" }
         tradedCents: { $ref: "#/components/schemas/Cents" }
+        day: { type: string, format: date, description: "the risk day trades and refused count from (shares: the last day with a fill; crypto: today, its session runs every day)" }
+        refused: { type: integer, description: "entries the platform refused since the start of that day" }
+        refusedReason: { type: string, description: "the platform's reason for the latest refused entry" }
     ExchangeInvested:
       type: object
       description: One exchange's invested amounts (R88)
