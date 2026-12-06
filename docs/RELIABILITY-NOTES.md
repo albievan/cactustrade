@@ -322,6 +322,15 @@ Rules for this work (CLAUDE.md applies in full):
   money moved. Two `order_lookup` 404s (real 18:30, demo 18:45; candidate 7). TLS noise
   (candidate 2). App backup 19:00 fine. Next 6-hour summary due after 21:17.
 
+### 2026-12-06 20:20 UTC — hourly pass
+- 0.25.0 (build 271) healthy. **Trading check exit 0 now (nothing trading)**; no deploy needed
+  (nothing waiting). 19:21–19:57 UTC: 13 real-account crypto open orders (burst 19:50–19:57) and 27
+  "disallowed for this instrument type" lines in the window (candidate 6 continues, real and
+  demo); two `order_lookup` 404s (real 19:45, 19:55; demo 19:56; candidate 7). No position, no
+  money moved, no errors. The owner was in the UI at 19:48 (logged in, viewed agents); the agents
+  appear stopped since. TLS noise (candidate 2). App backup 20:00 fine. Next 6-hour summary due
+  after 21:17.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
