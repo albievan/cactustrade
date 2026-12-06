@@ -7,7 +7,7 @@ import { AuthLayout } from "../components/AuthLayout";
 type View = "signin" | "help" | "password" | "username";
 
 export function Login() {
-  const { refresh } = useSession();
+  const { refresh, expired } = useSession();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
@@ -119,6 +119,11 @@ export function Login() {
   return (
     <AuthLayout version={version}>
       <h2>Sign in</h2>
+      {expired && (
+        <div className="alert alert-info" role="status">
+          Your session ended, so the agents' state and other live views could not be read. Sign in again to carry on.
+        </div>
+      )}
       <form onSubmit={submit}>
         <div className="mb-3">
           <label className="form-label" htmlFor="username">Username</label>

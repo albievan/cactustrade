@@ -5922,6 +5922,25 @@ export interface components {
             exchangesDay?: string;
             /** @description the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position */
             exchanges?: components["schemas"]["ExchangeInvested"][];
+            /** @description cactusTrade's own trading split into shares and crypto (R98): shares, crypto (not on Trading 212), then unknown only when an asset class could not be read */
+            byAsset?: components["schemas"]["AssetSplitRow"][];
+        };
+        /** @description One asset class of cactusTrade's own trading on an account (R98) */
+        AssetSplitRow: {
+            /** @description share, crypto or unknown (an asset class that could not be read) */
+            asset: string;
+            /** @description that asset class's agent (absent for unknown) */
+            agentState?: components["schemas"]["AgentState"];
+            /** @description positions cactusTrade opened that are open now */
+            positions: number;
+            investedCents: components["schemas"]["Cents"];
+            valueCents: components["schemas"]["Cents"];
+            unrealisedCents: components["schemas"]["Cents"];
+            /** @description open positions whose P&L the platform did not report (counted at their invested value) */
+            pnlUnknown: number;
+            /** @description entries filled (in full or in part) since the start of the risk day */
+            trades: number;
+            tradedCents: components["schemas"]["Cents"];
         };
         /** @description One exchange's invested amounts (R88) */
         ExchangeInvested: {

@@ -62,3 +62,37 @@ describe("LiveStats: held past the close (D84)", () => {
     expect(heldFor("2026-12-06T19:00:00Z", "2026-12-06T19:35:00Z")).toBe("35 min");
   });
 });
+
+describe("LiveStats: shares vs crypto (R98)", () => {
+  it("shows a column per asset class with its agent, open positions, value, gain or loss and today's trades", () => {
+    render(<LiveStats snapshot={snap({ byAsset: [
+      { asset: "share", agentState: "running", positions: 2, investedCents: 300000, valueCents: 310000, unrealisedCents: 10000, pnlUnknown: 0, trades: 3, tradedCents: 150000 },
+      { asset: "crypto", agentState: "paused", positions: 1, investedCents: 100000, valueCents: 90000, unrealisedCents: -10000, pnlUnknown: 1, trades: 1, tradedCents: 100000 },
+    ] })} />);
+    const cols = within(screen.getByRole("list", { name: "Shares vs crypto" })).getAllByRole("listitem");
+    expect(cols).toHaveLength(2);
+    expect(cols[0]).toHaveTextContent("Shares");
+    expect(cols[0]).toHaveTextContent("agent running");
+    expect(cols[0]).toHaveTextContent("open now 2 positions");
+    expect(cols[0]).toHaveTextContent("invested $3,000.00");
+    expect(cols[0]).toHaveTextContent("worth now $3,100.00");
+    expect(cols[0]).toHaveTextContent("gain $100.00");
+    expect(cols[0]).toHaveTextContent("$1,500.00 in 3 trades");
+    expect(cols[1]).toHaveTextContent("Crypto");
+    expect(cols[1]).toHaveTextContent("agent paused");
+    expect(cols[1]).toHaveTextContent("loss");
+    expect(cols[1]).toHaveTextContent("(1 not reported yet)");
+    expect(cols[1]).toHaveTextContent("$1,000.00 in 1 trade");
+    expect(screen.getByText(/your own positions are not counted/)).toBeInTheDocument();
+  });
+
+  it("has only a shares column on Trading 212 (no crypto row)", () => {
+    render(<LiveStats snapshot={snap({ currency: "GBP", byAsset: [
+      { asset: "share", agentState: "stopped", positions: 0, investedCents: 0, valueCents: 0, unrealisedCents: 0, pnlUnknown: 0, trades: 0, tradedCents: 0 },
+    ] })} />);
+    const cols = within(screen.getByRole("list", { name: "Shares vs crypto" })).getAllByRole("listitem");
+    expect(cols).toHaveLength(1);
+    expect(cols[0]).toHaveTextContent("Shares");
+    expect(screen.queryByText("Crypto")).not.toBeInTheDocument();
+  });
+});

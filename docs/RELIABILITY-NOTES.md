@@ -20,6 +20,9 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-05 02:00 | Start of watching (below) |
 | 2026-12-05 08:20 | 02:00–08:20: quiet weekend; disk full blocked Docker; nothing fixed or deployed |
 | 2026-12-05 15:07 | 08:20–15:07: quiet weekend; Docker restarted 13:40; two test fixes; nothing deployed |
+| 2026-12-05 21:12 | 15:07–21:12: quiet weekend; owner upgraded to 0.18.0 and 0.19.0; nothing fixed or deployed by the watcher |
+| 2026-12-06 03:14 | 21:12–03:14: quiet weekend; 0.19.0 healthy throughout; nothing fixed or deployed |
+| 2026-12-06 09:16 | 03:14–09:16: quiet weekend; 0.19.0 healthy; three 1 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -144,6 +147,118 @@ Rules for this work (CLAUDE.md applies in full):
   search (200). Looks like manual poking; no order or agent start went through (401s). Nothing
   to fix or deploy. Next 6-hour summary due after 21:07.
 
+### 2026-12-05 17:12 UTC — hourly pass
+- The app was upgraded to 0.19.0 (build 207, R98 dashboard) at 17:11; healthy, not trading,
+  4 accounts reconciled, T212 instrument list refreshed, no errors. Only TLS handshake noise
+  (candidate 2) and the expected REAL_TRADING=on warning. Nothing to fix or deploy. Next
+  6-hour summary due after 21:07.
+
+### 2026-12-05 18:11 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for an hour, not trading, no errors. Only TLS handshake
+  noise (candidate 2) and the expected REAL_TRADING=on warning. App backup 18:00 fine. Nothing
+  to fix or deploy.
+
+### 2026-12-05 19:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 2 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). History sync and app backup 19:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 21:07.
+
+### 2026-12-05 20:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 3 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). App backup 20:00 fine. Nothing to fix or deploy. Next 6-hour summary due
+  after 21:07.
+
+### 2026-12-05 21:12 UTC — hourly pass and 6-hour summary
+- Quiet: 0.19.0 (build 207) healthy for 4 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). App backup 21:00 fine. Nothing to fix or deploy.
+- Summary 15:07–21:12 (full text in `.watcher/summaries/20261205T211237Z.md`): markets shut, no
+  trades; the owner upgraded to 0.18.0 (16:40) and 0.19.0 (17:11); nothing fixed or deployed by
+  the watcher. Open: candidates 1–5, none touching a guardrail. Waiting for the owner: the
+  watcher's two tokens. No trades expected before Monday 2026-12-07.
+
+### 2026-12-05 22:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 5 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). History sync and app backup 22:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 03:12.
+
+### 2026-12-05 23:12 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 6 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). App backup 23:00 fine. Nothing to fix or deploy. Next 6-hour summary due
+  after 03:12.
+
+### 2026-12-06 00:14 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 7 h, not trading, no warnings or errors (TLS noise gone
+  this hour). A logged-in tab polls fine (200). App backup 00:00 and history sync fine. Nothing
+  to fix or deploy. Next 6-hour summary due after 03:12.
+
+### 2026-12-06 01:13 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 8 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2, five lines). App backup 01:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 03:12.
+
+### 2026-12-06 02:13 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 9 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2, five lines, every 30 min). App backup 02:00 fine. Nothing to fix or deploy. Next
+  6-hour summary due after 03:12.
+
+### 2026-12-06 03:14 UTC — hourly pass and 6-hour summary
+- Quiet: 0.19.0 (build 207) healthy for 10 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). App backup 03:00 fine. Nothing to fix or deploy.
+- Summary 21:12–03:14 (full text in `.watcher/summaries/20261206T031416Z.md`): markets shut, no
+  trades; nothing fixed or deployed; 0.19.0 (build 207) still running. Open: candidates 1–5, none
+  touching a guardrail. Waiting for the owner: the watcher's two tokens. No trades expected before
+  Monday 2026-12-07.
+
+### 2026-12-06 04:14 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 11 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2, six lines). App backup 04:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 09:14.
+
+### 2026-12-06 05:15 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 12 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). Candidate 5 seen again: a tab's session expired at 04:09 and it has polled
+  `/events` and `/system/status` with 401 every minute since. App backup 05:00 and history sync
+  fine. Nothing to deploy. Next 6-hour summary due after 09:14.
+
+### 2026-12-06 06:15 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 13 h, not trading, no errors. One eToro demo stream drop
+  at 05:48 (EOF), reconnected in 1 s. TLS handshake noise (candidate 2). Candidate 5 continues: the
+  same tab has polled with 401 every minute for 2 h. App backup 06:00 and history sync fine.
+  Nothing to deploy. Next 6-hour summary due after 09:14.
+
+### 2026-12-06 07:16 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 14 h, not trading, no errors. One eToro demo stream drop
+  at 07:08 (EOF), reconnected in 1 s. TLS handshake noise (candidate 2). Candidate 5 continues:
+  the same tab has polled with 401 every minute for 3 h. App backup 07:00 and history sync fine.
+  Nothing to deploy. Next 6-hour summary due after 09:14.
+
+### 2026-12-06 08:16 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 15 h, not trading, no errors. One eToro demo stream drop
+  at 07:47 (EOF), reconnected in 1 s. TLS handshake noise (candidate 2). Candidate 5 continues:
+  the same tab has polled with 401 every minute for 4 h. App backup 08:00 and history sync fine.
+  Nothing to deploy. Next 6-hour summary due after 09:14.
+
+### 2026-12-06 09:16 UTC — hourly pass and 6-hour summary
+- Quiet: 0.19.0 (build 207) healthy for 16 h, not trading, no errors, no stream drops this hour.
+  TLS handshake noise (candidate 2). Candidate 5 continues: the same tab has polled with 401 every
+  minute for 5 h. App backup 09:00 and history sync fine. Nothing to deploy.
+- Summary 03:14–09:16 (full text in `.watcher/summaries/20261206T091554Z.md`): markets shut, no
+  trades; nothing fixed or deployed; 0.19.0 (build 207) still running. Open: candidates 1–5, none
+  touching a guardrail. Waiting for the owner: the watcher's two tokens. No trades expected before
+  Monday 2026-12-07.
+
+### 2026-12-06 10:16 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 17 h, not trading, no errors, no stream drops. TLS
+  handshake noise (candidate 2). Candidate 5 continues: the same tab has polled with 401 every
+  minute for 6 h. App backup 10:00 and history sync fine. Nothing to deploy. Next 6-hour summary
+  due after 15:16.
+
+### 2026-12-06 11:17 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 18 h, not trading, no errors, no stream drops. TLS
+  handshake noise (candidate 2). Candidate 5 continues (401 polling every minute for 7 h; a
+  fresh page load at 11:09 got the login page, the old tab still polls). App backup 11:00 and
+  history sync fine. Nothing to deploy. Next 6-hour summary due after 15:16.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
@@ -151,5 +266,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
 | 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
-| 5 | 2026-12-05 | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | to look at |
+| 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | done 2026-12-06: a 401 on any call but sign-in shows the sign-in page with "Your session ended" (web/src/lib/session.tsx, api.ts; session.test.tsx); the owner saw it as "Status unknown" in the header |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -6272,6 +6272,26 @@ components:
           type: array
           description: the invested amounts per exchange (R88), in Markets order then an exchange not known; only exchanges with a trade today or an open position
           items: { $ref: "#/components/schemas/ExchangeInvested" }
+        byAsset:
+          type: array
+          description: "cactusTrade's own trading split into shares and crypto (R98): shares, crypto (not on Trading 212), then unknown only when an asset class could not be read"
+          items: { $ref: "#/components/schemas/AssetSplitRow" }
+    AssetSplitRow:
+      type: object
+      description: One asset class of cactusTrade's own trading on an account (R98)
+      required: [asset, positions, investedCents, valueCents, unrealisedCents, pnlUnknown, trades, tradedCents]
+      properties:
+        asset: { type: string, description: "share, crypto or unknown (an asset class that could not be read)" }
+        agentState:
+          allOf: [{ $ref: "#/components/schemas/AgentState" }]
+          description: "that asset class's agent (absent for unknown)"
+        positions: { type: integer, description: "positions cactusTrade opened that are open now" }
+        investedCents: { $ref: "#/components/schemas/Cents" }
+        valueCents: { $ref: "#/components/schemas/Cents" }
+        unrealisedCents: { $ref: "#/components/schemas/Cents" }
+        pnlUnknown: { type: integer, description: "open positions whose P&L the platform did not report (counted at their invested value)" }
+        trades: { type: integer, description: "entries filled (in full or in part) since the start of the risk day" }
+        tradedCents: { $ref: "#/components/schemas/Cents" }
     ExchangeInvested:
       type: object
       description: One exchange's invested amounts (R88)
