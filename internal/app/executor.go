@@ -73,9 +73,10 @@ type runtimeState struct {
 	// killed latches every kill in this process (review m3): even when neither kill write
 	// reached the database, entries stay refused after it recovers, until ResetKill.
 	killed map[string]bool
-	// realStarted marks real-money accounts whose agent a person started in THIS process
-	// (OD26, review M2 of the lift): a real account ticks and enters only while marked, so a
-	// stored "running" that survived a restart (or a failed write of "paused") never trades.
+	// realStarted marks the real-money agents a person started in THIS process, keyed by
+	// realKey(account, kind) (OD26, review M2 of the lift; per kind since 96.19a): a real
+	// account's pass enters only while its own agent is marked, so a stored "running" that
+	// survived a restart (or a failed write of "paused") never trades.
 	realStarted map[string]bool
 	// views is the portfolio view cache (PLAN 6.6a): read by view use cases only, never by
 	// an order path (CLAUDE.md §2.2).
@@ -273,12 +274,12 @@ func (s *Service) mayExit(ctx context.Context, a domain.Account, ours bool) (dom
 	return p, nil
 }
 
-// mayOpen allows an entry on account a (S5 for entries): mayMutate, and on a real-money
-// account a fresh entry permit (realEntryPermit, PLAN 7.22). The permit is the zero permit on
-// a demo account.
-func (s *Service) mayOpen(ctx context.Context, a domain.Account) (domain.RealPermit, error) {
+// mayOpen allows an entry of asset class asset on account a (S5 for entries): mayMutate, and
+// on a real-money account a fresh entry permit (realEntryPermit, PLAN 7.22) for the agent that
+// trades the class (entryKind, 96.19a). The permit is the zero permit on a demo account.
+func (s *Service) mayOpen(ctx context.Context, a domain.Account, asset domain.AssetClass) (domain.RealPermit, error) {
 	if a.Mode == domain.ModeReal && a.Tradable() {
-		p, err := s.realEntryPermit(ctx, a, s.d.Clock.Now()) // before the order's CreatedAt
+		p, err := s.realEntryPermit(ctx, a, entryKind(asset), s.d.Clock.Now()) // before the order's CreatedAt
 		if err != nil {
 			s.d.Log.WarnContext(ports.WithAccount(ctx, a), "real-money entry refused", "err", err)
 			return domain.RealPermit{}, err
@@ -289,6 +290,15 @@ func (s *Service) mayOpen(ctx context.Context, a domain.Account) (domain.RealPer
 		return p, nil
 	}
 	return domain.RealPermit{}, s.mayMutate(ctx, a)
+}
+
+// entryKind is the agent that trades an entry of asset class asset: the crypto agent for a
+// coin, the share agent for anything else (an unknown class is refused by domain.NewOrder).
+func entryKind(asset domain.AssetClass) domain.AgentKind {
+	if asset.Crypto() {
+		return domain.AgentCrypto
+	}
+	return domain.AgentShares
 }
 
 // brokerCtxFor is the context of a broker call that changes account a: the account, and the
@@ -427,7 +437,7 @@ func (s *Service) orderEvent(ctx context.Context, a domain.Account, d domain.Dir
 // stored version; an error means it was not (or not knowingly) placed.
 func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryRequest, l domain.RiskLimits) (domain.Order, error) {
 	ctx = ports.WithAccount(ctx, a) // log lines name the account and mode (PLAN 7.2)
-	permit, err := s.mayOpen(ctx, a)
+	permit, err := s.mayOpen(ctx, a, r.Asset)
 	if err != nil {
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: %w", err)
 	}
@@ -1037,20 +1047,38 @@ func knownAsset(a domain.AssetClass) domain.AssetClass {
 	return ""
 }
 
-// setRealStarted marks (or clears) a real account's agent as started by hand in this process.
-func (r *runtimeState) setRealStarted(accountID string, on bool) {
+// setRealStarted marks (or clears) a real account's agent as started by hand in this process;
+// key is realKey(account, kind), so each agent kind has its own mark (96.19a).
+func (r *runtimeState) setRealStarted(key string, on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if on {
-		r.realStarted[accountID] = true
+		r.realStarted[key] = true
 		return
 	}
-	delete(r.realStarted, accountID)
+	delete(r.realStarted, key)
 }
 
-// realStartedHere reports whether a person started the real account's agent in this process.
-func (r *runtimeState) realStartedHere(accountID string) bool {
+// realStartedHere reports whether a person started the agent of key (realKey(account, kind))
+// in this process.
+func (r *runtimeState) realStartedHere(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.realStarted[accountID]
+	return r.realStarted[key]
+}
+
+// clearRealStarts clears the marks of every agent kind of the account (a kill, a disarm, a
+// kill reset: a person must start each agent again, OD26).
+func (r *runtimeState) clearRealStarts(accountID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, k := range []domain.AgentKind{domain.AgentShares, domain.AgentCrypto} {
+		delete(r.realStarted, realKey(accountID, k))
+	}
+}
+
+// realStartedAny reports whether a person started the share agent or the crypto agent of the
+// real account in this process (the agent loop ticks it; each pass checks its own mark).
+func (s *Service) realStartedAny(accountID string) bool {
+	return s.rt.realStartedHere(realKey(accountID, domain.AgentShares)) || s.rt.realStartedHere(realKey(accountID, domain.AgentCrypto))
 }

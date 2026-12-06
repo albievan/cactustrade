@@ -581,6 +581,7 @@ func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why str
 	// Latched in memory first: it holds even if neither write below reaches the database
 	// (review m3), until ResetKill.
 	s.rt.latchKill(a.ID)
+	s.rt.clearRealStarts(a.ID) // both agents: a person starts each again after the reset (OD26, 96.19a)
 	already, err = s.persistKill(ctx, a.ID, why, s.d.Clock.Now().UTC())
 	if serr := s.setAgentState(ctx, a.ID, domain.AgentKilled); serr != nil {
 		err = errors.Join(err, serr)

@@ -190,13 +190,15 @@ func (s *Service) realEntryBlocked(ctx context.Context, a domain.Account) string
 // will assess or stamp the entry with, so the permit is never issued after it (review M1 of
 // the lift: a permit issued later than the decision's time is refused by AllowsEntry).
 // realEntryBlocked must say nothing, and the gate is read again for the permit itself.
+// The entry is the agent of kind k's: a person must have started that agent in this process
+// (96.19a; the share agent's start never lets a crypto entry through, nor the other way).
 // Refusals wrap domain.ErrNoRealPermit.
-func (s *Service) realEntryPermit(ctx context.Context, a domain.Account, now time.Time) (domain.RealPermit, error) {
+func (s *Service) realEntryPermit(ctx context.Context, a domain.Account, k domain.AgentKind, now time.Time) (domain.RealPermit, error) {
 	if why := s.realEntryBlocked(ctx, a); why != "" {
 		return domain.RealPermit{}, fmt.Errorf("%s: %w", why, domain.ErrNoRealPermit)
 	}
-	if !s.rt.realStartedHere(a.ID) {
-		return domain.RealPermit{}, fmt.Errorf("the agent of %s was not started by a person since this process started (OD26): %w", a.Name, domain.ErrNoRealPermit)
+	if !k.Valid() || !s.rt.realStartedHere(realKey(a.ID, k)) {
+		return domain.RealPermit{}, fmt.Errorf("the %s of %s was not started by a person since this process started (OD26): %w", agentNoun(k), a.Name, domain.ErrNoRealPermit)
 	}
 	g, err := s.storedGate(ctx, a.ID)
 	if err != nil {
@@ -547,7 +549,8 @@ func (s *Service) disarmQuietly(ctx context.Context, a domain.Account, p Princip
 	nothing := func() {}
 	now := s.d.Clock.Now().UTC()
 	s.gates.latch(a.ID, now)
-	s.rt.cancelEntries(a.ID) // no entry pipeline keeps running on a gate being disarmed
+	s.rt.clearRealStarts(a.ID) // both agents (96.19a): a person starts each again after a re-arm
+	s.rt.cancelEntries(a.ID)   // no entry pipeline keeps running on a gate being disarmed
 	var g domain.RealGate
 	changed := false
 	err := s.putGate(ctx, a.ID, func(cur domain.RealGate) (domain.RealGate, bool) {

@@ -245,6 +245,7 @@ func (s *Service) KillCrypto(ctx context.Context, p Principal, accountID, reason
 	ctx = context.WithoutCancel(ctx)
 	rep := KillReport{AccountID: v.ID}
 	s.rt.latchKill(cryptoLatchKey(v.ID)) // first: it holds even if the write below fails
+	s.rt.setRealStarted(realKey(v.ID, domain.AgentCrypto), false)
 	cur := s.agentStateOf(ctx, v.ID, domain.AgentCrypto)
 	rep.Already = cur == domain.AgentKilled
 	serr := s.setAgentStateOf(ctx, v.ID, domain.AgentCrypto, domain.AgentKilled)

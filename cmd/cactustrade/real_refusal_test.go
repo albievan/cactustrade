@@ -111,11 +111,11 @@ var modeSites = map[string][]string{
 		`case a.Mode != domain.ModeDemo:`, // R96 96.11 cryptoTickGate: the crypto pass enters on demo accounts only (real refused until 96.19)
 	},
 	"internal/app/agent.go": {
-		`case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                       // S9 agentTickAll: eToro accounts, and Trading 212 practice accounts (R45.7: Agentable adds demo only)
-		`case a.Mode == domain.ModeReal && (!s.rt.realStartedHere(a.ID) || s.realEntryBlocked(ctx, a) != ""):`, // S9 agentTickAll: real only when started by a person here and entries may be made
-		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                                         // S9 agentGate: no mode refused
-		`if a.Mode == domain.ModeReal {`, // S9 agentGate: real only when entries may be made and started by a person here (OD26)
-		`if a.Mode == domain.ModeReal {`, // S1 input: a real entry is assessed with a fresh permit
+		`case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                   // S9 agentTickAll: eToro accounts, and Trading 212 practice accounts (R45.7: Agentable adds demo only)
+		`case a.Mode == domain.ModeReal && (!s.realStartedAny(a.ID) || s.realEntryBlocked(ctx, a) != ""):`, // S9 agentTickAll: real only when a person started the share or crypto agent here (96.19a; each pass checks its own) and entries may be made
+		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                                     // S9 agentGate: no mode refused
+		`if a.Mode == domain.ModeReal {`,                                                                   // S9 agentGate: real only when entries may be made and started by a person here (OD26)
+		`if a.Mode == domain.ModeReal {`,                                                                   // S1 input: a real entry is assessed with a fresh permit
 	},
 	"internal/app/agent_view.go": {
 		`case domain.ModeDemo:`, // S10 controlsFor: demo not gated

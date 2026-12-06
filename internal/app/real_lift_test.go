@@ -350,7 +350,7 @@ func TestRealAgentStoredRunningDoesNotTrade(t *testing.T) {
 	if err != nil || tr.Entries != 0 || !strings.Contains(tr.Skipped, "OD26") || len(rec.opens) != 0 {
 		t.Fatalf("stored running, not started here: %+v %v (%d opens)", tr, err, len(rec.opens))
 	}
-	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
+	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, domain.AgentShares, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
 		t.Fatalf("a permit without a start: %v", err)
 	}
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, g.real.ID); err != nil {
@@ -376,7 +376,7 @@ func TestRealOnlyConsentedAccounts(t *testing.T) {
 	if why := ae.svc.realEntryBlocked(ae.ctx, g.real); !strings.Contains(why, "consent") {
 		t.Fatalf("entry not blocked without consent: %q", why)
 	}
-	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
+	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, domain.AgentShares, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
 		t.Fatalf("a permit without consent: %v", err)
 	}
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, g.real.ID); err == nil {
