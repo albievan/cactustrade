@@ -293,6 +293,28 @@ Rules for this work (CLAUDE.md applies in full):
   drops. Only TLS handshake noise (candidate 2, 12 lines). App backup 16:00 fine. Nothing to fix
   or deploy. Next 6-hour summary due after 21:17.
 
+### 2026-12-06 17:20 UTC — hourly pass
+- The app is 0.23.0 (build 267), up since 16:18 (owner's deploy); healthy, 4 accounts reconciled.
+  **Trading check exit 3: the crypto agent is running on the eToro Live Account and the crypto
+  session is open until 22:00 UTC**, so no deploy this pass (nothing waiting anyway).
+- **Crypto entries are being refused by eToro, on both demo and real.** Between 16:25 and 16:35
+  the crypto agent sent 11 open orders (6 on the real account, 5 on demo); each was accepted (200),
+  then rejected within ~1-2 s with "manual Trading is disallowed for this instrument type
+  (10:CRYPTO)". No position opened, no money moved. Two `order_lookup` 404s (real 16:25, demo
+  16:30) in the same bursts. The attempts repeat about every 5 minutes (candidates 6 and 7;
+  waiting for the owner). No orders after 16:35 in this window; no other errors.
+- TLS handshake noise (candidate 2). App backup 17:00 and history sync fine.
+
+## Waiting for the owner
+
+- **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
+  this instrument type(10:CRYPTO)", on the demo and the real account. The account or API key may
+  not be enabled for crypto through the Public API, or eToro does not allow API crypto orders.
+  This touches the crypto order shape (guardrail 3), so the watcher has not changed anything.
+  Suggest checking `docs/etoro-api.md` / eToro for crypto API access before the agent is left
+  running; the repeated real-account attempts cost nothing but are noise.
+- The watcher's two tokens (earlier note).
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
@@ -301,4 +323,6 @@ Rules for this work (CLAUDE.md applies in full):
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
 | 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
 | 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | done 2026-12-06: a 401 on any call but sign-in shows the sign-in page with "Your session ended" (web/src/lib/session.tsx, api.ts; session.test.tsx); the owner saw it as "Status unknown" in the header |
+| 6 | 2026-12-06 | After eToro rejects an order with "manual Trading is disallowed for this instrument type", stop retrying that instrument type on that account (back off or pause the crypto agent with a visible reason) instead of sending a new order every cycle. Touches order flow: needs the owner | waiting for the owner |
+| 7 | 2026-12-06 | `order_lookup` 404 (warn) right after an accepted open: check whether the lookup uses the wrong id or runs too early, and log it as expected while the order is still being registered | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
