@@ -3734,6 +3734,34 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   reconciliation (sometimes followed by a kill), resolves holds `ours`/`holder`, and asserts every closed hand
   position is under a hold resolved `ours` or is a short under an open hold (D99); it fails without the guard.
 
+**Decisions while building 97.8 (coder, 2026-12-06):**
+- **A sale that would take every share of cactusTrade's is never decided alone.** It reads exactly like a fill of
+  ours Trading 212 lists late (T4, T5b; `TestT212ReReviewLateFillStaysOpen` caught it): `Observe` leaves it
+  undecidable (the unlisted-position path and, after 15 min, a ticker hold take over) unless a person resolved the
+  ticker's hold `ours` (`T212Observation.Forced`, used once). A partial hand sale is decided by Q1 automatically.
+- **Upkeep.** `t212LedgerUpkeep` runs on every supervisor pass (after the orders are followed) and in every
+  reconciliation, on a reading whose open orders are read after the positions; tickers = those of our open
+  positions ∪ those with a ledger. A stop listed with more filled than recorded is recorded first. A decided
+  reading is saved (compare-and-set; a lost race counts as undecided). A hand trade in a ticker of ours raises
+  `position.hand_trade` ("the holder keeps N"). The fill freshness check reads our open orders and the newest
+  `recentOrders` (200).
+- **Every sell path capped.** `closeT212Position` (session exits, kill, drawdown, force close, failed stop,
+  non-conforming fill) observes the ticker on its own fresh reading and sells at most `T212SellCap`; `placeT212Stop`
+  sizes the stop at the cap (an extra account and open-orders read). An unreadable ledger or hold refuses the sell
+  or stop (fail closed: the stop already resting stays). Resizing (`t212FitStops`) runs only on a decided reading:
+  our stops are cancelled (never the holder's orders) and placed again at the cap; a sale of ours still working is
+  followed first. With nothing of cactusTrade's left (and no sell of ours resting) its positions in the ticker are
+  released: recorded closed, nothing sent (`t212ReleaseIfTaken`, also after a sale or stop fill).
+- **Ticker holds.** An undecidable mismatch lasting `T212UndecidedHoldAfter` (15 min, runtime timer: a restart
+  restarts it) adds an open Trading 212 hold (or reopens one resolved `ours`: new store method `Reopen`; "holder"
+  stays permanent). An open or holder hold, or an unreadable hold store, refuses buys in the ticker (agent consider,
+  fresh check, executor); sells of ours keep working, capped. Resolving (97.5 API, now enabled for Trading 212; the
+  hold must be of the account's platform): **`ours`** — cactusTrade goes on trading the ticker and the next
+  mismatching reading is decided by Q1 once (it may release cactusTrade's position when a hand sale took all of it);
+  **`holder`** — the whole ticker is the holder's: our stops there cancelled and confirmed gone, our positions
+  released (nothing sold), never traded again (`t212ReleaseTicker`; a working buy or sale of ours is followed
+  first). The account itself is not made unreconciled by a ticker hold (R97-b).
+
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
 | 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | done (2026-12-06): also `realgate.go` (per-kind permit), `supervisor.go`, `crypto_control.go`, `data_reset.go`; `TestRealStartMarksClearedByDataReset`; an unknown asset class gets no permit |
@@ -3745,7 +3773,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | done (2026-12-06): also `TestOwnershipHoldsView`; RUNBOOK reconciliation table |
 | 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | done (2026-12-06): `internal/domain/t212_ledger.go`; also `T212StopsFit`, `T212ObservationSettled`, `TestT212SellCap`, `TestT212ObservationSettled`, `TestT212LedgerValidate` |
 | 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | done (2026-12-06): migration 00042 `t212_ledgers` (one statement, both dialects), `ports.T212Ledgers` (Get, Save by compare-and-set on `version`, List), `sqlstore/t212_ledgers.go`, fakes (`LedgersErr`), `storetest.runT212Ledgers`; kept by a data reset (classified with the holds) and in the dump |
-| 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | todo |
+| 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | done (2026-12-06): `internal/app/t212_ledger.go`; Trading 212 holds resolvable (`TestResolveT212TickerHold`); store `OwnershipHolds.Reopen` (shared suite); sim `HandBuy`, `HandSell`, `HandOrder` |
 | 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | todo |
 | 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | todo |
 | 97.11 | **Web: ownership holds card; "holder keeps N"** | web | `OwnershipHolds.test.tsx`, `pnpm -C web check` | todo |

@@ -492,7 +492,7 @@ func TestResolveOwnershipMatrix(t *testing.T) {
 }
 
 // TestOwnershipHoldsView: anyone with view access lists the holds; only those who may resolve
-// see canResolve; a Trading 212 hold cannot be resolved yet.
+// see canResolve; a hold of another platform than the account's cannot be resolved.
 func TestOwnershipHoldsView(t *testing.T) {
 	x := newExecEnv(t)
 	h := domain.OwnershipHold{AccountID: x.a.ID, Platform: domain.PlatformTrading212, Ticker: "AAPL_US_EQ", Reason: "test", CreatedAt: x.clock.Now()}
@@ -511,7 +511,7 @@ func TestOwnershipHoldsView(t *testing.T) {
 		t.Fatalf("owner = %+v %v", v, err)
 	}
 	if _, err := x.svc.ResolveOwnershipHold(x.ctx, x.admin, x.a.ID, 0, "AAPL_US_EQ", domain.HoldHolder); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("Trading 212 hold: %v", err)
+		t.Fatalf("a Trading 212 hold on an eToro account: %v", err)
 	}
 	stranger := x.user(t, "stranger", domain.RoleAdmin)
 	if _, err := x.svc.OwnershipHolds(x.ctx, stranger, x.a.ID); !errors.Is(err, domain.ErrNotFound) {

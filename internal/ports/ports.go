@@ -524,6 +524,11 @@ type OwnershipHolds interface {
 	// while the stored hold is still open: ErrConflict when it was already resolved,
 	// ErrNotFound when there is none, ErrInvalid when h is invalid or not resolved.
 	Resolve(ctx context.Context, h domain.OwnershipHold) error
+	// Reopen stores h (open, with its reason and creation time) over the stored hold of its
+	// subject, only while that one is a Trading 212 ticker hold resolved "ours" (a pooled
+	// ticker can become undecidable again; "holder" is permanent, R97 97.8): ErrConflict
+	// otherwise, ErrNotFound when there is none, ErrInvalid when h is invalid or not open.
+	Reopen(ctx context.Context, h domain.OwnershipHold) error
 	// List returns the account's holds, open and resolved, oldest first.
 	List(ctx context.Context, accountID string) ([]domain.OwnershipHold, error)
 	// ListOpen returns the account's open holds, oldest first.

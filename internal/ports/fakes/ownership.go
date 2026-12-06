@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
 	"github.com/albievan/cactustrade/internal/ports"
@@ -76,6 +77,29 @@ func (r holdRepo) Resolve(_ context.Context, h domain.OwnershipHold) error {
 		return domain.ErrConflict
 	}
 	cur.Resolution, cur.ResolvedBy, cur.ResolvedAt = h.Resolution, h.ResolvedBy, h.ResolvedAt
+	r.s.exec.holds[keyOf(h)] = cur
+	return nil
+}
+
+func (r holdRepo) Reopen(_ context.Context, h domain.OwnershipHold) error {
+	if err := h.Validate(); err != nil {
+		return err
+	}
+	if !h.Open() || h.OnPlatform() != domain.PlatformTrading212 {
+		return domain.ErrInvalid
+	}
+	defer r.s.lock()()
+	if r.s.HoldsErr != nil {
+		return r.s.HoldsErr
+	}
+	cur, ok := r.s.exec.holds[keyOf(h)]
+	switch {
+	case !ok:
+		return domain.ErrNotFound
+	case cur.OnPlatform() != domain.PlatformTrading212 || cur.Resolution != domain.HoldOurs:
+		return domain.ErrConflict
+	}
+	cur.Reason, cur.CreatedAt, cur.Resolution, cur.ResolvedBy, cur.ResolvedAt = h.Reason, h.CreatedAt, domain.HoldOpen, "", time.Time{}
 	r.s.exec.holds[keyOf(h)] = cur
 	return nil
 }

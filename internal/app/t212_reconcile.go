@@ -67,6 +67,13 @@ func (s *Service) t212Reconcile(ctx context.Context, a domain.Account) (Reconcil
 		return s.setReconciled(ctx, a, false, "reading the open orders failed: "+err.Error()), fmt.Errorf("app.Reconcile: %w", err)
 	}
 	problems = append(problems, s.t212MatchPositions(ctx, a, acct, open)...)
+	// The holder ledger (R97 97.8) on this reading: the open orders were read after the
+	// positions. A ticker hold blocks only buys in its ticker, not the account.
+	if rd := (t212Reading{acct: acct, open: open}); s.t212Records(ctx, a.ID, &rd) != nil {
+		problems = append(problems, "holder ledger: reading our records failed")
+	} else {
+		problems = append(problems, s.t212LedgerUpkeepWith(ctx, a, rd)...)
+	}
 	problems = append(problems, s.t212CancelOrphanStops(ctx, a, open)...)
 	if len(problems) > 0 {
 		return s.setReconciled(ctx, a, false, strings.Join(problems, "; ")), nil

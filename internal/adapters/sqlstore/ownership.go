@@ -88,6 +88,28 @@ func (r ownershipHolds) Resolve(ctx context.Context, h domain.OwnershipHold) err
 	return nil
 }
 
+// Reopen opens a Trading 212 ticker hold resolved "ours" again (compare-and-set).
+func (r ownershipHolds) Reopen(ctx context.Context, h domain.OwnershipHold) error {
+	if err := h.Validate(); err != nil {
+		return fmt.Errorf("ownershipHolds.Reopen: %w", err)
+	}
+	if !h.Open() || h.OnPlatform() != domain.PlatformTrading212 {
+		return fmt.Errorf("ownershipHolds.Reopen: only an open Trading 212 hold: %w", domain.ErrInvalid)
+	}
+	err := mustAffect(r.db.ExecContext(ctx, "UPDATE ownership_holds SET reason = ?, created_at = ?, resolution = '', resolved_by = '', resolved_at = 0 "+
+		"WHERE account_id = ? AND position_id = ? AND ticker = ? AND platform = ? AND resolution = ?",
+		h.Reason, us(h.CreatedAt), h.AccountID, h.PositionID, h.Ticker, string(domain.PlatformTrading212), string(domain.HoldOurs)))
+	if errors.Is(err, domain.ErrNotFound) {
+		if _, gerr := r.Get(ctx, h.AccountID, h.PositionID, h.Ticker); gerr == nil {
+			return fmt.Errorf("ownershipHolds.Reopen: %s is open or the holder's: %w", h.Subject(), domain.ErrConflict)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("ownershipHolds.Reopen: %w", err)
+	}
+	return nil
+}
+
 func (r ownershipHolds) List(ctx context.Context, accountID string) ([]domain.OwnershipHold, error) {
 	return r.list(ctx, "List", "SELECT "+holdCols+" FROM ownership_holds WHERE account_id = ? ORDER BY created_at, position_id, ticker", accountID)
 }

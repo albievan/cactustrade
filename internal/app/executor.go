@@ -109,6 +109,9 @@ type runtimeState struct {
 	// reproved marks the eToro accounts whose open agent positions were proved again in this
 	// process (R97 97.4: the first clean reconciliation after a start).
 	reproved map[string]bool
+	// t212Undecided is when a Trading 212 ticker's reading first did not match its holder
+	// ledger while it could not be decided (R97 97.8; key t212LedgerKey). Created on first use.
+	t212Undecided map[string]time.Time
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other

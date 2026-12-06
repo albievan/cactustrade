@@ -16,7 +16,9 @@ import (
 // where recorded is what cactusTrade's open positions in the ticker bought and have not sold.
 // A rise that cactusTrade's own orders do not explain is a hand buy: the holder's. A fall is a
 // hand sale and counts against cactusTrade's shares first (Q1: the reading that leaves the
-// holder the most); only what goes beyond them comes off the holder's. A sell of ours (a stop
+// holder the most); only what goes beyond them comes off the holder's — but a fall that would
+// leave cactusTrade none of its recorded shares is never decided by itself: it reads the same
+// as a fill of ours Trading 212 lists late (T4, T5b), so a person decides it. A sell of ours (a stop
 // or a sale) is capped at what is left of cactusTrade's shares (T212SellCap), so it never
 // sells a share the ledger counts as the holder's.
 
@@ -71,7 +73,10 @@ type T212Observation struct {
 	// Settled: no order of ours in the ticker can have changed Quantity without cactusTrade's
 	// records showing it (T212ObservationSettled). Only a settled observation is decided.
 	Settled bool
-	At      time.Time
+	// Forced: a person resolved the ticker's hold "ours" — the reading is decided even when a
+	// hand sale would take every share of cactusTrade's.
+	Forced bool
+	At     time.Time
 }
 
 // T212LedgerChange is what an observation found.
@@ -120,7 +125,11 @@ func (l T212TickerLedger) Observe(obs T212Observation) T212Observed {
 		}
 		return T212Observed{Ledger: n, Change: T212LedgerSame}
 	}
-	if !obs.Settled {
+	if !obs.Settled && !obs.Forced {
+		return T212Observed{Ledger: l, Change: T212LedgerUndecidable}
+	}
+	if q < expected && ours > 0 && expected-q >= ours && !obs.Forced {
+		// Every share of cactusTrade's gone: a late-listed fill of ours reads the same.
 		return T212Observed{Ledger: l, Change: T212LedgerUndecidable}
 	}
 	out := T212Observed{Change: T212LedgerHandBuy}

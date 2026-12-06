@@ -106,6 +106,40 @@ func runOwnership(t *testing.T, s ports.Store, ownerID string, t0 time.Time) {
 			t.Fatalf("List = %+v %v", all, err)
 		}
 
+		// Reopen (97.8): only a Trading 212 ticker hold resolved "ours" opens again.
+		again := t212
+		again.Reason, again.CreatedAt = "undecidable again", t0.Add(3*time.Hour)
+		if err := hr.Reopen(ctx, again); !errors.Is(err, domain.ErrConflict) {
+			t.Fatalf("Reopen an open hold: %v", err)
+		}
+		tOurs, _ := t212.Resolve(domain.HoldOurs, "albie", t0.Add(2*time.Hour))
+		if err := hr.Resolve(ctx, tOurs); err != nil {
+			t.Fatal(err)
+		}
+		if err := hr.Reopen(ctx, again); err != nil {
+			t.Fatalf("Reopen: %v", err)
+		}
+		if got, err := hr.Get(ctx, acct.ID, 0, t212.Ticker); err != nil || got != again {
+			t.Fatalf("after Reopen = %+v %v\nwant %+v", got, err, again)
+		}
+		etoroAgain := etoro
+		etoroAgain.CreatedAt = t0.Add(3 * time.Hour)
+		if err := hr.Reopen(ctx, etoroAgain); !errors.Is(err, domain.ErrInvalid) {
+			t.Fatalf("Reopen an eToro hold: %v", err)
+		}
+		unknownT := again
+		unknownT.Ticker = "NOPE_US_EQ"
+		if err := hr.Reopen(ctx, unknownT); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("Reopen unknown: %v", err)
+		}
+		tHolder, _ := again.Resolve(domain.HoldHolder, "albie", t0.Add(4*time.Hour))
+		if err := hr.Resolve(ctx, tHolder); err != nil {
+			t.Fatal(err)
+		}
+		if err := hr.Reopen(ctx, again); !errors.Is(err, domain.ErrConflict) {
+			t.Fatalf("Reopen a holder hold: %v", err)
+		}
+
 		// Gone with the account.
 		if err := s.Accounts().Delete(ctx, gone.ID); err != nil {
 			t.Fatal(err)

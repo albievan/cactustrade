@@ -36,12 +36,28 @@ func TestT212LedgerObserve(t *testing.T) {
 			change: T212LedgerHandSale, holder: sh(5), taken: sh(3), seen: sh(12), sold: sh(3), fromOur: sh(3),
 		},
 		{
-			name: "hand sale beyond ours comes off the holder", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)}, obs: T212Observation{Quantity: sh(2), Recorded: sh(10), Settled: true},
+			name: "a sale taking all of ours is never decided alone", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
+			obs:    T212Observation{Quantity: sh(5), Recorded: sh(10), Settled: true},
+			change: T212LedgerUndecidable, holder: sh(5), seen: sh(15),
+		},
+		{
+			name: "a late-listed fill reads as all of ours sold", obs: T212Observation{Quantity: 0, Recorded: sh(3), Settled: true},
+			change: T212LedgerUndecidable,
+		},
+		{
+			name: "forced: hand sale beyond ours comes off the holder", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
+			obs:    T212Observation{Quantity: sh(2), Recorded: sh(10), Forced: true},
 			change: T212LedgerHandSale, holder: sh(2), taken: sh(10), seen: sh(2), sold: sh(13), fromOur: sh(10),
 		},
 		{
-			name: "all sold by hand", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)}, obs: T212Observation{Quantity: 0, Recorded: sh(10), Settled: true},
+			name: "forced: all sold by hand", l: T212TickerLedger{Holder: sh(5), Seen: sh(15)},
+			obs:    T212Observation{Quantity: 0, Recorded: sh(10), Forced: true},
 			change: T212LedgerHandSale, holder: 0, taken: sh(10), sold: sh(15), fromOur: sh(10),
+		},
+		{
+			name: "forced: a hand buy", l: T212TickerLedger{Seen: sh(10)},
+			obs:    T212Observation{Quantity: sh(12), Recorded: sh(10), Forced: true},
+			change: T212LedgerHandBuy, holder: sh(2), seen: sh(12), bought: sh(2),
 		},
 		{
 			name: "unsettled mismatch changes nothing", l: T212TickerLedger{Holder: sh(5), Seen: sh(15), UpdatedAt: at.Add(-time.Hour)}, obs: T212Observation{Quantity: sh(12), Recorded: sh(10)},
@@ -128,7 +144,7 @@ func TestT212LedgerNeverReducesHolder(t *testing.T) {
 				unrecorded = 0
 			}
 			before := l
-			got := l.Observe(T212Observation{Quantity: qty, Recorded: recorded, Settled: unrecorded == 0, At: time.Unix(int64(step), 0)})
+			got := l.Observe(T212Observation{Quantity: qty, Recorded: recorded, Settled: unrecorded == 0, Forced: unrecorded == 0 && r.IntN(8) == 0, At: time.Unix(int64(step), 0)})
 			n := got.Ledger
 			if got.Change == T212LedgerUndecidable {
 				if n != before {

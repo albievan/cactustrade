@@ -94,6 +94,10 @@ type T212Sim struct {
 	Reads      int
 	Outcomes   map[T212Outcome]int
 	Violations []string
+	// HandBought and HandSold are the account holder's hand trades per ticker (HandBuy,
+	// HandSell); HandOrders the ids of the holder's own orders (HandOrder). For the D96 tests.
+	HandBought, HandSold map[string]domain.Micros
+	HandOrders           []int64
 
 	nextID  int64
 	active  map[int64]*domain.BrokerOrder
@@ -583,4 +587,77 @@ func RequireT212OrderRow(orders ports.Orders) func(context.Context, domain.T212I
 		}
 		return nil
 	}
+}
+
+// HandBuy adds q shares of ticker at its price as the account holder would buy them by hand
+// (D96): the holder's own, pooled with any of cactusTrade's in the ticker's one position.
+// HandBought records the total per ticker.
+func (s *T212Sim) HandBuy(ticker string, q domain.Micros) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	if q <= 0 {
+		return
+	}
+	p := s.Held[ticker]
+	p.Ticker = ticker
+	p.Quantity += q
+	p.QuantityAvailable += q
+	p.Cost += s.value(ticker, q, s.price(ticker), true)
+	p.AvgPrice = s.price(ticker)
+	if p.OpenedAt.IsZero() {
+		p.OpenedAt = s.now()
+	}
+	s.Held[ticker] = p
+	if s.HandBought == nil {
+		s.HandBought = map[string]domain.Micros{}
+	}
+	s.HandBought[ticker] += q
+}
+
+// HandSell sells q shares of ticker by hand, as the account holder would (at most what is
+// held; Trading 212 does not say whose shares they were). It returns what was sold.
+// HandSold records the total per ticker.
+func (s *T212Sim) HandSell(ticker string, q domain.Micros) domain.Micros {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	p, ok := s.Held[ticker]
+	if !ok || q <= 0 {
+		return 0
+	}
+	q = min(q, p.Quantity)
+	if p.Quantity > 0 {
+		p.Cost -= domain.Cents(int64(p.Cost) * int64(q) / int64(p.Quantity))
+	}
+	p.Quantity -= q
+	p.QuantityAvailable = max(p.QuantityAvailable-q, 0)
+	if p.Quantity > 0 {
+		s.Held[ticker] = p
+	} else {
+		delete(s.Held, ticker)
+	}
+	s.Cash += s.value(ticker, q, s.price(ticker), false)
+	if s.HandSold == nil {
+		s.HandSold = map[string]domain.Micros{}
+	}
+	s.HandSold[ticker] += q
+	return q
+}
+
+// HandOrder places an order as the account holder would by hand (initiated from the web app,
+// not the API): a sell stop of q shares of ticker at stop, active until it is cancelled or
+// fires. cactusTrade must never cancel it (D96). It returns the order's id.
+func (s *T212Sim) HandOrder(ticker string, q, stop domain.Micros) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.nextID++
+	o := &domain.BrokerOrder{
+		ID: 9_000 + s.nextID, Ticker: ticker, Side: domain.T212Sell, Type: domain.T212StopOrder, Quantity: q, StopPrice: stop,
+		Status: "NEW", State: domain.OrderPending, InitiatedFrom: "WEB", CreatedAt: s.now(),
+	}
+	s.active[o.ID] = o
+	s.HandOrders = append(s.HandOrders, o.ID)
+	return o.ID
 }

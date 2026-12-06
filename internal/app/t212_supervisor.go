@@ -71,6 +71,13 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 		}
 	}
 	s.superviseT212Orders(ctx, a, &rep)
+	if aerr == nil {
+		// The holder ledger (R97 97.8): hand trades counted, our stops fitted to what is left of
+		// cactusTrade's shares, positions the holder's hand sales took released.
+		for _, p := range s.t212LedgerUpkeep(ctx, a, acct) {
+			rep.fail("%s", p)
+		}
+	}
 	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, a.ID)
 	if err != nil {
 		return rep, fmt.Errorf("app.Supervise: %w", err)

@@ -108,8 +108,11 @@ func (s *Service) holdView(ctx context.Context, h domain.OwnershipHold) Ownershi
 // holder's, never touched by cactusTrade again (permanent); HoldOurs — cactusTrade's, adopted
 // by the reconciliation that follows at once and from then on closed like any of its
 // positions. The account's owner or an admin with trade access, in a web session; a hold is
-// resolved once (ErrConflict). Trading 212 holds are refused until their ledger exists (PLAN
-// 97.6–97.8: what "ours" means for pooled shares). The account is reconciled again right after
+// resolved once (ErrConflict). A Trading 212 ticker hold (97.8): HoldOurs — cactusTrade goes
+// on trading the ticker and the reading is decided by Q1 once (a hand sale takes cactusTrade's
+// shares first; it may release them); HoldHolder — the whole ticker is the holder's from now
+// on: cactusTrade cancels its own stops there, releases its positions (nothing is sold) and
+// never trades it again. The account is reconciled again right after
 // (a failure only leaves it for the supervisor's next pass). Audited, with an event.
 func (s *Service) ResolveOwnershipHold(ctx context.Context, p Principal, accountID string, positionID int64, ticker string, res domain.HoldResolution) (OwnershipHoldView, error) {
 	v, err := s.agentAccount(ctx, p, accountID, domain.AccessView)
@@ -126,8 +129,8 @@ func (s *Service) ResolveOwnershipHold(ctx context.Context, p Principal, account
 	if err != nil {
 		return OwnershipHoldView{}, fmt.Errorf("app.ResolveOwnershipHold: %w", err)
 	}
-	if h.OnPlatform() != domain.PlatformEtoro {
-		return OwnershipHoldView{}, domain.Invalid("ticker", "a Trading 212 hold cannot be resolved yet")
+	if h.OnPlatform() != v.OnPlatform() {
+		return OwnershipHoldView{}, domain.Invalid("ticker", "the hold is not of this account's platform")
 	}
 	done, err := h.Resolve(res, p.Username, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -143,7 +146,7 @@ func (s *Service) ResolveOwnershipHold(ctx context.Context, p Principal, account
 	s.audit(ctx, p, "ownership.resolve", v.ID, fmt.Sprintf("%s: %s", done.Subject(), res))
 	s.emitFor(ctx, v.ID, p.Username, "ownership.resolved", domain.SeverityInfo,
 		fmt.Sprintf("%s on %s resolved", done.Subject(), v.Name), p.Username+" said it is "+what+".")
-	if v.Tradable() && s.hasKeys(ctx, v.Account) {
+	if (v.Tradable() || v.T212Trading()) && s.hasKeys(ctx, v.Account) {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resolveReconcileTimeout)
 		defer cancel()
 		if _, err := s.Reconcile(rctx, v.ID); err != nil {
