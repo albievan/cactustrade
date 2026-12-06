@@ -2649,7 +2649,7 @@ type CryptoLeverChange struct {
 	On bool `json:"on"`
 }
 
-// CryptoMissing What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+// CryptoMissing What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
 type CryptoMissing string
 
 // CryptoMissingItem defines model for CryptoMissingItem.
@@ -2660,7 +2660,7 @@ type CryptoMissingItem struct {
 	// Text what is missing, for people
 	Text string `json:"text"`
 
-	// What What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+	// What What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
 	What CryptoMissing `json:"what"`
 }
 

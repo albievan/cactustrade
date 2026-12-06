@@ -21,9 +21,9 @@ function crypto(over: Partial<CryptoAgent> = {}): CryptoAgent {
   };
 }
 
-function panel(c?: CryptoAgent): Panel {
+function panel(c?: CryptoAgent, mode: "demo" | "real" = "demo"): Panel {
   return {
-    account: { id: "a1", name: "Main demo", ownerId: "1", ownerName: "admin", mode: "demo", platform: "etoro", envKeys: false, access: "owner", createdAt: "" },
+    account: { id: "a1", name: "Main demo", ownerId: "1", ownerName: "admin", mode, platform: "etoro", envKeys: false, access: "owner", createdAt: "" },
     state: "running", reconciliation: { accountId: "a1", ok: true, reason: "", at: "2026-12-05T15:00:00Z" },
     limits: { tradingBudgetCents: 500000, dailyLossBp: 200, drawdownBp: 1000, maxPositionBp: 2000, maxOpenPositions: 5,
       noEntryBeforeCloseMinutes: 30, flattenBeforeCloseMinutes: 10, maxPortfolioAgeSeconds: 5, maxQuoteAgeSeconds: 5, maxShortBp: 2500, maxCryptoBp: 1000 },
@@ -37,7 +37,7 @@ interface Call { method: string; url: string; body?: unknown }
 
 // serve answers GET /agent with the current panel; the crypto actions change the state as the
 // server would and answer with it.
-function serve(c?: CryptoAgent) {
+function serve(c?: CryptoAgent, mode: "demo" | "real" = "demo") {
   let cur = c;
   const calls: Call[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -46,7 +46,7 @@ function serve(c?: CryptoAgent) {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, url, body });
     const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
-    if (url.endsWith("/api/v1/agent") && method === "GET") return json(panel(cur));
+    if (url.endsWith("/api/v1/agent") && method === "GET") return json(panel(cur, mode));
     const to = (state: CryptoAgent["state"], killed = false) => {
       if (cur) cur = { ...cur, state, killed };
       return json({ accountId: "a1", state, kind: "crypto" });
@@ -75,7 +75,26 @@ describe("CryptoAgentCard (R96, D94)", () => {
     expect(within(card).getByLabelText("Crypto cap use")).toHaveTextContent("10 % of the trading budget ($500.00)");
     expect(within(card).getByText("2 / 1 / 0")).toBeInTheDocument();
     expect(within(card).getByText(/Learning is off for crypto/)).toBeInTheDocument();
-    expect(within(card).getByText(/Demo accounts only until the owner's review/)).toBeInTheDocument();
+    expect(within(card).getByText(/On a real-money account it needs everything a real entry needs/)).toBeInTheDocument();
+    expect(within(card).queryByText(/REAL MONEY/)).toBeNull(); // a demo account
+  });
+
+  it("on a real-money account (D98): shows the REAL MONEY banner and starts only after an in-page confirmation", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const calls = serve(crypto(), "real");
+    const card = await screen.findByLabelText("Crypto agent");
+    expect(within(card).getByText(/REAL MONEY\./)).toBeInTheDocument();
+    fireEvent.click(within(card).getByLabelText("Start the crypto agent"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/buy coins on this real-money account/)).toBeInTheDocument();
+    expect(posts(calls)).toEqual([]); // nothing sent before the confirmation
+    fireEvent.click(within(dialog).getByRole("button", { name: /Cancel/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(posts(calls)).toEqual([]);
+    fireEvent.click(within(card).getByLabelText("Start the crypto agent"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Start with real money/ }));
+    await waitFor(() => expect(posts(calls)).toEqual([{ url: "/api/v1/agent/crypto/start?accountId=a1", body: undefined }]));
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("starts, pauses and stops the crypto agent with its own routes", async () => {
@@ -138,14 +157,15 @@ describe("CryptoAgentCard (R96, D94)", () => {
 
   it("follows the server's controls: a viewer sees the card but can act on nothing; real money says why start is blocked", async () => {
     serve(crypto({
-      controls: { start: false, pause: false, stop: false, kill: false, reset: false, startBlockedReason: "real crypto waits for the owner's demo review (96.19)" },
-      missing: [{ what: "crypto_real", text: "real crypto waits for the owner's demo review (96.19)", canFix: false }],
-    }));
+      controls: { start: false, pause: false, stop: false, kill: false, reset: false, startBlockedReason: "real trading is not armed on Main demo" },
+      missing: [{ what: "crypto_real", text: "Real money: real trading is not armed on Main demo", canFix: false }],
+    }), "real");
     const card = await screen.findByLabelText("Crypto agent");
     for (const name of ["Start the crypto agent", "Pause the crypto agent", "Stop the crypto agent", "Kill the crypto agent"]) {
       expect(within(card).getByLabelText(name)).toBeDisabled();
     }
-    expect(within(card).getByText(/The crypto agent cannot be started: real crypto waits/)).toBeInTheDocument();
+    expect(within(card).getByText(/The crypto agent cannot be started: real trading is not armed/)).toBeInTheDocument();
+    expect(within(card).getByText(/REAL MONEY\./)).toBeInTheDocument();
   });
 
   it("is not shown on Trading 212, nor by a server without crypto", async () => {

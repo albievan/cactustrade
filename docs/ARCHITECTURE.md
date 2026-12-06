@@ -509,7 +509,8 @@ Decisions D76–D83. A track record describes past trades; it is not a forecast.
 ### Crypto on eToro (R96, ADR-011)
 
 Decisions D87–D94. Coins only (never a pair), long only, the coin itself at leverage 1, eToro
-only; demo accounts until the owner's review (96.19). No new eToro path: the same order, close,
+only; real-money accounts since D98 (R97 96.19a–b) under every real-money condition, with the
+"started by a person" mark kept per agent kind. No new eToro path: the same order, close,
 SL/TP, eligibility and costs endpoints; `/crypto` and `wallet` are forbidden path fragments.
 
 - **Domain.** `AssetClass` (`share`, `crypto`; "" reads as share), `AssetClassOf`,

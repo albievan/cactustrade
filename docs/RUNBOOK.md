@@ -444,12 +444,17 @@ What the owner checks once, on a **practice** account, before relying on Trading
    if fractions and stops on fractions worked does a reviewed code change set
    `domain.T212FractionsVerified`; the owner may then turn the fractional switch on.
 
-### Crypto agent (R96, ADR-011; eToro demo only)
+### Crypto agent (R96, ADR-011; eToro demo and, since D98, real)
 
 Each eToro account has two agents: the share agent and the **crypto agent** (D94). The crypto
 agent buys coins only (long, the coin itself, leverage 1), only in the CRYPTO session
 01:00–22:00 UTC every day, with a stop at least eToro's minimum (10 % today) below the entry.
-Real accounts are refused until the owner's review of a demo crypto run (96.19).
+On a real-money account (D98) it needs every real-money condition as well: the account covered
+by the owner's consent, `CACTUSTRADE_REAL_TRADING=on`, real trading armed (Real trading page),
+a crypto cap of at most 20 %, and a person pressing Start on the crypto agent in this run of
+cactusTrade (the share agent's Start does not count; after a restart, a kill, a disarm, a crypto
+kill or a data reset, start it again). The card shows a red REAL MONEY banner and asks before
+the start. Claude never places a real order.
 
 **Switch crypto on** (the account's owner, in the web UI; an API key cannot):
 

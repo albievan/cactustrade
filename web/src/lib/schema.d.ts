@@ -2248,8 +2248,11 @@ export interface paths {
         put?: never;
         /**
          * Start the crypto agent (operator with trade access, web session only — never an API key; R96, D94)
-         * @description eToro demo accounts only for now (real crypto waits for the owner's demo review: 403).
-         *     Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
+         * @description eToro accounts only. On a real-money account (D98) the start is refused (403) unless every
+         *     real-money condition holds, as for the share agent: the owner's consent for the account,
+         *     CACTUSTRADE_REAL_TRADING=on, the real-trading gate armed and in force, reconciled, limits
+         *     within the real ceilings (a crypto cap of at most 2000 bp); each real entry then needs a
+         *     fresh permit. Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
          *     kill, the crypto lever on, at least one coin on the crypto watchlist and a crypto cap
          *     above 0 (`maxCryptoBp`). 400 on Trading 212; 409 for the kill switch, the crypto kill,
          *     the lever off, no coin or no reconciliation; 422 without a budget or a crypto cap; 503
@@ -3378,7 +3381,7 @@ export interface components {
          */
         AssetClass: "share" | "crypto";
         /**
-         * @description What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+         * @description What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
          * @enum {string}
          */
         CryptoMissing: "crypto_platform" | "crypto_real" | "account_keys" | "kill_reset" | "trading_budget" | "reconcile" | "crypto_killed" | "crypto_lever" | "crypto_coin" | "crypto_cap";

@@ -350,19 +350,27 @@ func (s *Service) couldStart(p Principal, v domain.AccountView) bool {
 	return s.agentControl(p, v) && p.Via == ViaSession
 }
 
+// entryGatedWhy says why no agent may be started for entries on account a by its mode ("" =
+// none): a demo account never, a real-money account while realEntryBlocked says why (S10,
+// PLAN 7.22; the crypto agent's view too since D98), any other mode always.
+func (s *Service) entryGatedWhy(ctx context.Context, a domain.Account) string {
+	switch a.Mode {
+	case domain.ModeDemo:
+		return ""
+	case domain.ModeReal:
+		return s.realEntryBlocked(ctx, a)
+	default:
+		return "the account has no trading mode"
+	}
+}
+
 // controlsFor applies the same rules as the control use cases, without running them. A
 // real-money account is Gated while realEntryBlocked says why (S10, PLAN 7.22).
 func (s *Service) controlsFor(ctx context.Context, p Principal, v domain.AccountView) AgentControls {
 	trade := v.Access.AtLeast(domain.AccessTrade)
 	session := p.Via == ViaSession
 	var c AgentControls
-	switch v.Mode {
-	case domain.ModeDemo:
-	case domain.ModeReal:
-		c.gatedWhy = s.realEntryBlocked(ctx, v.Account)
-	default:
-		c.gatedWhy = "the account has no trading mode"
-	}
+	c.gatedWhy = s.entryGatedWhy(ctx, v.Account)
 	c.Gated = c.gatedWhy != ""
 	ctl := s.agentControl(p, v)
 	c.Pause, c.Stop = ctl, ctl

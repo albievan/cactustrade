@@ -403,7 +403,8 @@ func TestCryptoAgentRolesAndRealAccounts(t *testing.T) {
 	x, _ := newCryptoTC(t)
 	x.readyCrypto(t)
 	csrf := x.csrfHdr()
-	// a real account: the crypto agent cannot start there (real crypto waits for 96.19)
+	// a real account without the real-money conditions (here the deployment opt-in): the crypto
+	// agent cannot start there (D98 lifted only the crypto refusal; 403 as for the share agent)
 	code, m, _ := x.do("POST", "/api/v1/accounts", `{"name":"Real","mode":"real"}`, csrf...)
 	if code != 201 {
 		t.Fatalf("create real %d %v", code, m)
@@ -412,7 +413,7 @@ func TestCryptoAgentRolesAndRealAccounts(t *testing.T) {
 	x.keys(t, realID)
 	code, m, _ = x.do("GET", "/api/v1/agent?accountId="+realID, "")
 	c := m["crypto"].(map[string]any)
-	if code != 200 || c["controls"].(map[string]any)["start"] != false || !strings.Contains(c["controls"].(map[string]any)["startBlockedReason"].(string), "96.19") ||
+	if code != 200 || c["controls"].(map[string]any)["start"] != false || !strings.Contains(c["controls"].(map[string]any)["startBlockedReason"].(string), "CACTUSTRADE_REAL_TRADING") ||
 		c["missing"].([]any)[0].(map[string]any)["what"] != "crypto_real" {
 		t.Fatalf("real crypto agent %d %v", code, c)
 	}

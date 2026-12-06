@@ -84,7 +84,7 @@ var modeSites = map[string][]string{
 	"internal/app/executor.go": {
 		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`, // S5 mayMutate: no mode refused
 		`if a.Mode != domain.ModeReal {`,                               // S5 mayExit: a real exit needs an exit permit (ours only)
-		`if a.Mode == domain.ModeReal && a.Tradable() {`,               // S5 mayOpen: a real entry needs a fresh entry permit
+		`if a.Mode == domain.ModeReal && a.Tradable() {`,               // S5 mayOpen: a real entry needs a fresh entry permit for the agent of its asset class (96.19a; unknown class refused)
 	},
 	"internal/app/supervisor.go": {
 		`if !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal || !s.hasKeys(ctx, a) {`, // S6 superviseTick: eToro accounts with keys, and Trading 212 practice accounts (R45.7: Agentable adds demo only)
@@ -100,25 +100,20 @@ var modeSites = map[string][]string{
 		`if v.Mode == domain.ModeReal && !s.rt.realStartedHere(rk) {`,  // S8 StartAgent: a person's start marks a real agent (OD26, review M2; per agent kind, R96)
 		`if v.Mode == domain.ModeReal {`,                               // S8 StartAgent: a person's start marks a real agent (OD26, review M2)
 	},
-	"internal/app/crypto_control.go": {
-		`case a.Mode == domain.ModeReal:`, // R96 96.8 cryptoStartable: a real crypto agent is refused until 96.19
-	},
-	"internal/app/crypto_view.go": {
-		`case v.Mode != domain.ModeDemo:`, // R96 96.13 cryptoControls: the view offers no crypto start off demo (StartBlocked = msgCryptoRealWait)
-		`if v.Mode != domain.ModeDemo {`,  // R96 96.13 cryptoMissing: lists crypto_real (not fixable) off demo; a view only
-	},
-	"internal/app/crypto_agent.go": {
-		`case a.Mode != domain.ModeDemo:`, // R96 96.11 cryptoTickGate: the crypto pass enters on demo accounts only (real refused until 96.19)
-	},
+	// R97 96.19b (D98): the crypto refusals of real money (cryptoStartable, cryptoTickGate,
+	// cryptoControls, cryptoMissing) are gone. A real crypto entry passes only through the
+	// share agent's real sites above and below: startable (realEntryBlocked), StartAgentKind's
+	// per-kind mark, agentGateKind (realEntryBlocked and the crypto agent's own mark), decide's
+	// and mayOpen's fresh permit for the crypto agent, entryGatedWhy for the view.
 	"internal/app/agent.go": {
 		`case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                   // S9 agentTickAll: eToro accounts, and Trading 212 practice accounts (R45.7: Agentable adds demo only)
 		`case a.Mode == domain.ModeReal && (!s.realStartedAny(a.ID) || s.realEntryBlocked(ctx, a) != ""):`, // S9 agentTickAll: real only when a person started the share or crypto agent here (96.19a; each pass checks its own) and entries may be made
 		`case a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:`,                                     // S9 agentGate: no mode refused
-		`if a.Mode == domain.ModeReal {`,                                                                   // S9 agentGate: real only when entries may be made and started by a person here (OD26)
-		`if a.Mode == domain.ModeReal {`,                                                                   // S1 input: a real entry is assessed with a fresh permit
+		`if a.Mode == domain.ModeReal {`,                                                                   // S9 agentGateKind: real only when entries may be made and this kind's agent was started by a person here (OD26, 96.19a)
+		`if a.Mode == domain.ModeReal {`,                                                                   // S1 input: a real entry is assessed with a fresh permit for its pass's agent kind (96.19a)
 	},
 	"internal/app/agent_view.go": {
-		`case domain.ModeDemo:`, // S10 controlsFor: demo not gated
+		`case domain.ModeDemo:`, // S10 entryGatedWhy (controlsFor, and the crypto card since D98): demo not gated
 		`case domain.ModeReal:`, // S10: real gated while realEntryBlocked says why (no mode: gated)
 	},
 	"internal/app/health.go": {

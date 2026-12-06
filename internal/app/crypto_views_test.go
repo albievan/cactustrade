@@ -187,10 +187,12 @@ func TestAgentCardsCrypto(t *testing.T) {
 	}) {
 		t.Fatalf("second = %v", got)
 	}
-	// a real-money account: real crypto waits for 96.19, and cannot be started
+	// a real-money account (D98): gated by the real-money conditions as the share agent is,
+	// here the deployment opt-in, and not fixable from the card
 	realAcct := ae.account(t, "Real", domain.ModeReal)
 	c = ae.cryptoCard(t, ae.admin, realAcct.ID).Crypto
-	if c.Controls.Start || c.StartBlocked != msgCryptoRealWait || len(c.Missing) == 0 || c.Missing[0].What != CryptoMissingReal || c.Missing[0].CanFix {
+	if c.Controls.Start || !strings.Contains(c.StartBlocked, "CACTUSTRADE_REAL_TRADING") || len(c.Missing) == 0 || c.Missing[0].What != CryptoMissingReal ||
+		c.Missing[0].CanFix || !strings.Contains(c.Missing[0].Text, "Real money:") {
 		t.Fatalf("real = %+v", c)
 	}
 	// Trading 212: no crypto agent at all

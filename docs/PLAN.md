@@ -3604,10 +3604,38 @@ up to a whole penny; the real Trading 212 account starts with the D85 lever on "
 sessions) is seen live. Q7 D58's qualifying practice days still apply. Q8 no other API client on the real account (RUNBOOK).
 Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustment only; matches still need the owner (D42).
 
+**Decisions while building 96.19a–b (coder, 2026-12-06):**
+- **Per-kind mark (96.19a).** `realStarted` is keyed `realKey(account, kind)`. `agentGateKind` and
+  `realEntryPermit(ctx, a, kind, now)` check the pass's own kind; the executor's `mayOpen` takes
+  the order's asset class and asks for the permit of `entryKind(asset)` (crypto → crypto agent,
+  share or "" → share agent, unknown → no valid kind → refused). `agentTickAll` ticks a real
+  account when either mark is set (`realStartedAny`). Cleared: both by the account kill and the
+  drawdown trip (`storeKillLocked`), a disarm (`disarmQuietly`), the kill reset and the data reset
+  (`wipeLocked`); the crypto mark by the crypto kill and by any non-running crypto state
+  (`setAgentStateOf`, as before: stop, pause, lever off, force close); a restart starts empty.
+- **Lift (96.19b).** The crypto refusals of real money are removed from `cryptoStartable`,
+  `cryptoTickGate`, `cryptoControls` and `cryptoMissing`; nothing else changed in the order path.
+  The real conditions are the share agent's own sites: `startable` (realEntryBlocked: consent,
+  opt-in, armed gate in force, reconciled, limits within `RealCeilings` so `MaxCrypto` ≤ 2000 bp),
+  `agentGateKind`, the per-entry permit in `decide` and `placeEntry`, `domain.AssessEntry`
+  (permit, ceilings, `MaxCrypto` > 0) and the adapter's permit check. The crypto card is gated like
+  the share agent's controls through the new `entryGatedWhy` (moved out of `controlsFor`, same mode
+  lines); `crypto_real` now means "real money, no real entry may be made now" with the gate's own
+  reason (contract description changed, enum unchanged). `modeSites` lost the three crypto entries
+  and re-justifies the agent/executor lines per kind.
+- **Web.** The crypto card takes `realMoney` from the panel (display only): a red REAL MONEY
+  banner and an in-page confirmation before a real start; the server's `controls.start` still
+  decides. The global REAL MONEY banner (OD27) is unchanged.
+- **Not done here:** the `CLAUDE.md` §2.3 sentence "Real accounts are refused for crypto until the
+  owner has reviewed a demo crypto run (96.19) …" still needs replacing by the owner (agents do
+  not edit `CLAUDE.md`). Proposed text: "Real accounts may trade crypto since the owner's D98
+  (2026-12-05: "enable crypto trading on real money"), under every real-money condition below and
+  with the crypto agent itself started by a person in this process."
+
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
-| 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | in_progress |
-| 96.19b | **Real crypto lift (D98).** Remove the ModeReal/ModeDemo refusals in `cryptoStartable`, `cryptoTickGate`, `cryptoControls`, `cryptoMissing`; keep `RealConsentFor`, armed gate, `CACTUSTRADE_REAL_TRADING=on`, crypto agent started by a person here (96.19a), a fresh permit per entry, lever + ≥ 1 coin, 0 < MaxCrypto ≤ 2000 bp, no crypto on Trading 212; a non-real-asset crypto fill closed at once (test on real); `modeSites` re-justified; web real crypto Start with the banner; CLAUDE.md crypto paragraph and ADR-011 | crypto_control/agent/view, `real_refusal_test.go`, web, docs | `TestRealCryptoRefusedWhenAnyConditionMissing` (each of 9 conditions alone → no Open), `TestRealCryptoEntryWithAllConditions`, `agent_real_property_test.go` with the crypto kind, `TestRealCryptoNonRealAssetFillClosed` | in_progress |
+| 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | done (2026-12-06): also `realgate.go` (per-kind permit), `supervisor.go`, `crypto_control.go`, `data_reset.go`; `TestRealStartMarksClearedByDataReset`; an unknown asset class gets no permit |
+| 96.19b | **Real crypto lift (D98).** Remove the ModeReal/ModeDemo refusals in `cryptoStartable`, `cryptoTickGate`, `cryptoControls`, `cryptoMissing`; keep `RealConsentFor`, armed gate, `CACTUSTRADE_REAL_TRADING=on`, crypto agent started by a person here (96.19a), a fresh permit per entry, lever + ≥ 1 coin, 0 < MaxCrypto ≤ 2000 bp, no crypto on Trading 212; a non-real-asset crypto fill closed at once (test on real); `modeSites` re-justified; web real crypto Start with the banner; CLAUDE.md crypto paragraph and ADR-011 | crypto_control/agent/view, `real_refusal_test.go`, web, docs | `TestRealCryptoRefusedWhenAnyConditionMissing` (each of 9 conditions alone → no Open), `TestRealCryptoEntryWithAllConditions`, `agent_real_property_test.go` with the crypto kind, `TestRealCryptoNonRealAssetFillClosed` | done (2026-12-06) except the `CLAUDE.md` paragraph (left for the owner: an agent does not edit `CLAUDE.md`); also `TestRealCryptoStartNeedsEveryCondition`, web `CryptoAgentCard.test.tsx` |
 | 97.1 | **Ownership holds: domain, port, store** (`domain.OwnershipHold`, `ports.OwnershipHolds`, migration 00041, sqlstore, fakes; data reset refuses while one is open) | `internal/domain/ownership.go`, ports, migrations, sqlstore, `data_reset.go` | `TestOwnershipHoldValidate`, shared suite, parity, `TestDataResetRefusedWhileHoldOpen` | todo |
 | 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | todo |
 | 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | todo |
