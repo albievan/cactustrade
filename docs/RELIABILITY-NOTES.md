@@ -213,6 +213,12 @@ Rules for this work (CLAUDE.md applies in full):
   (candidate 2, six lines). App backup 04:00 fine. Nothing to fix or deploy. Next 6-hour
   summary due after 09:14.
 
+### 2026-12-06 05:15 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 12 h, not trading, no errors. Only TLS handshake noise
+  (candidate 2). Candidate 5 seen again: a tab's session expired at 04:09 and it has polled
+  `/events` and `/system/status` with 401 every minute since. App backup 05:00 and history sync
+  fine. Nothing to deploy. Next 6-hour summary due after 09:14.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
@@ -220,5 +226,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 1 | 2026-12-05 | T212 account summary hits its 1-per-5 s limit: check whether two callers (supervisor and live view) read it in the same window and share one read | to look at |
 | 3 | 2026-12-05 | Disk space: warn early when the host or Docker disk is nearly full (deploy.sh --status and the app's system page), before a build or the database fails | to look at |
 | 4 | 2026-12-05 | Tests that depend on the machine's locale or time zone: run the web tests under a second locale in `make check` | to look at |
-| 5 | 2026-12-05 | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | to look at |
+| 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
