@@ -63,8 +63,8 @@ type AccountRiskState struct {
 
 // HighSplit is what the account value at the high-water mark was made of (valid only when
 // HighWaterAt is set).
-func (s AccountRiskState) HighSplit() EquitySplit {
-	return SplitOf(s.State.HighWaterMark, s.HighWaterCash, s.HighWaterPending)
+func (s AccountRiskState) HighSplit(pendingCounted bool) EquitySplit {
+	return SplitOf(s.State.HighWaterMark, s.HighWaterCash, s.HighWaterPending, pendingCounted)
 }
 
 // MarkHighWater records when the high-water mark was raised to equity and what it held.

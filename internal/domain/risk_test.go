@@ -83,7 +83,9 @@ func TestAssessEntryRefuses(t *testing.T) {
 		{"shorts switched off", func(in *RiskInput) { in.Direction, in.StopLoss, in.Limits.MaxShort = Short, 102_000_000, 0 }, "short allowance", false},
 		{"short below eToro minimum", func(in *RiskInput) { in.Direction, in.StopLoss, in.Requested = Short, 102_000_000, 1500 }, "minimum", false},
 		{"nothing requested", func(in *RiskInput) { in.Requested = 0 }, "nothing", false},
-		{"no cash", func(in *RiskInput) { in.Portfolio.AvailableCash = 0; in.Portfolio.PendingOpen = 1_000_000 }, "no cash", false},
+		{"no cash", func(in *RiskInput) {
+			in.Portfolio.AvailableCash, in.Portfolio.PendingOpen, in.Portfolio.PendingHeld = 0, 1_000_000, true
+		}, "no cash", false},
 		{"below eToro minimum", func(in *RiskInput) { in.Requested = 500 }, "minimum", false},
 	}
 	for _, tt := range tests {

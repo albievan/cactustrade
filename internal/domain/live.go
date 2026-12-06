@@ -99,7 +99,10 @@ func LimitDistances(pf Portfolio, st AccountRiskState, l RiskLimits, r Reservati
 	}
 	// Sums are exact in 128 bits and clamped to the int64 range only when shown, so a
 	// distance is never off because an intermediate sum saturated.
-	equity := wideOf(pf.AvailableCash).add(pf.PendingOpen)
+	equity := wideOf(pf.AvailableCash)
+	if pf.PendingHeld { // D100: on eToro a pending order's cash is still in the credit
+		equity = equity.add(pf.PendingOpen)
+	}
 	inOrders := wideOf(pf.PendingOpen).add(rs.Reserved)
 	invested := inOrders
 	var inPositions, pnl wide

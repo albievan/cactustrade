@@ -268,8 +268,8 @@ func TestPortfolio(t *testing.T) {
 	if b.Conforms() || b.RealAsset || b.Leverage != 2 || b.UnrealisedPnL != 0 || !b.PnLUnknown { // "unrealizedPnL": null (D84)
 		t.Fatalf("position b (CFD x2) = %+v", b)
 	}
-	// equity = cash + pending + Σ(amount + pnl)
-	if got := p.Equity(); got != 123456+7550+50000+1025+20000-500+10000 {
+	// equity = cash + Σ(amount + pnl): eToro keeps a pending order's cash in the credit (D100)
+	if got := p.Equity(); p.PendingHeld || got != 123456+50000+1025+20000-500+10000 {
 		t.Fatalf("equity = %d", got)
 	}
 }

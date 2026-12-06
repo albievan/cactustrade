@@ -13,14 +13,21 @@ type EquitySplit struct {
 	Cash      Cents
 	Pending   Cents
 	Positions Cents
+	// PendingCounted: the pending orders are part of the value (Portfolio.PendingHeld; D100).
+	PendingCounted bool
 }
 
 // Equity is the account value the split adds up to.
-func (s EquitySplit) Equity() Cents { return s.Cash + s.Pending + s.Positions }
+func (s EquitySplit) Equity() Cents {
+	if s.PendingCounted {
+		return s.Cash + s.Pending + s.Positions
+	}
+	return s.Cash + s.Positions
+}
 
 // Split is the portfolio's account value by part; Split().Equity() == Equity().
 func (p Portfolio) Split() EquitySplit {
-	s := EquitySplit{Cash: p.AvailableCash, Pending: p.PendingOpen}
+	s := EquitySplit{Cash: p.AvailableCash, Pending: p.PendingOpen, PendingCounted: p.PendingHeld}
 	for _, pos := range p.Positions {
 		s.Positions += pos.Amount + pos.UnrealisedPnL
 	}
@@ -28,9 +35,13 @@ func (p Portfolio) Split() EquitySplit {
 }
 
 // SplitOf is the split of equity whose cash and pending parts are known: the open positions
-// are the rest.
-func SplitOf(equity, cash, pending Cents) EquitySplit {
-	return EquitySplit{Cash: cash, Pending: pending, Positions: equity - cash - pending}
+// are the rest. counted says whether the pending orders are part of equity (D100).
+func SplitOf(equity, cash, pending Cents, counted bool) EquitySplit {
+	s := EquitySplit{Cash: cash, Pending: pending, PendingCounted: counted, Positions: equity - cash}
+	if counted {
+		s.Positions -= pending
+	}
+	return s
 }
 
 // DrawdownTrip is what the drawdown limit saw when it turned an account's kill switch on
@@ -74,9 +85,9 @@ func (t DrawdownTrip) Detail() string {
 		fmt.Fprintf(&b, " Highest value, at %s: %s.", when(t.HighWaterAt), t.parts(t.HighSplit))
 	}
 	fmt.Fprintf(&b, " Value at the stop: %s.", t.parts(t.Now))
-	if !t.HighWaterAt.IsZero() && t.HighSplit.Pending > t.Now.Pending {
+	if !t.HighWaterAt.IsZero() && t.HighSplit.PendingCounted && t.HighSplit.Pending > t.Now.Pending {
 		fmt.Fprintf(&b, " The highest value counted %s of orders still waiting to be filled; %s of them are no longer counted. "+
-			"An order that eToro refuses or cancels leaves the count without any money being lost.",
+			"An order that is refused or cancelled leaves the count without any money being lost.",
 			t.money(t.HighSplit.Pending), t.money(t.HighSplit.Pending-t.Now.Pending))
 	}
 	if !t.HighWaterAt.IsZero() && t.HighSplit.Cash > t.Now.Cash {
@@ -90,6 +101,11 @@ func (t DrawdownTrip) Detail() string {
 }
 
 func (t DrawdownTrip) parts(s EquitySplit) string {
+	if !s.PendingCounted {
+		// D100: eToro keeps a pending order's cash in the credit until it fills.
+		return fmt.Sprintf("cash %s, open positions %s (pending orders %s, not counted: their cash is still in the cash)",
+			t.money(s.Cash), t.money(s.Positions), t.money(s.Pending))
+	}
 	return fmt.Sprintf("cash %s, pending orders %s, open positions %s", t.money(s.Cash), t.money(s.Pending), t.money(s.Positions))
 }
 

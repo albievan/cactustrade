@@ -545,7 +545,7 @@ func (s *Service) observe(ctx context.Context, a domain.Account, pf domain.Portf
 func drawdownTrip(now time.Time, currency string, split domain.EquitySplit, rs domain.AccountRiskState, l domain.RiskLimits) domain.DrawdownTrip {
 	return domain.DrawdownTrip{
 		At: now, Currency: currency, Now: split, HighWater: rs.State.HighWaterMark,
-		HighWaterAt: rs.HighWaterAt, HighSplit: rs.HighSplit(), Limit: l.Drawdown,
+		HighWaterAt: rs.HighWaterAt, HighSplit: rs.HighSplit(split.PendingCounted), Limit: l.Drawdown,
 	}
 }
 

@@ -808,7 +808,7 @@ func T212OrderValue(quantity, perShare Micros) Cents {
 // entry in a share the account already holds is refused (T212-i). Equity is the sum of those
 // figures.
 func (a T212Account) Portfolio(ours []AgentPosition, instrumentOf map[string]InstrumentID) Portfolio {
-	pf := Portfolio{AvailableCash: a.AvailableToTrade, PendingOpen: a.ReservedForOrders, AsOf: a.AsOf}
+	pf := Portfolio{AvailableCash: a.AvailableToTrade, PendingOpen: a.ReservedForOrders, PendingHeld: true, AsOf: a.AsOf}
 	for _, p := range a.Positions {
 		pos := Position{
 			Instrument: instrumentOf[p.Ticker], OpenedAt: p.OpenedAt, OpenRate: p.AvgPrice, Units: p.Quantity,

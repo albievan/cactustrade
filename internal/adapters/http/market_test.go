@@ -73,7 +73,7 @@ func TestBrokerAndMarketEndpoints(t *testing.T) {
 	}
 	code, m, _ = x.do("GET", "/api/v1/broker/portfolio", "")
 	pos := m["positions"].([]any)[0].(map[string]any)
-	if code != 200 || m["equityCents"] != 123456.0+500+47280-120 || pos["openRate"] != "189.123456" || pos["units"] != "2.5" ||
+	if code != 200 || m["equityCents"] != 123456.0+47280-120 /* D100: the 500 pending is still in the cash */ || pos["openRate"] != "189.123456" || pos["units"] != "2.5" ||
 		pos["stopLossRate"] != "180" || pos["takeProfitRate"] != nil {
 		t.Fatalf("portfolio %d %v", code, m)
 	}

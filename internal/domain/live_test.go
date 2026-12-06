@@ -37,13 +37,13 @@ func TestLimitDistances(t *testing.T) {
 		check func(t *testing.T, f LiveFigures)
 	}{
 		{"every figure", base, st, liveLimits(), res, func(t *testing.T, f LiveFigures) {
-			// equity = 1 000 000 + 50 000 + 210 000 + 95 000
+			// equity = 1 000 000 + 210 000 + 95 000 (D100: the 50 000 pending on eToro is still in the cash)
 			want := LiveFigures{
-				AsOf: base.AsOf, Equity: 1_355_000, Cash: 1_000_000, Reserved: 30_000, CashLeft: 970_000,
+				AsOf: base.AsOf, Equity: 1_305_000, Cash: 1_000_000, Reserved: 30_000, CashLeft: 970_000,
 				Budget: 500_000, BudgetUsed: 380_000, BudgetLeft: 120_000,
 				Invested: 300_000, InvestedPnL: 5_000, Positions: 2, InOrders: 80_000, // 300 000 + 80 000 = BudgetUsed
-				DayKnown: true, Day: today, StartOfDay: 1_300_000, DayPnL: 55_000, DailyFloor: 1_274_000, ToDailyFloor: 81_000,
-				HighWaterMark: 1_400_000, DrawdownFloor: 1_260_000, ToDrawdownFloor: 95_000,
+				DayKnown: true, Day: today, StartOfDay: 1_300_000, DayPnL: 5_000, DailyFloor: 1_274_000, ToDailyFloor: 31_000,
+				HighWaterMark: 1_400_000, DrawdownFloor: 1_260_000, ToDrawdownFloor: 45_000,
 				Open: 3, Cap: 8, SlotsLeft: 5, ShortUsed: 110_000, ShortCap: 125_000, ShortLeft: 15_000,
 			}
 			f.Markets = nil
@@ -55,7 +55,7 @@ func TestLimitDistances(t *testing.T) {
 			if f.DayKnown || f.DayPnL != 0 || f.DailyFloor != 0 || f.ToDailyFloor != 0 || f.DayStopped {
 				t.Fatalf("day figures from another risk day: %+v", f)
 			}
-			if f.ToDrawdownFloor != 95_000 {
+			if f.ToDrawdownFloor != 45_000 {
 				t.Fatalf("the drawdown floor does not depend on the day: %d", f.ToDrawdownFloor)
 			}
 		}},
@@ -246,7 +246,7 @@ func TestLimitDistancesHugeValues(t *testing.T) {
 	}
 	now := t0
 	for range 20_000 {
-		pf := Portfolio{AvailableCash: anyCents(), PendingOpen: anyCents(), AsOf: now}
+		pf := Portfolio{AvailableCash: anyCents(), PendingOpen: anyCents(), PendingHeld: r.IntN(2) == 0, AsOf: now}
 		for j := range r.IntN(5) {
 			pf.Positions = append(pf.Positions, Position{ID: int64(j), Amount: anyCents(), UnrealisedPnL: anyCents(), Long: r.IntN(2) == 0})
 		}
@@ -257,7 +257,10 @@ func TestLimitDistancesHugeValues(t *testing.T) {
 		l.MaxShort = BasisPoints(r.Int64N(int64(HardMaxShort) + 1))
 		f := LimitDistances(pf, st, l, res, now, nil)
 
-		eq := new(big.Int).Add(bigOf(pf.AvailableCash), bigOf(pf.PendingOpen))
+		eq := bigOf(pf.AvailableCash)
+		if pf.PendingHeld { // D100
+			eq.Add(eq, bigOf(pf.PendingOpen))
+		}
 		inv := new(big.Int).Add(bigOf(pf.PendingOpen), bigOf(res.Amount))
 		short := bigOf(res.Short)
 		for _, p := range pf.Positions {

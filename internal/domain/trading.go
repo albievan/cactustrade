@@ -327,12 +327,22 @@ type Portfolio struct {
 	AvailableCash Cents // clientPortfolio.credit
 	Positions     []Position
 	PendingOpen   Cents // cash committed to orders not yet filled
-	AsOf          time.Time
+	// PendingHeld: the broker has already taken PendingOpen out of AvailableCash, so the
+	// account value counts it (Trading 212's reservedForOrders). False on eToro: its credit
+	// does not drop for a pending order (seen 2026-12-06, U10), so counting it would count the
+	// same money twice; the owner's D100 (2026-12-06) leaves it out of the eToro value.
+	// PendingOpen still counts as money in use for the cash and budget checks (D24).
+	PendingHeld bool
+	AsOf        time.Time
 }
 
-// Equity is cash plus the current value of every position.
+// Equity is the account value: cash plus the current value of every position, plus the
+// pending orders only where the broker took their cash already (PendingHeld; D100).
 func (p Portfolio) Equity() Cents {
-	e := p.AvailableCash + p.PendingOpen
+	e := p.AvailableCash
+	if p.PendingHeld {
+		e += p.PendingOpen
+	}
 	for _, pos := range p.Positions {
 		e += pos.Amount + pos.UnrealisedPnL
 	}

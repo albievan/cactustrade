@@ -184,7 +184,11 @@ func TestMoney(t *testing.T) {
 	p := Portfolio{AvailableCash: 1000, PendingOpen: 200, Positions: []Position{
 		{Amount: 500, UnrealisedPnL: -50}, {Amount: 300, UnrealisedPnL: 25},
 	}}
-	if got := p.Equity(); got != 1975 {
+	if got := p.Equity(); got != 1775 { // D100: an eToro pending order's cash is still in the cash
 		t.Errorf("Equity = %d", got)
+	}
+	p.PendingHeld = true // Trading 212: the reserved cash is out of the cash, so it counts
+	if got := p.Equity(); got != 1975 {
+		t.Errorf("Equity (pending held) = %d", got)
 	}
 }
