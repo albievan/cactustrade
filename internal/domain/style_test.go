@@ -373,24 +373,37 @@ func TestAutonomyPolicyTrading212(t *testing.T) {
 	full.AutoStart, full.AdaptAggressiveness = true, true
 	fullReal := owner
 	fullReal.AdaptAggressiveness = true
+	// The eToro policies, written out (never derived from Policy, which calls PolicyOn).
+	eLow := AutonomyPolicy{Research: ResearchPropose, ScanEvery: ScanEveryDefault, OwnerSharesOnly: true}
+	eMedium := AutonomyPolicy{Research: ResearchAutoAdd, ScanEvery: ScanEveryDefault}
+	eHigh := AutonomyPolicy{Research: ResearchAutoAdd, ScanEvery: ScanEveryOften, AutoAssignThemes: true, PruneStale: true}
+	eFull := eHigh
+	eFull.AutoStart, eFull.AdaptAggressiveness = true, true
+	eFullReal := eHigh
+	eFullReal.AdaptAggressiveness = true
 	tests := []struct {
-		a    Autonomy
-		mode TradingMode
-		want AutonomyPolicy
+		a     Autonomy
+		mode  TradingMode
+		want  AutonomyPolicy // on Trading 212
+		etoro AutonomyPolicy // the same level on eToro
 	}{
-		{AutonomyLow, ModeDemo, owner},
-		{AutonomyMedium, ModeDemo, owner},
-		{AutonomyHigh, ModeDemo, owner},
-		{AutonomyFull, ModeDemo, full},
-		{AutonomyFull, ModeReal, fullReal},
-		{"bogus", ModeDemo, owner},
+		{AutonomyLow, ModeDemo, owner, eLow},
+		{AutonomyMedium, ModeDemo, owner, eMedium},
+		{AutonomyHigh, ModeDemo, owner, eHigh},
+		{AutonomyFull, ModeDemo, full, eFull},
+		{AutonomyLow, ModeReal, owner, eLow},
+		{AutonomyHigh, ModeReal, owner, eHigh},
+		{AutonomyFull, ModeReal, fullReal, eFullReal},
+		{"bogus", ModeDemo, owner, eMedium},
 	}
 	for _, tc := range tests {
 		if got := tc.a.PolicyOn(tc.mode, PlatformTrading212); got != tc.want {
 			t.Errorf("%s/%s = %+v, want %+v", tc.a, tc.mode, got, tc.want)
 		}
-		if got, want := tc.a.PolicyOn(tc.mode, PlatformEtoro), tc.a.Policy(tc.mode); got != want {
-			t.Errorf("eToro %s/%s = %+v, want %+v", tc.a, tc.mode, got, want)
+		for _, pl := range []Platform{PlatformEtoro, ""} {
+			if got := tc.a.PolicyOn(tc.mode, pl); got != tc.etoro {
+				t.Errorf("eToro (%q) %s/%s = %+v, want %+v", pl, tc.a, tc.mode, got, tc.etoro)
+			}
 		}
 	}
 	for _, a := range AutonomyLevels {

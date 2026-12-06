@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -78,8 +80,9 @@ func TestAgentStyleTrading212(t *testing.T) {
 		t.Fatalf("SetCurrentAccount(real Trading 212): %v", err)
 	}
 	_ = te.store.Settings().Set(ctx, currentAccountKey(te.owner.UserID), te.t212Rl.ID, te.clock.Now())
-	if v, err := svc.AgentStyle(ctx, te.owner); err == nil && v.AccountID == te.t212Rl.ID {
-		t.Fatal("the style of a real Trading 212 account was served")
+	// A stale stored choice of it falls back to the owner's eToro account, never the real one.
+	if v, err := svc.AgentStyle(ctx, te.owner); err != nil || v.AccountID != te.etoro.ID || v.Platform != domain.PlatformEtoro {
+		t.Fatalf("style with a stored real Trading 212 choice = %+v %v", v, err)
 	}
 	if _, err := svc.agentAccount(ctx, te.owner, te.t212Rl.ID, domain.AccessView); !errors.Is(err, domain.ErrViewOnly) {
 		t.Fatalf("agentAccount(real Trading 212): %v", err)
@@ -216,4 +219,35 @@ func TestT212AutoStartPracticeOnly(t *testing.T) {
 			}
 		})
 	}
+	// A demo account on a view-only platform (Saxo) with full autonomy stored is never even
+	// tried: autoStartAll skips it before autoStart (the Agentable guard). StartAgent's checks
+	// would refuse it too, so the log proves the guard: no attempt is logged for it.
+	t.Run("view-only platform never tried", func(t *testing.T) {
+		ag := newT212Agent(t)
+		var logs bytes.Buffer
+		ag.svc.d.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		saxo, err := ag.svc.CreateAccountOn(ag.ctx, ag.owner, domain.PlatformSaxo, "Saxo demo", domain.ModeDemo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ag.store.Settings().Set(ag.ctx, autonomyKey(saxo.ID), string(domain.AutonomyFull), ag.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if !ag.svc.policyOf(ag.ctx, saxo.Account).AutoStart {
+			t.Fatal("the stored full autonomy must ask for an auto-start (else this case tests nothing)")
+		}
+		ag.svc.autoStartAll(ag.ctx, []domain.Account{saxo.Account})
+		if st := ag.svc.agentState(ag.ctx, saxo.ID); st != domain.AgentStopped {
+			t.Fatalf("Saxo agent is %s", st)
+		}
+		if n := audited(ag.env, "agent.auto_start"); n != 0 {
+			t.Fatalf("auto_start audited %d times", n)
+		}
+		if _, err := ag.store.Settings().Get(ag.ctx, autoStartKey(saxo.ID)); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("a start day was stored: %v", err)
+		}
+		if strings.Contains(logs.String(), saxo.ID) {
+			t.Fatalf("an auto-start was attempted on a view-only account: %s", logs.String())
+		}
+	})
 }

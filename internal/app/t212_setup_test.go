@@ -534,6 +534,46 @@ func TestT212UseCaseMatrix(t *testing.T) {
 	if _, err := svc.T212CatalogueStatus(ctx, owner, te.t212Rl.ID); !errors.Is(err, domain.ErrViewOnly) {
 		t.Fatalf("Status(real Trading 212): %v", err)
 	}
+	// D41 g / D97: the style and the presets never serve a real Trading 212 account. It cannot
+	// be chosen, and resolved directly it is ErrViewOnly; a stale stored choice of it falls
+	// back to the owner's eToro account (currentAccountID keeps only Agentable choices), so
+	// nothing is read or written for the real account; a user whose only account is the real
+	// Trading 212 one has no account at all for them.
+	if _, err := svc.agentAccount(ctx, owner, te.t212Rl.ID, domain.AccessOwner); !errors.Is(err, domain.ErrViewOnly) {
+		t.Fatalf("agentAccount(real Trading 212): %v", err)
+	}
+	_ = te.store.Settings().Set(ctx, currentAccountKey(owner.UserID), te.t212Rl.ID, te.clock.Now())
+	if v, err := svc.AgentStyle(ctx, owner); err != nil || v.AccountID != te.etoro.ID {
+		t.Fatalf("AgentStyle with a stored real Trading 212 choice = %+v %v", v, err)
+	}
+	if v, err := svc.SetAgentStyle(ctx, owner, domain.AggressivenessLow, domain.AutonomyFull); err != nil || v.AccountID != te.etoro.ID {
+		t.Fatalf("SetAgentStyle with a stored real Trading 212 choice = %+v %v", v, err)
+	}
+	_, _ = svc.ApplyRiskPreset(ctx, owner, domain.PresetLow) // lands on the eToro fallback, if anywhere
+	for _, k := range []string{aggressivenessKey(te.t212Rl.ID), autonomyKey(te.t212Rl.ID), riskLimitsKey(te.t212Rl.ID)} {
+		if _, err := te.store.Settings().Get(ctx, k); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("%s was written: %v", k, err)
+		}
+	}
+	solo := te.user(t, "sol", domain.RoleOperator)
+	rl, err := svc.CreateAccountOn(ctx, solo, domain.PlatformTrading212, "Solo real", domain.ModeReal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = te.store.Settings().Set(ctx, currentAccountKey(solo.UserID), rl.ID, te.clock.Now())
+	for op, c := range map[string]call{
+		"AgentStyle":    func(p Principal) error { _, err := svc.AgentStyle(ctx, p); return err },
+		"SetAgentStyle": func(p Principal) error { _, err := svc.SetAgentStyle(ctx, p, "", domain.AutonomyFull); return err },
+		"RiskPresets":   func(p Principal) error { _, err := svc.RiskPresets(ctx, p); return err },
+		"ApplyPreset":   func(p Principal) error { _, err := svc.ApplyRiskPreset(ctx, p, domain.PresetLow); return err },
+	} {
+		if err := c(solo); !errors.Is(err, domain.ErrNoAccount) {
+			t.Errorf("%s for a user with only a real Trading 212 account: %v", op, err)
+		}
+	}
+	if _, err := svc.SetCurrentAccount(ctx, owner, te.etoro.ID); err != nil {
+		t.Fatal(err)
+	}
 	// An eToro account is not a Trading 212 account for the setup.
 	if _, err := svc.RefreshT212Instruments(ctx, owner, te.etoro.ID); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("Refresh(eToro): %v", err)
