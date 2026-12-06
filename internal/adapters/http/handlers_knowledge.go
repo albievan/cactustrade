@@ -333,3 +333,30 @@ func (s *Server) DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request, fee
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// GetKnowledgeWhatIf: the account's learnt trades as made and as apply mode would have made
+// them (app.KnowledgeWhatIf decides who may and what is counted).
+func (s *Server) GetKnowledgeWhatIf(w http.ResponseWriter, r *http.Request, accountID string) {
+	v, err := s.svc.KnowledgeWhatIf(r.Context(), state(r).principal, accountID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows := make([]KnowledgeWhatIfRow, 0, len(v.Rows))
+	for _, x := range v.Rows {
+		rows = append(rows, KnowledgeWhatIfRow{
+			PositionId: x.PositionID, Symbol: x.Symbol, Direction: KnowledgeWhatIfRowDirection(x.Direction), ClosedAt: x.ClosedAt,
+			Action: KnowledgeWhatIfRowAction(x.Action), FactorBp: int(x.FactorBp), ActualCents: int64(x.Actual), WhatIfCents: int64(x.WhatIf),
+		})
+	}
+	out := KnowledgeWhatIf{
+		Mode: LearnMode(v.Mode), Trades: v.Trades, ActualCents: int64(v.Actual), WhatIfCents: int64(v.WhatIf),
+		Kept: v.Kept, Skipped: v.Skipped, Shrunk: v.Shrunk, Enlarged: v.Enlarged, Applied: v.Applied, Changed: v.Changed,
+		Capped: v.Capped, Rows: rows,
+	}
+	if !v.From.IsZero() {
+		from, to := v.From, v.To
+		out.From, out.To = &from, &to
+	}
+	writeJSON(w, http.StatusOK, out)
+}

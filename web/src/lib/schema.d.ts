@@ -968,6 +968,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{accountId}/knowledge/whatif": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the account's learnt trades made, and what they would have made with learning in apply mode (view access)
+         * @description Each closed trade learning used is replayed against the knowledge version current when it
+         *     was opened: apply mode would have skipped it (0), shrunk or enlarged it (net × the factor,
+         *     50–150 %), or kept it. A trade apply mode already sized keeps its result. An estimate of
+         *     past results only, not a forecast: event-day shrinks, the playbook cap on an enlargement
+         *     and the trades apply mode would have opened instead are not known after the fact. Money in
+         *     minor units of the account currency.
+         */
+        get: operations["getKnowledgeWhatIf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{accountId}/knowledge/notes": {
         parameters: {
             query?: never;
@@ -5117,6 +5144,65 @@ export interface components {
             /** @description true when the FOMC table has no date beyond the next 60 days: the page says "FOMC dates need updating" */
             fomcDatesNeedUpdate: boolean;
         };
+        /** @description The account's learnt trades as made and as apply mode would have made them (past results only; money in minor units of the account currency) */
+        KnowledgeWhatIf: {
+            mode: components["schemas"]["LearnMode"];
+            /** @description closed trades counted */
+            trades: number;
+            /**
+             * Format: int64
+             * @description their net as made
+             */
+            actualCents: number;
+            /**
+             * Format: int64
+             * @description their net as apply mode would have made it
+             */
+            whatIfCents: number;
+            /** @description trades apply mode would have left as they were */
+            kept: number;
+            skipped: number;
+            shrunk: number;
+            enlarged: number;
+            /** @description trades apply mode sized already (their result is the actual one) */
+            applied: number;
+            /** @description skipped + shrunk + enlarged */
+            changed: number;
+            /**
+             * Format: date-time
+             * @description the first close counted (absent when none)
+             */
+            from?: string;
+            /**
+             * Format: date-time
+             * @description the last close counted (absent when none)
+             */
+            to?: string;
+            /** @description the account has more trades than the what-if reads; the newest 5 000 are counted */
+            capped: boolean;
+            /** @description the changed trades, newest close first, at most 50 */
+            rows: components["schemas"]["KnowledgeWhatIfRow"][];
+        };
+        KnowledgeWhatIfRow: {
+            /** Format: int64 */
+            positionId: number;
+            symbol: string;
+            /** @enum {string} */
+            direction: "long" | "short";
+            /** Format: date-time */
+            closedAt: string;
+            /**
+             * @description what apply mode would have done
+             * @enum {string}
+             */
+            action: "skip" | "shrink" | "enlarge";
+            /** @description the size factor in basis points (0 for a skip) */
+            factorBp: number;
+            /** Format: int64 */
+            actualCents: number;
+            /** Format: int64 */
+            whatIfCents: number;
+        };
         KnowledgeLearnResult: {
             version: components["schemas"]["KnowledgeVersion"];
             /** @description the closed positions added */
@@ -7829,6 +7915,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getKnowledgeWhatIf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The what-if */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeWhatIf"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
