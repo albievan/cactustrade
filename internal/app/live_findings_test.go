@@ -215,15 +215,16 @@ func TestExecutorLooksUpByOrderID(t *testing.T) {
 	if x.b.RefNotFound != 0 {
 		t.Fatalf("%d lookups by request id although eToro's order id was known", x.b.RefNotFound)
 	}
-	// A lost answer has no eToro order id: abandoned after 2 min of 404s, then adopted by
-	// reconciliation once eToro's portfolio shows the position (review B2).
+	// A lost answer has no eToro order id: abandoned after 2 min of 404s. Its position cannot
+	// be proved (every lookup by request id answers 404), so reconciliation never adopts it
+	// (R97-a, D96): it is not taken for cactusTrade's by its instrument and time alone.
 	x.b.OpenScript = []fakes.SimOutcome{fakes.SimLostAnswer}
 	lost, _ := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Long), domain.DefaultRiskLimits)
 	if lost.State != domain.OrderAbandoned {
 		t.Fatalf("lost answer = %s", lost.State)
 	}
-	if r, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || !r.OK || len(x.agentPositions(t)) != 2 {
-		t.Fatalf("reconcile = %+v %v positions %v", r, err, x.agentPositions(t))
+	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || len(x.agentPositions(t)) != 1 {
+		t.Fatalf("reconcile: %v positions %v", err, x.agentPositions(t))
 	}
 }
 

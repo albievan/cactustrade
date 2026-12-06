@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"time"
@@ -390,61 +389,134 @@ func (r Reservation) WithUnseenFills(orders []Order, ours []AgentPosition, pf Po
 	return r
 }
 
-// AdoptionWindow is how long after its send an order of ours can still explain a position
-// nobody recorded (review B2).
-const AdoptionWindow = 24 * time.Hour
+// SuspectWindow is how long after its send an order of ours can make a position nobody
+// recorded a suspect (it may have opened it): such a position is held for a person, never
+// adopted, unless the order's own executions prove it (R97-a). Positions no order of ours
+// could have opened are the account holder's (D96) and are left alone without a hold.
+const SuspectWindow = 24 * time.Hour
 
-// adoptionToleranceBp: the positions adopted for one order may exceed its amount by at most
-// 1 % (eToro's rounding of units).
-const adoptionToleranceBp = 100
+// suspectSkew widens a suspect's open time backwards: eToro's clock and ours may differ, and a
+// position of ours must never be taken for the holder's because of that (it would then be held
+// for a person, not adopted).
+const suspectSkew = time.Minute
 
-// Adoption is a position in eToro's portfolio that one of our orders opened but that was never
-// recorded as ours.
+// Adoption is a position in eToro's portfolio that one of our orders provably opened but that
+// was never recorded as ours.
 type Adoption struct {
 	Position Position
 	Order    Order
 }
 
-// AdoptUnrecorded matches positions that are not recorded as ours (unrecorded) with our open
-// orders that ended without their fills being recorded (review B2): a fill whose recording
-// failed, or an order abandoned after lookups kept answering 404 although eToro holds it (U2).
-// An order can explain a position when it is an open order that is filled, cancelled or
-// abandoned, was sent (SentAt set) within AdoptionWindow before now, has the position's
-// instrument and direction, was sent no later than the position opened, has stored that
-// position's id when it stores one, and the positions it explains add up to at most its amount
-// (+1 %). Each position goes to the latest such order. Anything else is left alone (OD1).
-func AdoptUnrecorded(orders []Order, unrecorded []Position, now time.Time) []Adoption {
-	var cands []Order
+// Suspect is a position nobody recorded that one or more of our orders may have opened but
+// none provably did: it becomes an ownership hold (R97-b).
+type Suspect struct {
+	Position Position
+	// Orders are the request ids of the orders that may have opened it, latest send first.
+	Orders []string
+}
+
+// mayHaveOpened reports whether open order o may have opened position p: it was sent (SentAt
+// set) within SuspectWindow before now, was not rejected, has p's instrument and direction,
+// and p opened no earlier than suspectSkew before the send (an unknown open time counts as
+// possible).
+func mayHaveOpened(o Order, p Position, now time.Time) bool {
+	switch {
+	case o.Kind != OrderOpen, o.State == OrderRejected, o.SentAt.IsZero(), o.SentAt.After(now), now.Sub(o.SentAt) > SuspectWindow:
+		return false
+	case p.Instrument != o.Instrument, p.Direction() != o.Direction:
+		return false
+	}
+	return p.OpenedAt.IsZero() || !p.OpenedAt.Before(o.SentAt.Add(-suspectSkew))
+}
+
+// provedBy reports whether order o's own executions prove that it opened position p: the
+// position id it stored from its own lookup (Order.PositionID), or one eToro's lookup of that
+// very order lists (execs), and the position has the order's instrument and direction.
+func provedBy(o Order, p Position, execs []int64) bool {
+	if o.Kind != OrderOpen || p.Instrument != o.Instrument || p.Direction() != o.Direction {
+		return false
+	}
+	return (o.PositionID > 0 && o.PositionID == p.ID) || slices.Contains(execs, p.ID)
+}
+
+// ProofLookups returns the orders whose own lookup can prove an unrecorded position: final
+// open orders (filled, cancelled or abandoned) that may have opened a position not held
+// (held: any ownership hold, open or resolved) and not already proved by their stored position
+// id, one entry per order, latest send first. Orders that are not final are left to their own
+// lookups (the executor and the reconciliation's settle step record their fills).
+func ProofLookups(orders []Order, unrecorded []Position, held map[int64]bool, now time.Time) []Order {
+	var out []Order
 	for _, o := range orders {
-		switch {
-		case o.Kind != OrderOpen, o.State != OrderFilled && o.State != OrderCancelled && o.State != OrderAbandoned,
-			o.SentAt.IsZero(), o.SentAt.After(now), now.Sub(o.SentAt) > AdoptionWindow:
+		if !o.State.Final() {
 			continue
 		}
-		cands = append(cands, o)
-	}
-	// Latest send first, so a position goes to the order sent just before it opened.
-	slices.SortStableFunc(cands, func(a, b Order) int { return b.SentAt.Compare(a.SentAt) })
-	ps := slices.Clone(unrecorded)
-	slices.SortStableFunc(ps, func(a, b Position) int {
-		if c := a.OpenedAt.Compare(b.OpenedAt); c != 0 {
-			return c
+		for _, p := range unrecorded {
+			if !held[p.ID] && mayHaveOpened(o, p, now) && !provedBy(o, p, nil) {
+				out = append(out, o)
+				break
+			}
 		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-	used := map[string]Cents{}
+	}
+	slices.SortStableFunc(out, func(a, b Order) int { return b.SentAt.Compare(a.SentAt) })
+	return out
+}
+
+// ProvenAdoptions returns the unrecorded positions one of our open orders provably opened
+// (R97-a): by the position id the order stored from its own lookup, or by eToro's lookup of
+// that very order listing the position among its executions (execs, by request id), with the
+// order's instrument and direction. Never by time, amount or instrument alone (D96). A held
+// position (any ownership hold, open or resolved) is never adopted, nor one two orders claim.
+func ProvenAdoptions(orders []Order, unrecorded []Position, execs map[string][]int64, held map[int64]bool) []Adoption {
 	var out []Adoption
-	for _, p := range ps {
-		for _, o := range cands {
-			switch {
-			case p.Instrument != o.Instrument, p.Direction() != o.Direction, p.OpenedAt.IsZero(), p.OpenedAt.Before(o.SentAt),
-				o.PositionID > 0 && p.ID != o.PositionID,
-				used[o.RequestID]+p.Amount > o.Amount+adoptionToleranceBp*o.Amount/10_000:
+	for _, p := range unrecorded {
+		if held[p.ID] {
+			continue
+		}
+		var by []Order
+		for _, o := range orders {
+			if provedBy(o, p, execs[o.RequestID]) {
+				by = append(by, o)
+			}
+		}
+		if len(by) == 1 {
+			out = append(out, Adoption{Position: p, Order: by[0]})
+		}
+	}
+	return out
+}
+
+// UnprovenSuspects returns the unrecorded positions that one of our final open orders may have
+// opened (filled, cancelled or abandoned, sent within SuspectWindow) but that are not proven
+// (proven), not held already (held) and that no order of ours still in flight may yet prove
+// (an order that is not final, or one whose proof lookup failed: deferred, by request id).
+// Each becomes an ownership hold. Positions no order of ours may have opened are not suspects:
+// they are the holder's (D96) and are never touched.
+func UnprovenSuspects(orders []Order, unrecorded []Position, proven []Adoption, held map[int64]bool, deferred map[string]bool, now time.Time) []Suspect {
+	isProven := map[int64]bool{}
+	for _, a := range proven {
+		isProven[a.Position.ID] = true
+	}
+	byLatest := slices.Clone(orders)
+	slices.SortStableFunc(byLatest, func(a, b Order) int { return b.SentAt.Compare(a.SentAt) })
+	var out []Suspect
+	for _, p := range unrecorded {
+		if held[p.ID] || isProven[p.ID] {
+			continue
+		}
+		var ids []string
+		wait := false
+		for _, o := range byLatest {
+			if !mayHaveOpened(o, p, now) {
 				continue
 			}
-			used[o.RequestID] += p.Amount
-			out = append(out, Adoption{Position: p, Order: o})
-			break
+			if !o.State.Final() || deferred[o.RequestID] {
+				wait = true
+				break
+			}
+			ids = append(ids, o.RequestID)
+		}
+		if !wait && len(ids) > 0 {
+			out = append(out, Suspect{Position: p, Orders: ids})
 		}
 	}
 	return out

@@ -131,8 +131,9 @@ The first two live demo opens (GOOG and AAPL, $100 each, market orders, eToro or
   fill, for both orders. **`orders:lookup?orderId=<eToro order id>` works** and returns the
   whole order. cactusTrade therefore looks an order up by `orderId` whenever it has eToro's
   order id (every accepted open); `referenceId` remains only for an open whose answer was
-  lost or rate limited (and then 404 is expected: it is abandoned after 2 min and a fill is
-  adopted by reconciliation, review B2).
+  lost or rate limited (and then 404 is expected: it is abandoned after 2 min; since R97 its
+  fill is adopted only when that order's own lookup lists it, else it is held for a person:
+  see "Proving a position is cactusTrade's" below).
 - **`investedAmountCurrency` is not the invested amount:** it was `1` for a $100 position.
   `initialExposureAccountCurrency` (99.985) and `marginAccountCurrency` (99.99, the same at
   leverage 1) are. cactusTrade reads them in that order.
@@ -166,6 +167,28 @@ Each is handled fail-closed today. 4.17 records fixtures and settles them.
 | U10 | Whether `credit` already excludes cash held for pending orders | Our own non-final orders *and* eToro's `ordersForOpen` are both subtracted (double counting, conservative, D24) |
 | U12 | `positions[].unrealizedPnL.pnL` (D84 decides on it): its currency (assumed USD, the account currency), whether it includes the closing spread or fees, and when it is `null` (seen in our recorded fixture `pnl.json`) | A `null` P&L is "unknown" (`Position.PnLUnknown`) and never read as no loss: the long is held. A P&L ≥ 0 closes the long with a market order, so the fill can still be lower (slippage) |
 | U11 | How quickly a fill shows in `pnl` | **Partly settled 2026-11-24:** fills took < 0.4 s; the order's own lookup lists each position with its `state` (a position already closed reads `closed`). How quickly `pnl` shows a fill is still unmeasured: a recorded position missing from the portfolio is taken for closed only 2 min after it was recorded |
+| U13 | Whether the portfolio's `positions[].orderID` (with `orderType`) equals the `orderId` of our create-order answer and `orders:lookup` (R97) | Not read: a position is cactusTrade's only by its own order's lookup (stored position id or `positionExecutions`); anything else one of our orders may have opened is held for a person |
+
+### Proving a position is cactusTrade's (R97 97.2, checked 2026-12-06)
+
+D96 ("any trades not done by cactusTrader will not be touched"): a position is cactusTrade's
+only when its own order's executions prove it. Checked in eToro's OpenAPI spec (v1.427.0,
+downloaded 2026-11-27 by `make etoro-spec`; the live portal answered 403 to a scripted read on
+2026-12-06) and in our recorded fixtures:
+
+- **`orders:lookup` lists the order's own positions** (`positionExecutions[].positionID`; each
+  execution's `openingData.orderId` is "the order identifier that opened the position"). This
+  is the proof cactusTrade uses: the position id an open stored from its own lookup, or a
+  later lookup of that very order (by `orderId` when known, else `referenceId`) listing the
+  position. No new path: the lookup is already allowlisted.
+- **The portfolio has an `orderID` per position** (`pnl` and `portfolio`:
+  `TradingRealAdminApi_Position.orderID`, "Original orderID the position was opened by. Need to
+  match together with orderType"; the `pnl` example spells it `orderId`). Our recorded
+  portfolio fixtures (`testdata/pnl.json`) were written before this was needed and do not carry
+  it, and no live answer has been recorded with it. **Unverified (U13):** whether it equals the
+  `orderId` the create-order answer and `orders:lookup` give for a market order by amount
+  (the spec ties it to `orderType`). Until a live demo answer shows that, cactusTrade does not
+  read it and never treats it as proof; a position no lookup proves is held for a person.
 
 ### Trade history as implemented (phase 6.3, read-only)
 

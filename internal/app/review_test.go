@@ -220,6 +220,9 @@ func TestReconcileAdoptsUnrecordedFills(t *testing.T) {
 		domain.Position{ID: 777, Instrument: instNYSE, Long: true, RealAsset: true, Leverage: 1, Amount: 10_00, OpenedAt: o.SentAt.Add(-time.Minute)},
 		domain.Position{ID: 778, Instrument: instNYSE, Long: false, CFD: true, Leverage: 1, Amount: 10_00, OpenedAt: o.SentAt.Add(time.Second)},
 	)
+	// Once eToro's lookup by our request id finds the order (U2), its own executions prove
+	// the position (R97-a).
+	x.clock.Advance(2 * time.Minute)
 	r, err := x.svc.Reconcile(x.ctx, x.a.ID)
 	if err != nil || !r.OK {
 		t.Fatalf("reconcile = %+v %v", r, err)

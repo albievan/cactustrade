@@ -308,14 +308,17 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 	return problems
 }
 
-// adopt records as ours the unrecorded positions one of our recent open orders explains
-// (domain.AdoptUnrecorded): a fill whose recording failed, or an order abandoned after its
-// lookups kept answering 404 although eToro holds it (U2). Each adoption raises a warning
-// event; from then on the supervisor closes the position like any of ours. Its asset class
-// comes from its instrument (the cache, else eToro's metadata; R96 96.10): when that cannot
-// be read, or disagrees with the order's, the position is still adopted (with the order's
-// class, stored before the send; exits must work) but the reconciliation fails (no new
-// orders). It returns the adopted position ids and a problem ("" = none).
+// adopt records as ours the unrecorded positions one of our recent open orders provably
+// opened (domain.ProvenAdoptions, R97-a, D96): the position id the order stored from its own
+// lookup, or eToro's lookup of that very order (by eToro's order id when known, else our
+// request id) listing the position among its executions — a fill whose recording failed, or
+// an order abandoned after its lookups kept answering 404 although eToro holds it (U2). Time,
+// amount or instrument alone never adopt. Each adoption raises a warning event; from then on
+// the supervisor closes the position like any of ours. Its asset class comes from its
+// instrument (the cache, else eToro's metadata; R96 96.10): when that cannot be read, or
+// disagrees with the order's, the position is still adopted (with the order's class, stored
+// before the send; exits must work) but the reconciliation fails (no new orders). It returns
+// the adopted position ids and a problem ("" = none).
 func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []domain.Position) (map[int64]bool, string) {
 	adopted := map[int64]bool{}
 	if len(unrecorded) == 0 {
@@ -327,7 +330,8 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 	}
 	now := s.d.Clock.Now().UTC()
 	var problems []string
-	for _, ad := range domain.AdoptUnrecorded(recent, unrecorded, now) {
+	execs := s.proofExecutions(ctx, a, domain.ProofLookups(recent, unrecorded, nil, now), &problems)
+	for _, ad := range domain.ProvenAdoptions(recent, unrecorded, execs, nil) {
 		p, o := ad.Position, ad.Order
 		asset := knownAsset(o.Asset)
 		switch cls, ok := s.assetClassOf(ctx, a, p.Instrument); {
@@ -351,6 +355,27 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 			fmt.Sprintf("eToro holds position %d ($%s) that order %s (%s) opened but that was never recorded; it is now closed like any position of cactusTrade", p.ID, p.Amount, o.RequestID, o.State))
 	}
 	return adopted, strings.Join(problems, "; ")
+}
+
+// proofExecutions looks each order up once (by eToro's order id when known, else our request
+// id) and returns the position ids eToro lists as its executions, by request id. A 404 proves
+// nothing; any other failure is added to problems (the reconciliation is then not OK).
+func (s *Service) proofExecutions(ctx context.Context, a domain.Account, orders []domain.Order, problems *[]string) map[string][]int64 {
+	execs := map[string][]int64{}
+	bctx := ports.WithAccount(ctx, a)
+	for _, o := range orders {
+		st, err := s.d.Broker.Lookup(bctx, o.RequestID, o.EtoroOrderID)
+		switch {
+		case err == nil:
+			for _, e := range st.Executions {
+				execs[o.RequestID] = append(execs[o.RequestID], e.PositionID)
+			}
+		case errors.Is(err, domain.ErrNotFound):
+		default:
+			*problems = append(*problems, fmt.Sprintf("looking up order %s to prove its positions failed: %v", o.RequestID, err))
+		}
+	}
+	return execs
 }
 
 // withOwnAssets returns pf with each position's asset class (R96 96.10): eToro's portfolio
