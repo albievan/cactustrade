@@ -64,7 +64,8 @@ export function CryptoWatchlist() {
       <p className="text-secondary">
         The coins the crypto agent may trade on this account: the coin itself, long only, at leverage 1 — never a CFD, never short,
         never a pair such as Bitcoin/Euro. Crypto is traded only while the <Link to="/risk">crypto lever</Link> is on and this list
-        has at least one coin, within the crypto cap of the risk limits; demo accounts only until the owner's review.
+        has at least one coin, within the crypto cap of the risk limits. On a real-money account crypto also needs every real-money
+        condition: the owner's consent, the armed real-money gate, real trading switched on, and the crypto agent started by a person.
       </p>
       <ProblemAlert error={error} />
       {removing && (

@@ -361,7 +361,10 @@ describe("RiskLimits crypto cap and lever (R96, D92, D93)", () => {
     const off = within(group).getByRole("radio", { name: /Off/ });
     expect(off).toBeChecked();
     expect(screen.getByText(/only when/)).toHaveTextContent(/this lever is on, and the crypto watchlist has at least one coin \(it has 1 now\)/);
-    expect(screen.getByText(/Demo accounts only until the owner's review/)).toBeInTheDocument();
+    expect(screen.getByText(/On a real-money account crypto also needs every real-money/)).toHaveTextContent(
+      /the owner's consent, the armed real-money gate, real trading switched on, and the crypto agent started by a person/,
+    );
+    expect(screen.queryByText(/until the owner's review/)).not.toBeInTheDocument();
     fireEvent.click(on);
     await waitFor(() => expect(on).toBeChecked());
     expect(puts).toEqual([{ url: "/api/v1/crypto/lever", body: { on: true } }]);
