@@ -347,6 +347,12 @@ Rules for this work (CLAUDE.md applies in full):
   no orders or "disallowed" lines. Only TLS handshake noise (candidate 2, six lines). App backup
   22:00 fine. Nothing to fix or deploy. Next 6-hour summary due after 03:20.
 
+### 2026-12-06 23:20 UTC — hourly pass
+- Quiet: 0.28.0 healthy for 2 h 20 min, no errors, no orders or "disallowed" lines (only UI
+  reads). **Trading check exit 3: the eToro Test (demo) agent is running with 1 open position**
+  (the owner started it); no deploy needed (nothing waiting). TLS handshake noise (candidate 2,
+  six lines). App backup 23:00 fine. Next 6-hour summary due after 03:20.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
