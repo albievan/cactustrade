@@ -231,6 +231,12 @@ Rules for this work (CLAUDE.md applies in full):
   the same tab has polled with 401 every minute for 3 h. App backup 07:00 and history sync fine.
   Nothing to deploy. Next 6-hour summary due after 09:14.
 
+### 2026-12-06 08:16 UTC — hourly pass
+- Quiet: 0.19.0 (build 207) healthy for 15 h, not trading, no errors. One eToro demo stream drop
+  at 07:47 (EOF), reconnected in 1 s. TLS handshake noise (candidate 2). Candidate 5 continues:
+  the same tab has polled with 401 every minute for 4 h. App backup 08:00 and history sync fine.
+  Nothing to deploy. Next 6-hour summary due after 09:14.
+
 ## Improvement candidates
 
 | # | Seen | Idea | Status |
