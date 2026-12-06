@@ -454,6 +454,11 @@ func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryReque
 	if rc := s.Reconciled(a.ID); !rc.OK {
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: account not reconciled (%s): %w", rc.Reason, domain.ErrUnavailable)
 	}
+	// D96: no entry while a position whose owner is unproven waits for a person (read now,
+	// not from the reconciliation: a hold may be newer).
+	if why := s.entryHoldBlock(ctx, a.ID); why != "" {
+		return domain.Order{}, fmt.Errorf("executor.placeEntry: %s: %w", why, domain.ErrConflict)
+	}
 	// The request id is the decision's, chosen and stored (pending decision) by the caller
 	// before this call; an entry without one is refused, so nothing can be sent unlogged.
 	id := r.RequestID
@@ -724,6 +729,17 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 		ap := domain.AgentPosition{
 			AccountID: a.ID, PositionID: e.PositionID, OpenRequestID: o.RequestID,
 			Instrument: o.Instrument, Direction: o.Direction, Asset: o.Asset, OpenedAt: now,
+		}
+		// A held position (D96: open, or resolved as the holder's) is never recorded as ours,
+		// not even by its own order's lookup: a person decides. An unreadable hold store is a
+		// failed recording (the next lookup tries again).
+		switch isHeld, herr := s.heldPosition(ctx, a.ID, e.PositionID); {
+		case herr != nil:
+			failed = errors.Join(failed, herr)
+			continue
+		case isHeld:
+			s.d.Log.WarnContext(ctx, "a fill of ours is under an ownership hold: not recorded", "account", a.ID, "position", e.PositionID, "request", o.RequestID)
+			continue
 		}
 		err := s.d.Store.AgentPositions().Add(ctx, ap)
 		switch {

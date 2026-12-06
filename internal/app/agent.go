@@ -386,6 +386,9 @@ func (s *Service) agentGateKind(ctx context.Context, a domain.Account, k domain.
 	if rc := s.Reconciled(a.ID); !rc.OK {
 		return "the account is not reconciled: " + rc.Reason
 	}
+	if why := s.entryHoldBlock(ctx, a.ID); why != "" {
+		return why // D96: a person must say whose a held position is first
+	}
 	return s.leaseProblem(ctx, a.ID)
 }
 

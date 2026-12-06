@@ -204,10 +204,11 @@ func TestExecutorFilledWithoutExecutions(t *testing.T) {
 	noViolations(t, x.b)
 }
 
-// B2/U2: an order abandoned after two minutes of 404s that eToro did fill is adopted by
-// reconciliation (and then closed like any position of ours); positions the owner opened
-// are never adopted.
-func TestReconcileAdoptsUnrecordedFills(t *testing.T) {
+// TestReconcileAdoptsByOrderLookup (B2/U2, R97 97.3): an order abandoned after two minutes of
+// 404s that eToro did fill is adopted by reconciliation once eToro's lookup of that very order
+// lists the position (and then closed like any position of ours); positions the owner opened
+// (before our send, or the other direction) are never adopted and never held.
+func TestReconcileAdoptsByOrderLookup(t *testing.T) {
 	x := newExecEnv(t)
 	x.b.OpenScript, x.b.LookupLag = []fakes.SimOutcome{fakes.SimLostAnswer}, 3*time.Minute
 	o, err := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Long), domain.DefaultRiskLimits)
@@ -217,7 +218,7 @@ func TestReconcileAdoptsUnrecordedFills(t *testing.T) {
 	ours := x.b.Actual().Positions[0]
 	// the owner's own positions: same share but opened before our send; same share, short
 	x.b.Positions = append(x.b.Positions,
-		domain.Position{ID: 777, Instrument: instNYSE, Long: true, RealAsset: true, Leverage: 1, Amount: 10_00, OpenedAt: o.SentAt.Add(-time.Minute)},
+		domain.Position{ID: 777, Instrument: instNYSE, Long: true, RealAsset: true, Leverage: 1, Amount: 10_00, OpenedAt: o.SentAt.Add(-2 * time.Minute)},
 		domain.Position{ID: 778, Instrument: instNYSE, Long: false, CFD: true, Leverage: 1, Amount: 10_00, OpenedAt: o.SentAt.Add(time.Second)},
 	)
 	// Once eToro's lookup by our request id finds the order (U2), its own executions prove
@@ -231,8 +232,11 @@ func TestReconcileAdoptsUnrecordedFills(t *testing.T) {
 	if len(aps) != 1 || aps[0].PositionID != ours.ID || aps[0].OpenRequestID != o.RequestID || aps[0].Direction != domain.Long {
 		t.Fatalf("adopted = %+v, want position %d of order %s only", aps, ours.ID, o.RequestID)
 	}
-	if !slices.Contains(x.eventKinds(t), "position.adopted") {
+	if !slices.Contains(x.eventKinds(t), "position.adopted") || slices.Contains(x.eventKinds(t), "position.unproven") {
 		t.Fatalf("events = %v", x.eventKinds(t))
+	}
+	if hs, err := x.store.OwnershipHolds().List(x.ctx, x.a.ID); err != nil || len(hs) != 0 {
+		t.Fatalf("the owner's positions were held: %+v %v", hs, err)
 	}
 	// a second pass adopts nothing more
 	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || len(x.agentPositions(t)) != 1 {

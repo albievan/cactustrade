@@ -109,13 +109,16 @@ type SimBroker struct {
 	History []domain.ClosedTrade
 
 	// Records.
-	Intents        []domain.OrderIntent // every Open call, in order
-	Opens          int
-	Closes         int
-	Cancels        int
-	Lookups        int
-	CloseRequests  []string // request ids of Close calls, in order
-	CancelRequests []string
+	Intents       []domain.OrderIntent // every Open call, in order
+	Opens         int
+	Closes        int
+	Cancels       int
+	Lookups       int
+	CloseRequests []string // request ids of Close calls, in order
+	// ClosedPositions are the position ids of the Close calls, in order (every call, whether
+	// or not the position existed).
+	ClosedPositions []int64
+	CancelRequests  []string
 	// Outcomes counts every scripted outcome used (Open and Close).
 	Outcomes map[SimOutcome]int
 	// LaggedLookups counts lookups answered 404 because of LookupLag; HiddenFills the
@@ -398,6 +401,7 @@ func (b *SimBroker) Close(ctx context.Context, positionID int64, instrument doma
 	b.init()
 	b.Closes++
 	b.CloseRequests = append(b.CloseRequests, requestID)
+	b.ClosedPositions = append(b.ClosedPositions, positionID)
 	if err := b.gate(ctx, "close"); err != nil {
 		return domain.OrderStatus{}, err
 	}

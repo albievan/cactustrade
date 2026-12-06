@@ -223,8 +223,13 @@ func TestExecutorLooksUpByOrderID(t *testing.T) {
 	if lost.State != domain.OrderAbandoned {
 		t.Fatalf("lost answer = %s", lost.State)
 	}
-	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || len(x.agentPositions(t)) != 1 {
-		t.Fatalf("reconcile: %v positions %v", err, x.agentPositions(t))
+	// It is held for a person instead (97.3): entries wait until someone says whose it is.
+	r, err := x.svc.Reconcile(x.ctx, x.a.ID)
+	if err != nil || r.OK || len(x.agentPositions(t)) != 1 {
+		t.Fatalf("reconcile = %+v %v positions %v", r, err, x.agentPositions(t))
+	}
+	if hs, err := x.store.OwnershipHolds().ListOpen(x.ctx, x.a.ID); err != nil || len(hs) != 1 {
+		t.Fatalf("holds = %+v %v", hs, err)
 	}
 }
 
