@@ -268,3 +268,134 @@ func TestHolderPositionNeverReopened(t *testing.T) {
 		})
 	}
 }
+
+// restart forgets that the account's positions were proved again (a new process).
+func (x *execEnv) restart() {
+	x.svc.rt.mu.Lock()
+	delete(x.svc.rt.reproved, x.a.ID)
+	x.svc.rt.mu.Unlock()
+}
+
+// TestLegacyAdoptionsProvedAgain (97.4): after a start, the first reconciliation proves every
+// open agent position again. Those an earlier version adopted by its heuristic and that no
+// execution of their own order proves are released to an open hold (recorded closed locally,
+// nothing sent, one warning) and never closed afterwards; positions proved by the stored id,
+// by their order's lookup or by a person stay cactusTrade's and are still closed by the kill
+// switch. A failed lookup decides nothing (the next pass tries again).
+func TestLegacyAdoptionsProvedAgain(t *testing.T) {
+	x := supEnv(t, agentStart)
+	stored := x.openPosition(t, instNYSE, domain.Long) // proved by its order's stored position id
+	// A lost answer eToro filled, adopted by the old heuristic: its lookup by request id now
+	// lists it (proved by lookup).
+	x.b.OpenScript = []fakes.SimOutcome{fakes.SimLostAnswer}
+	x.b.LookupLag = 3 * time.Minute
+	lost, _ := x.svc.placeEntry(x.ctx, x.a, x.entry(domain.Long), domain.DefaultRiskLimits)
+	pf := x.b.Actual().Positions
+	byLookup := pf[len(pf)-1]
+	// The holder's hand buy that the old heuristic adopted for an abandoned order of ours.
+	abandoned := x.storedOrder(t, openSpec(instLSE), x.clock.Now().Add(-10*time.Minute), domain.OrderAbandoned)
+	hand := x.handPosition(6001, instLSE, true, x.clock.Now().Add(-5*time.Minute))
+	// A position a person resolved as cactusTrade's (no order of its own).
+	person := x.handPosition(6002, instASX, true, x.clock.Now().Add(-5*time.Minute))
+	for _, ap := range []domain.AgentPosition{
+		{AccountID: x.a.ID, PositionID: byLookup.ID, OpenRequestID: lost.RequestID, Instrument: instNYSE, Direction: domain.Long, OpenedAt: x.clock.Now()},
+		{AccountID: x.a.ID, PositionID: hand.ID, OpenRequestID: abandoned.RequestID, Instrument: instLSE, Direction: domain.Long, OpenedAt: x.clock.Now()},
+		{AccountID: x.a.ID, PositionID: person.ID, Instrument: instASX, Direction: domain.Long, OpenedAt: x.clock.Now()},
+	} {
+		if err := x.store.AgentPositions().Add(x.ctx, ap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ph := domain.OwnershipHold{AccountID: x.a.ID, PositionID: person.ID, Instrument: instASX, Direction: domain.Long, Reason: "test", CreatedAt: x.clock.Now()}
+	ph2, _ := ph.Resolve(domain.HoldOurs, "albie", x.clock.Now())
+	if err := x.store.OwnershipHolds().Add(x.ctx, ph); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.store.OwnershipHolds().Resolve(x.ctx, ph2); err != nil {
+		t.Fatal(err)
+	}
+	x.clock.Advance(4 * time.Minute) // the lost order's lookup answers now
+
+	// A failed lookup first: nothing is decided, and the re-proof runs again next time.
+	x.restart()
+	x.b.ReadErr = errors.New("eToro is down")
+	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err == nil {
+		t.Fatal("reconcile without eToro")
+	}
+	x.b.ReadErr = nil
+	if len(x.holds(t)) != 1 || len(x.agentPositions(t)) != 4 {
+		t.Fatalf("decided without eToro: holds %+v positions %+v", x.holds(t), x.agentPositions(t))
+	}
+
+	r, err := x.svc.Reconcile(x.ctx, x.a.ID)
+	if err != nil || r.OK || !strings.Contains(r.Reason, "ownership hold") {
+		t.Fatalf("reconcile = %+v %v", r, err)
+	}
+	var open []int64
+	for _, ap := range x.agentPositions(t) {
+		open = append(open, ap.PositionID)
+	}
+	slices.Sort(open)
+	want := []int64{stored.PositionID, byLookup.ID, person.ID}
+	slices.Sort(want)
+	if !slices.Equal(open, want) {
+		t.Fatalf("open agent positions %v, want %v", open, want)
+	}
+	if h, err := x.store.OwnershipHolds().Get(x.ctx, x.a.ID, hand.ID, ""); err != nil || !h.Open() || h.Instrument != instLSE {
+		t.Fatalf("hold of the hand position = %+v %v", h, err)
+	}
+	if n := x.countEvents(t, "position.unproven"); n != 1 {
+		t.Fatalf("%d position.unproven events", n)
+	}
+	// Proved once per process: a second pass changes nothing and warns no more.
+	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil || len(x.agentPositions(t)) != 3 || x.countEvents(t, "position.unproven") != 1 {
+		t.Fatalf("second pass: %v %+v", err, x.agentPositions(t))
+	}
+	// The kill switch closes what cactusTrade proved, never the released position.
+	if _, err := x.svc.Kill(x.ctx, x.admin, x.a.ID, "drill"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range want {
+		if !slices.Contains(x.b.ClosedPositions, id) {
+			t.Fatalf("position %d of cactusTrade's was not closed: %v", id, x.b.ClosedPositions)
+		}
+	}
+	if slices.Contains(x.b.ClosedPositions, hand.ID) {
+		t.Fatalf("the holder's position was closed: %v", x.b.ClosedPositions)
+	}
+	// And a direct close of a held position is refused before anything is stored or sent.
+	ap, _ := x.store.AgentPositions().Get(x.ctx, x.a.ID, hand.ID)
+	closes := x.b.Closes
+	if _, err := x.svc.closePosition(x.ctx, x.a, ap, "test", nil); !errors.Is(err, domain.ErrConflict) || x.b.Closes != closes {
+		t.Fatalf("close of a held position: %v (%d sent)", err, x.b.Closes-closes)
+	}
+	x.store.HoldsErr = errors.New("disk read error")
+	if _, err := x.svc.closePosition(x.ctx, x.a, ap, "test", nil); !errors.Is(err, domain.ErrUnavailable) || x.b.Closes != closes {
+		t.Fatalf("close with unreadable holds: %v", err)
+	}
+	x.store.HoldsErr = nil
+}
+
+// TestReopenNeedsProof (97.4): a position recorded closed that eToro still holds is reopened
+// only when proved; an unproved one is held instead and never closed.
+func TestReopenNeedsProof(t *testing.T) {
+	x := supEnv(t, agentStart)
+	abandoned := x.storedOrder(t, openSpec(instNYSE), x.clock.Now().Add(-10*time.Minute), domain.OrderAbandoned)
+	hand := x.handPosition(7001, instNYSE, true, x.clock.Now().Add(-5*time.Minute))
+	ap := domain.AgentPosition{AccountID: x.a.ID, PositionID: hand.ID, OpenRequestID: abandoned.RequestID, Instrument: instNYSE, Direction: domain.Long, OpenedAt: x.clock.Now(), ClosedAt: x.clock.Now()}
+	if err := x.store.AgentPositions().Add(x.ctx, ap); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x.svc.Reconcile(x.ctx, x.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := x.store.AgentPositions().Get(x.ctx, x.a.ID, hand.ID); got.Open() {
+		t.Fatal("reopened without proof")
+	}
+	if h, err := x.store.OwnershipHolds().Get(x.ctx, x.a.ID, hand.ID, ""); err != nil || !h.Open() {
+		t.Fatalf("hold = %+v %v", h, err)
+	}
+	if _, err := x.svc.Kill(x.ctx, x.admin, x.a.ID, "drill"); err != nil || slices.Contains(x.b.ClosedPositions, hand.ID) {
+		t.Fatalf("kill: %v closed %v", err, x.b.ClosedPositions)
+	}
+}

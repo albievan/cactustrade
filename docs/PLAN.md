@@ -3662,6 +3662,18 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
   the open holds themselves (`entryHoldBlock`; unreadable = refused). `recordFills` never records a fill of our
   own order whose position is hands-off (logged; not a failed recording, so the order still ends). The sim broker
   records `ClosedPositions` (ids of every Close call) for the hand-position tests.
+- **Legacy and exits (97.4).** Once per process (`rt.reproved`, set by the first pass without a failed read) the
+  eToro reconciliation proves every open agent position again before matching (`reprove` → `proveOwn`): by its
+  order's stored position id, by one lookup of that order listing it, or by a hold a person resolved `ours`. An
+  unproved one (an adoption by the pre-R97 heuristic; or its order is gone) is released: an open hold first, then
+  the agent position is recorded closed locally (no close is sent; one `position.unproven` warning). A recorded-
+  closed position eToro still holds is reopened only when proved (`reopenProved`), else released the same way. A
+  failed read decides nothing. `closePosition` — the one eToro close of every path (session flatten, kill,
+  drawdown trip, force close, crypto kill, a non-conforming fill) — refuses a held position (open or holder) and
+  refuses when the holds cannot be read (`ErrUnavailable`, before any order row), as the last guard; the paths
+  themselves only ever list open agent positions, so a held one never reaches it. Accepted: a released legacy
+  position keeps its (closed) agent-position row, so a later trade-history sync still marks its trade "ours" in
+  the history views (no order path reads that). Sim broker: `HandOpen`, `HandClose`, `HandPositions`.
 
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
@@ -3670,7 +3682,7 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.1 | **Ownership holds: domain, port, store** (`domain.OwnershipHold`, `ports.OwnershipHolds`, migration 00041, sqlstore, fakes; data reset refuses while one is open) | `internal/domain/ownership.go`, ports, migrations, sqlstore, `data_reset.go` | `TestOwnershipHoldValidate`, shared suite, parity, `TestDataResetRefusedWhileHoldOpen` | done (2026-12-06): also `TestOwnershipHoldResolve`, the data reset check `reset_no_ownership_hold` (contract enum) |
 | 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | done (2026-12-06): also `TestUnprovenSuspects`, `TestProofLookups`; reconcile already adopts by proof only (lookups by order), holds follow in 97.3 |
 | 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | done (2026-12-06): also `TestHeldFillNotRecorded`; `TestReconcileAdoptUnrecordedFills` became `TestReconcileAdoptsByOrderLookup` |
-| 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | todo |
+| 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | done (2026-12-06): also `TestReopenNeedsProof` |
 | 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | todo |
 | 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | todo |
 | 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | todo |

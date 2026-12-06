@@ -106,6 +106,9 @@ type runtimeState struct {
 	// cryptoATR is each coin's daily ATR for the crypto stop (R96 96.11), computed once per
 	// risk day; created on first use.
 	cryptoATR map[domain.InstrumentID]atrMemo
+	// reproved marks the eToro accounts whose open agent positions were proved again in this
+	// process (R97 97.4: the first clean reconciliation after a start).
+	reproved map[string]bool
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other
@@ -124,6 +127,7 @@ func newRuntimeState() *runtimeState {
 		reconciled: map[string]Reconciliation{}, supervising: map[string]bool{},
 		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, cryptoCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
 		killed: map[string]bool{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
+		reproved: map[string]bool{},
 	}
 }
 
@@ -796,6 +800,14 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 	permit, err := s.mayExit(ctx, a, ap.AccountID == a.ID && ap.PositionID > 0)
 	if err != nil {
 		return domain.Order{}, fmt.Errorf("executor.closePosition: %w", err)
+	}
+	// D96, the last guard of every close path: a position under an ownership hold (open, or
+	// the holder's) is never closed by cactusTrade; nor while the holds cannot be read.
+	switch isHeld, herr := s.heldPosition(ctx, a.ID, ap.PositionID); {
+	case herr != nil:
+		return domain.Order{}, fmt.Errorf("executor.closePosition: %w: %w", herr, domain.ErrUnavailable)
+	case isHeld:
+		return domain.Order{}, fmt.Errorf("executor.closePosition: position %d is under an ownership hold: cactusTrade never closes it: %w", ap.PositionID, domain.ErrConflict)
 	}
 	if ap.CloseRequestID != "" {
 		prev, err := s.d.Store.Orders().Get(ctx, ap.CloseRequestID)

@@ -129,6 +129,9 @@ type SimBroker struct {
 	Duplicates    int
 	// RefNotFound counts lookups by request id answered 404 because of RefLookupNotFound.
 	RefNotFound int
+	// HandPositions are the ids of the positions the account holder opened by hand
+	// (HandOpen), for the tests of D96.
+	HandPositions []int64
 	// Violations lists broken rules: OnOpen failures, an Open that reused a request id the
 	// broker already had, a call without a demo eToro account.
 	Violations []string
@@ -318,6 +321,46 @@ func (b *SimBroker) fill(o *simOrder, amount domain.Cents, complete bool) {
 	if complete {
 		o.status.State, o.status.Final = domain.OrderFilled, true
 	}
+}
+
+// HandOpen opens a position as the account holder would by hand (D96): a conforming real long
+// or CFD short at leverage 1, opened now, no order of cactusTrade's behind it. Its id is
+// recorded in HandPositions.
+func (b *SimBroker) HandOpen(inst domain.InstrumentID, d domain.Direction, amount domain.Cents) domain.Position {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.init()
+	price, ok := b.Prices[inst]
+	if !ok || price <= 0 {
+		price = 100_000_000
+	}
+	long := d == domain.Long
+	stop := price * 90 / 100
+	if !long {
+		stop = price * 110 / 100
+	}
+	p := domain.Position{
+		ID: b.id(), Instrument: inst, OpenedAt: b.now(), OpenRate: price, Amount: amount, StopLossRate: stop,
+		Units:     domain.Micros(math.Round(float64(amount) / 100 / (float64(price) / 1e6) * 1e6)),
+		RealAsset: long, CFD: !long, Long: long, Leverage: 1,
+	}
+	b.Positions = append(b.Positions, p)
+	b.Cash -= amount
+	b.HandPositions = append(b.HandPositions, p.ID)
+	return p
+}
+
+// HandClose closes a position by hand, as the account holder would; false when it is not open.
+func (b *SimBroker) HandClose(id int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	i := slices.IndexFunc(b.Positions, func(p domain.Position) bool { return p.ID == id })
+	if i < 0 {
+		return false
+	}
+	b.Cash += b.Positions[i].Amount + b.Positions[i].UnrealisedPnL
+	b.Positions = slices.Delete(b.Positions, i, i+1)
+	return true
 }
 
 // Lookup reports a known order by eToro's order id (orderID > 0) or else by request id

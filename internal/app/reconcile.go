@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,6 +149,15 @@ func (s *Service) Reconcile(ctx context.Context, accountID string) (Reconciliati
 	if pf, err = s.d.Broker.Portfolio(bctx); err != nil {
 		return s.setReconciled(ctx, a, false, "reading the portfolio failed: "+err.Error()), fmt.Errorf("app.Reconcile: %w", err)
 	}
+	// Once per process, before anything is matched or closed: every open agent position is
+	// proved again (R97 97.4: an earlier version adopted by a heuristic).
+	if !s.rt.isReproved(a.ID) {
+		rp := s.reprove(ctx, a)
+		if len(rp) == 0 {
+			s.rt.setReproved(a.ID)
+		}
+		problems = append(problems, rp...)
+	}
 	problems = append(problems, s.matchPositions(ctx, a, pf)...)
 	if len(problems) > 0 {
 		return s.setReconciled(ctx, a, false, strings.Join(problems, "; ")), nil
@@ -273,6 +283,7 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 	var (
 		problems   []string
 		unrecorded []domain.Position
+		reopen     []domain.AgentPosition
 	)
 	for _, ap := range ours {
 		// A fill may take a moment to show in the portfolio (U11): a position recorded
@@ -292,12 +303,7 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 		case err == nil && !ap.Open() && held[p.ID]:
 			// Held (D96): never reopened, so never closed by cactusTrade.
 		case err == nil && !ap.Open():
-			// Recorded as closed but still open at eToro (e.g. a lost close answer): ours
-			// again, so the supervisor closes it.
-			ap.ClosedAt = time.Time{}
-			if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
-				problems = append(problems, fmt.Sprintf("reopening position %d failed: %v", p.ID, err))
-			}
+			reopen = append(reopen, ap) // ours again only when proved (below)
 		case err == nil:
 		case errors.Is(err, domain.ErrNotFound) && held[p.ID]:
 			// Held: never adopted, and no second hold.
@@ -307,6 +313,7 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 			problems = append(problems, fmt.Sprintf("reading position %d failed: %v", p.ID, err))
 		}
 	}
+	problems = append(problems, s.reopenProved(ctx, a, reopen)...)
 	// Positions no one recorded: ours when our own order's executions prove it (R97-a); a
 	// suspect (one of our orders may have opened it) is held for a person; otherwise the
 	// holder's (OD1, D96), left alone.
@@ -328,6 +335,161 @@ func (s *Service) matchPositions(ctx context.Context, a domain.Account, pf domai
 		problems = append(problems, p)
 	}
 	return problems
+}
+
+// isReproved reports whether the account's open agent positions were proved again in this
+// process (R97 97.4).
+func (r *runtimeState) isReproved(accountID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.reproved[accountID]
+}
+
+// setReproved marks the account's agent positions proved again in this process.
+func (r *runtimeState) setReproved(accountID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.reproved[accountID] = true
+}
+
+// reprove proves again every open agent position of the account (R97 97.4): before R97 the
+// reconciliation adopted positions by a heuristic (same instrument and direction, after an
+// order of ours), so a position the holder opened by hand may be recorded as cactusTrade's.
+// One proved by its own order's executions stays; one that cannot be is released to an
+// ownership hold (releaseUnproved). It returns problems (a failed read: decided on the next
+// pass, which tries again).
+func (s *Service) reprove(ctx context.Context, a domain.Account) []string {
+	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, a.ID)
+	if err != nil {
+		return []string{"reading the agent positions failed: " + err.Error()}
+	}
+	_, unproved, problems := s.proveOwn(ctx, a, ours)
+	for _, ap := range ours {
+		if unproved[ap.PositionID] {
+			if p := s.releaseUnproved(ctx, a, ap, "recorded as cactusTrade's, but no execution of its own order proves it (an adoption by an earlier version)"); p != "" {
+				problems = append(problems, p)
+			}
+		}
+	}
+	return problems
+}
+
+// reopenProved reopens the positions recorded closed that eToro still holds (e.g. a lost
+// close answer), so the supervisor closes them again — only when proved cactusTrade's
+// (proveOwn); one that cannot be is released to an ownership hold instead. It returns problems.
+func (s *Service) reopenProved(ctx context.Context, a domain.Account, aps []domain.AgentPosition) []string {
+	if len(aps) == 0 {
+		return nil
+	}
+	proved, unproved, problems := s.proveOwn(ctx, a, aps)
+	for _, ap := range aps {
+		switch {
+		case proved[ap.PositionID]:
+			ap.ClosedAt = time.Time{}
+			if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
+				problems = append(problems, fmt.Sprintf("reopening position %d failed: %v", ap.PositionID, err))
+			}
+		case unproved[ap.PositionID]:
+			if p := s.releaseUnproved(ctx, a, ap, "recorded as cactusTrade's and closed, still open at eToro, and no execution of its own order proves it"); p != "" {
+				problems = append(problems, p)
+			}
+		}
+	}
+	return problems
+}
+
+// releaseUnproved takes an agent position cactusTrade cannot prove out of its hands (D96): an
+// open ownership hold first (the reopen and close guards read it), then, when it is still
+// recorded open, it is recorded closed locally — nothing is sent, and every close path reads
+// only open agent positions — with one warning event. It returns a problem ("" = none).
+func (s *Service) releaseUnproved(ctx context.Context, a domain.Account, ap domain.AgentPosition, why string) string {
+	now := s.d.Clock.Now().UTC()
+	h := domain.OwnershipHold{
+		AccountID: a.ID, Platform: domain.PlatformEtoro, PositionID: ap.PositionID, Instrument: ap.Instrument, Direction: ap.Direction,
+		OpenedAt: ap.OpenedAt, CreatedAt: now, Reason: truncate(why, domain.MaxHoldReason),
+	}
+	var problems []string
+	err := s.d.Store.OwnershipHolds().Add(ctx, h)
+	switch {
+	case errors.Is(err, domain.ErrConflict):
+	case err != nil:
+		problems = append(problems, fmt.Sprintf("holding position %d failed: %v", ap.PositionID, err))
+	}
+	if ap.Open() {
+		ap.ClosedAt = now
+		if uerr := s.d.Store.AgentPositions().Update(ctx, ap); uerr != nil {
+			problems = append(problems, fmt.Sprintf("releasing position %d failed: %v", ap.PositionID, uerr))
+		}
+	}
+	if err == nil {
+		s.d.Log.WarnContext(ctx, "position released: ownership not proved", "account", a.ID, "position", ap.PositionID, "request", ap.OpenRequestID)
+		s.orderEvent(ctx, a, ap.Direction, "position.unproven", domain.SeverityWarning,
+			"Position in "+s.instrumentLabel(ctx, ap.Instrument)+" held: cactusTrade cannot prove it opened it",
+			fmt.Sprintf("position %d was %s. cactusTrade will not close or change it, and opens nothing new on this account until a person says whose it is (Ownership holds)", ap.PositionID, why))
+	}
+	return strings.Join(problems, "; ")
+}
+
+// proveOwn checks that each agent position is cactusTrade's by its own order's executions
+// (R97-a): the position id its open order stored from its own lookup, a lookup of that very
+// order listing it (one lookup per order), or a person's resolution of its hold as "ours". It
+// returns the positions proved, those that cannot be proved (unproved: the order is gone, or
+// its lookup does not list them) and problems (a failed read: those positions are neither, and
+// are decided on a later pass).
+func (s *Service) proveOwn(ctx context.Context, a domain.Account, aps []domain.AgentPosition) (proved, unproved map[int64]bool, problems []string) {
+	proved, unproved = map[int64]bool{}, map[int64]bool{}
+	orders := map[string]domain.Order{}
+	var lookup []domain.Order
+	need := map[string][]domain.AgentPosition{}
+	for _, ap := range aps {
+		switch h, err := s.d.Store.OwnershipHolds().Get(ctx, a.ID, ap.PositionID, ""); {
+		case err == nil && h.Resolution == domain.HoldOurs:
+			proved[ap.PositionID] = true // a person said so
+			continue
+		case err != nil && !errors.Is(err, domain.ErrNotFound):
+			problems = append(problems, fmt.Sprintf("reading the ownership hold of position %d failed: %v", ap.PositionID, err))
+			continue
+		}
+		o, seen := orders[ap.OpenRequestID]
+		if !seen && ap.OpenRequestID != "" {
+			got, err := s.d.Store.Orders().Get(ctx, ap.OpenRequestID)
+			switch {
+			case errors.Is(err, domain.ErrNotFound):
+			case err != nil:
+				problems = append(problems, fmt.Sprintf("reading order %s of position %d failed: %v", ap.OpenRequestID, ap.PositionID, err))
+				continue
+			default:
+				o, seen = got, true
+				orders[ap.OpenRequestID] = got
+			}
+		}
+		switch {
+		case !seen || o.Kind != domain.OrderOpen:
+			unproved[ap.PositionID] = true
+		case o.PositionID == ap.PositionID && o.Instrument == ap.Instrument && o.Direction == ap.Direction:
+			proved[ap.PositionID] = true
+		default:
+			if len(need[o.RequestID]) == 0 {
+				lookup = append(lookup, o)
+			}
+			need[o.RequestID] = append(need[o.RequestID], ap)
+		}
+	}
+	execs, failed := s.proofExecutions(ctx, a, lookup, &problems)
+	for id, waiting := range need {
+		if failed[id] {
+			continue
+		}
+		o := orders[id]
+		for _, ap := range waiting {
+			if slices.Contains(execs[id], ap.PositionID) && o.Instrument == ap.Instrument && o.Direction == ap.Direction {
+				proved[ap.PositionID] = true
+			} else {
+				unproved[ap.PositionID] = true
+			}
+		}
+	}
+	return proved, unproved, problems
 }
 
 // heldPositions is the eToro positions under an ownership hold that keeps cactusTrade's hands
