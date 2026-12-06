@@ -353,7 +353,8 @@ func (s *Service) wipeLocked(ctx context.Context, as []domain.Account, check fun
 	}
 	for _, a := range as {
 		if isRealAccount(a) {
-			s.gates.latch(a.ID, at) // a gate armed before the reset is never in force again
+			s.gates.latch(a.ID, at)    // a gate armed before the reset is never in force again
+			s.rt.clearRealStarts(a.ID) // both agents (96.19a): a person starts each again
 		}
 		s.unreconcile(a.ID, "all trading data was reset: waiting for the next reconciliation")
 	}

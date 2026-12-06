@@ -293,12 +293,16 @@ func (s *Service) mayOpen(ctx context.Context, a domain.Account, asset domain.As
 }
 
 // entryKind is the agent that trades an entry of asset class asset: the crypto agent for a
-// coin, the share agent for anything else (an unknown class is refused by domain.NewOrder).
+// coin, the share agent for a share (the zero value included). An unknown class gives no
+// valid kind, so realEntryPermit refuses it (fail closed; domain.NewOrder refuses it too).
 func entryKind(asset domain.AssetClass) domain.AgentKind {
-	if asset.Crypto() {
+	switch {
+	case asset.Crypto():
 		return domain.AgentCrypto
+	case asset.Known():
+		return domain.AgentShares
 	}
-	return domain.AgentShares
+	return ""
 }
 
 // brokerCtxFor is the context of a broker call that changes account a: the account, and the

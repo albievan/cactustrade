@@ -158,3 +158,21 @@ func TestRealStartMarksClearedOnDisarmAndKill(t *testing.T) {
 		})
 	}
 }
+
+// TestRealStartMarksClearedByDataReset (R97 96.19a): a data reset clears both "started by a
+// person" marks of every real-money account (each agent must be started by a person again),
+// even marks set behind the agents' backs.
+func TestRealStartMarksClearedByDataReset(t *testing.T) {
+	r := newResetEnv(t)
+	for _, k := range []domain.AgentKind{domain.AgentShares, domain.AgentCrypto} {
+		r.svc.rt.setRealStarted(realKey(r.real.ID, k), true)
+	}
+	if _, err := r.reset(t); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []domain.AgentKind{domain.AgentShares, domain.AgentCrypto} {
+		if r.svc.rt.realStartedHere(realKey(r.real.ID, k)) {
+			t.Fatalf("the %s mark survived the data reset", k)
+		}
+	}
+}
