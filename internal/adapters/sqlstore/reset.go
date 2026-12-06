@@ -58,6 +58,7 @@ var resetKept = []resetTable{
 	{"knowledge_source_settings", "SELECT COUNT(*) FROM knowledge_source_settings", ""}, // switches and contact (85.11)
 	{"outbox", "SELECT COUNT(*) FROM outbox", ""},
 	{"outbox_attachments", "SELECT COUNT(*) FROM outbox_attachments", ""},
+	{"ownership_holds", "SELECT COUNT(*) FROM ownership_holds", ""}, // D96: kept ("holder" is permanent); a reset is refused while one is open
 	{"password_resets", "SELECT COUNT(*) FROM password_resets", ""},
 	{"real_gates", "SELECT COUNT(*) FROM real_gates", ""},
 	{"risk_state", "SELECT COUNT(*) FROM risk_state", ""},
@@ -66,6 +67,7 @@ var resetKept = []resetTable{
 	{"settings", "SELECT COUNT(*) FROM settings", ""},
 	{"statement_schedules", "SELECT COUNT(*) FROM statement_schedules", ""},
 	{"t212_instruments", "SELECT COUNT(*) FROM t212_instruments", ""}, // Trading 212's catalogue
+	{"t212_ledgers", "SELECT COUNT(*) FROM t212_ledgers", ""},         // D96: the holder's shares per Trading 212 ticker, kept with the holds
 	{"theme_instruments", "SELECT COUNT(*) FROM theme_instruments", ""},
 	{"themes", "SELECT COUNT(*) FROM themes", ""},
 	{"users", "SELECT COUNT(*) FROM users", ""},

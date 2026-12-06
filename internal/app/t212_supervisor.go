@@ -71,6 +71,13 @@ func (s *Service) t212Supervise(ctx context.Context, a domain.Account) (Supervis
 		}
 	}
 	s.superviseT212Orders(ctx, a, &rep)
+	if aerr == nil {
+		// The holder ledger (R97 97.8): hand trades counted, our stops fitted to what is left of
+		// cactusTrade's shares, positions the holder's hand sales took released.
+		for _, p := range s.t212LedgerUpkeep(ctx, a, acct) {
+			rep.fail("%s", p)
+		}
+	}
 	ours, err := s.d.Store.AgentPositions().ListOpen(ctx, a.ID)
 	if err != nil {
 		return rep, fmt.Errorf("app.Supervise: %w", err)
@@ -216,6 +223,12 @@ func (s *Service) t212CheckStops(ctx context.Context, a domain.Account, acct dom
 		return
 	}
 	now := s.d.Clock.Now()
+	rd := t212Reading{acct: acct, open: open}
+	if err := s.t212Records(ctx, a.ID, &rd); err != nil {
+		rep.fail("reading our records: %v", err)
+		return
+	}
+	step := domain.T212QuantityStep(s.t212Fractional(ctx, a))
 	for _, ap := range ours {
 		if cur, err := s.d.Store.AgentPositions().Get(ctx, a.ID, ap.PositionID); err != nil || !cur.Open() {
 			continue // settled meanwhile
@@ -253,6 +266,29 @@ func (s *Service) t212CheckStops(ctx context.Context, a domain.Account, acct dom
 					waiting = true
 				}
 			}
+		}
+		if listed && !waiting {
+			// Protected only when the listed stops cover all that is cactusTrade's (second
+			// review of R97, BLOCKER 2): a short one is placed again in full, or it is sold.
+			l, err := s.t212LedgerOf(ctx, a.ID, ap.Ticker)
+			if err != nil {
+				rep.fail("position %d: %v", ap.PositionID, err)
+				continue
+			}
+			if covered, need := t212Covered(rd, ap), s.t212Need(a, rd, l, ap, step); covered < need {
+				func() {
+					lctx, unlock, err := s.t212ExitLock(ctx, a.ID)
+					if err != nil {
+						rep.fail("position %d: %v", ap.PositionID, err)
+						return
+					}
+					defer unlock()
+					if p := s.t212FixShortStop(lctx, a, rd, l, ap, covered, need); p != "" {
+						rep.fail("%s", p)
+					}
+				}()
+			}
+			continue
 		}
 		if listed || waiting {
 			continue

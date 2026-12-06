@@ -25,12 +25,11 @@ const (
 
 // The reasons a crypto agent may not start, for people.
 const (
-	msgCryptoKilled   = "The crypto agent was killed: an admin must reset it first"
-	msgCryptoLever    = "Switch crypto trading on for this account first (the crypto lever)"
-	msgCryptoNoCoin   = "Add at least one coin to the crypto watchlist first"
-	msgCryptoNoCap    = "Set a crypto cap above 0 % in the risk limits first"
-	msgCryptoT212     = "crypto is traded on eToro only, never on Trading 212"
-	msgCryptoRealWait = "real crypto waits for the owner's demo review (96.19)"
+	msgCryptoKilled = "The crypto agent was killed: an admin must reset it first"
+	msgCryptoLever  = "Switch crypto trading on for this account first (the crypto lever)"
+	msgCryptoNoCoin = "Add at least one coin to the crypto watchlist first"
+	msgCryptoNoCap  = "Set a crypto cap above 0 % in the risk limits first"
+	msgCryptoT212   = "crypto is traded on eToro only, never on Trading 212"
 )
 
 // cryptoT212Refusal is the refusal of any crypto action on a Trading 212 account: a
@@ -40,16 +39,17 @@ func cryptoT212Refusal(accountName string) error {
 }
 
 // cryptoStartable says why the account's crypto agent may not run (nil = it may): an eToro
-// account, not real money (until 96.19), everything the share agent needs (startable: keys,
-// no account kill, valid limits with a budget, reconciled), no crypto kill, the lever on, at
-// least one coin on the crypto watchlist and a crypto cap above 0. Any read error refuses
-// (CLAUDE.md §2.6).
+// account (never Trading 212), everything the share agent needs (startable: keys, no account
+// kill, valid limits with a budget, reconciled; on a real-money account also everything a real
+// entry needs, realEntryBlocked: the owner's consent (RealConsentFor), CACTUSTRADE_REAL_TRADING
+// on, the gate armed and in force, limits within the real ceilings, so a crypto cap of at most
+// RealMaxCrypto), no crypto kill, the lever on, at least one coin on the crypto watchlist and a
+// crypto cap above 0. Real crypto is allowed since D98 (R97 96.19b); a real entry still needs
+// the crypto agent started by a person in this process and a fresh permit (realEntryPermit).
+// Any read error refuses (CLAUDE.md §2.6).
 func (s *Service) cryptoStartable(ctx context.Context, a domain.Account) error {
-	switch {
-	case a.OnPlatform() == domain.PlatformTrading212:
+	if a.OnPlatform() == domain.PlatformTrading212 {
 		return cryptoT212Refusal(a.Name)
-	case a.Mode == domain.ModeReal:
-		return fmt.Errorf("%s: %s: %w", a.Name, msgCryptoRealWait, domain.ErrRealModeGated)
 	}
 	if err := s.startable(ctx, a); err != nil {
 		return err
@@ -245,6 +245,7 @@ func (s *Service) KillCrypto(ctx context.Context, p Principal, accountID, reason
 	ctx = context.WithoutCancel(ctx)
 	rep := KillReport{AccountID: v.ID}
 	s.rt.latchKill(cryptoLatchKey(v.ID)) // first: it holds even if the write below fails
+	s.rt.setRealStarted(realKey(v.ID, domain.AgentCrypto), false)
 	cur := s.agentStateOf(ctx, v.ID, domain.AgentCrypto)
 	rep.Already = cur == domain.AgentKilled
 	serr := s.setAgentStateOf(ctx, v.ID, domain.AgentCrypto, domain.AgentKilled)

@@ -289,6 +289,11 @@ there are **no new entries**; exits continue. The reason is `reconciliation.reas
 |---|---|
 | `reading the portfolio failed` / `looking up order … failed` | eToro or the network: *eToro API down*. The next pass (every 5 min) or "reconcile now" clears it. |
 | `position N (not opened by cactusTrade) is not a real share long or a CFD short at leverage 1` | A position someone opened by hand in a shape cactusTrade never uses. cactusTrade never closes foreign positions (OD1): **close it in eToro's web app**, then reconcile now. |
+| `N ownership hold(s) open` (event `position.unproven`) | D96: eToro holds a position one of cactusTrade's orders may have opened, but no lookup of that order proves it (e.g. a lost answer, or a hand trade in the same share). cactusTrade will not close or change it, and opens nothing new on the account until a person says whose it is: `GET /api/v1/ownership/holds`, then `POST /api/v1/ownership/holds/resolve` with `holder` (yours: never touched again, permanent) or `ours` (cactusTrade's: closed like its own). The account's owner or an admin with trade access, in the web session; audited. The account reconciles again at once. A data reset is refused while a hold is open. |
+| `reading the ownership holds failed`, `holding position …` / `releasing position …` failed | The database (as below); nothing held is touched meanwhile, and no entry is made. |
+| `Held short in … closed before the session ends` (event `position.suspect_short_closed`, danger) | D99 (owner, 2026-12-06: "Close suspect shorts at close"): a short under an OPEN ownership hold — one of cactusTrade's orders may have opened it — is closed before its session ends and by the kill switch (also the drawdown trip), like any short: no short is held overnight. The hold stays open until a person resolves it. A short resolved `holder` is never closed (it stays with the holder, also overnight); a long under any hold is never touched; the force close and the crypto kill do not close held shorts. Resolve such holds before the close if the short is yours. |
+| `closing position …: … not proved cactusTrade's yet` | After a start, until the first reconciliation has proved the account's positions again (R97 97.4), a close is sent only for a position proved locally (its order's stored position id, or a hold resolved `ours`). The others wait for that reconciliation (a pre-R97 adoption may be the holder's). If it persists, the reconciliation is failing: see its reason. |
+| `closing position …: reading the ownership hold …` | The hold store could not be read (twice): no close is sent while it cannot be (an exit waits; fix the database). |
 | `keys changed` | New eToro keys: reconcile now. If it fails, the keys belong to another eToro account than before: put the right keys back. |
 | `reading our orders failed`, `reading the agent positions failed`, `adopting …` / `reopening …` failed | The database: check `/readyz`, disk space and the MariaDB / SQLite logs; reconcile again when it answers. |
 | `order … : …` (an order still `unknown`) | eToro has not confirmed an order we sent. Look it up in eToro's order history by its reference id (the request id in the *Orders* page). Reconcile again; an open eToro never saw is abandoned after 2 minutes on its own. |
@@ -444,12 +449,17 @@ What the owner checks once, on a **practice** account, before relying on Trading
    if fractions and stops on fractions worked does a reviewed code change set
    `domain.T212FractionsVerified`; the owner may then turn the fractional switch on.
 
-### Crypto agent (R96, ADR-011; eToro demo only)
+### Crypto agent (R96, ADR-011; eToro demo and, since D98, real)
 
 Each eToro account has two agents: the share agent and the **crypto agent** (D94). The crypto
 agent buys coins only (long, the coin itself, leverage 1), only in the CRYPTO session
 01:00–22:00 UTC every day, with a stop at least eToro's minimum (10 % today) below the entry.
-Real accounts are refused until the owner's review of a demo crypto run (96.19).
+On a real-money account (D98) it needs every real-money condition as well: the account covered
+by the owner's consent, `CACTUSTRADE_REAL_TRADING=on`, real trading armed (Real trading page),
+a crypto cap of at most 20 %, and a person pressing Start on the crypto agent in this run of
+cactusTrade (the share agent's Start does not count; after a restart, a kill, a disarm, a crypto
+kill or a data reset, start it again). The card shows a red REAL MONEY banner and asks before
+the start. Claude never places a real order.
 
 **Switch crypto on** (the account's owner, in the web UI; an API key cannot):
 

@@ -111,7 +111,15 @@ Three paths act on an eToro demo account. Only the executor (`app/executor.go`) 
 - **Reconciliation** (`app/reconcile.go`) resolves every non-final order of ours by its id and
   matches the positions cactusTrade opened (`agent_positions`) with eToro. Positions opened
   outside cactusTrade are never closed (OD1); a non-conforming one keeps the account
-  unreconciled. The result is an in-memory flag per account: entries need it, and "never
+  unreconciled. **Ownership is proved, never inferred (R97, D96):** an unrecorded position is
+  adopted only when its own order's executions link it (the position id the order stored from
+  its lookup, or a lookup of that very order listing it: `domain.ProvenAdoptions`); one that a
+  final open of ours may have opened (same instrument and direction, within 24 h) but none
+  proves becomes an **ownership hold** (`ownership_holds`, `domain.UnprovenSuspects`): never
+  adopted, reopened or closed by any path, and while any hold of the account is open the
+  account is unreconciled and the executor and the agent's gate refuse entries (they read the
+  holds themselves). Exits of proven positions keep working. A person resolves a hold as
+  "ours" or "holder" (permanent). The result is an in-memory flag per account: entries need it, and "never
   reconciled in this process" is not reconciled. It runs at start-up before any loop, every
   5 minutes from the supervisor, and on demand (`POST /api/v1/agent/reconcile`).
 - **Supervisor (D21).** `SuperviseLoop` runs every 10 s, one goroutine per eToro demo account
@@ -395,7 +403,8 @@ DATA`; `app.ResetAllData`, `GET|POST /api/v1/system/data-reset`). It wipes the t
   another process; no real-money gate stored armed (one no longer in force is locked first);
   every eToro account with keys reconciled OK by this run; no open agent position, no order
   that is not final, no order created in the last 15 min — on **every** platform (Trading
-  212's orders live in the same tables); a backup can be taken (folder and recipient).
+  212's orders live in the same tables); no open ownership hold (R97-d; holds are kept by the
+  reset); a backup can be taken (folder and recipient).
 - **Wiped** (`sqlstore.resetWiped` = `domain.DataResetWipedTables`): `orders`,
   `agent_positions`, `trades`, `decisions`, `llm_calls`, `equity_snapshots`, `events`,
   `reviews`; with the box ticked also `watchlist`. Settings derived from them:
@@ -509,7 +518,8 @@ Decisions D76–D83. A track record describes past trades; it is not a forecast.
 ### Crypto on eToro (R96, ADR-011)
 
 Decisions D87–D94. Coins only (never a pair), long only, the coin itself at leverage 1, eToro
-only; demo accounts until the owner's review (96.19). No new eToro path: the same order, close,
+only; real-money accounts since D98 (R97 96.19a–b) under every real-money condition, with the
+"started by a person" mark kept per agent kind. No new eToro path: the same order, close,
 SL/TP, eligibility and costs endpoints; `/crypto` and `wallet` are forbidden path fragments.
 
 - **Domain.** `AssetClass` (`share`, `crypto`; "" reads as share), `AssetClassOf`,

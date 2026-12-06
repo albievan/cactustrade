@@ -109,13 +109,16 @@ type SimBroker struct {
 	History []domain.ClosedTrade
 
 	// Records.
-	Intents        []domain.OrderIntent // every Open call, in order
-	Opens          int
-	Closes         int
-	Cancels        int
-	Lookups        int
-	CloseRequests  []string // request ids of Close calls, in order
-	CancelRequests []string
+	Intents       []domain.OrderIntent // every Open call, in order
+	Opens         int
+	Closes        int
+	Cancels       int
+	Lookups       int
+	CloseRequests []string // request ids of Close calls, in order
+	// ClosedPositions are the position ids of the Close calls, in order (every call, whether
+	// or not the position existed).
+	ClosedPositions []int64
+	CancelRequests  []string
 	// Outcomes counts every scripted outcome used (Open and Close).
 	Outcomes map[SimOutcome]int
 	// LaggedLookups counts lookups answered 404 because of LookupLag; HiddenFills the
@@ -126,6 +129,9 @@ type SimBroker struct {
 	Duplicates    int
 	// RefNotFound counts lookups by request id answered 404 because of RefLookupNotFound.
 	RefNotFound int
+	// HandPositions are the ids of the positions the account holder opened by hand
+	// (HandOpen), for the tests of D96.
+	HandPositions []int64
 	// Violations lists broken rules: OnOpen failures, an Open that reused a request id the
 	// broker already had, a call without a demo eToro account.
 	Violations []string
@@ -317,6 +323,46 @@ func (b *SimBroker) fill(o *simOrder, amount domain.Cents, complete bool) {
 	}
 }
 
+// HandOpen opens a position as the account holder would by hand (D96): a conforming real long
+// or CFD short at leverage 1, opened now, no order of cactusTrade's behind it. Its id is
+// recorded in HandPositions.
+func (b *SimBroker) HandOpen(inst domain.InstrumentID, d domain.Direction, amount domain.Cents) domain.Position {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.init()
+	price, ok := b.Prices[inst]
+	if !ok || price <= 0 {
+		price = 100_000_000
+	}
+	long := d == domain.Long
+	stop := price * 90 / 100
+	if !long {
+		stop = price * 110 / 100
+	}
+	p := domain.Position{
+		ID: b.id(), Instrument: inst, OpenedAt: b.now(), OpenRate: price, Amount: amount, StopLossRate: stop,
+		Units:     domain.Micros(math.Round(float64(amount) / 100 / (float64(price) / 1e6) * 1e6)),
+		RealAsset: long, CFD: !long, Long: long, Leverage: 1,
+	}
+	b.Positions = append(b.Positions, p)
+	b.Cash -= amount
+	b.HandPositions = append(b.HandPositions, p.ID)
+	return p
+}
+
+// HandClose closes a position by hand, as the account holder would; false when it is not open.
+func (b *SimBroker) HandClose(id int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	i := slices.IndexFunc(b.Positions, func(p domain.Position) bool { return p.ID == id })
+	if i < 0 {
+		return false
+	}
+	b.Cash += b.Positions[i].Amount + b.Positions[i].UnrealisedPnL
+	b.Positions = slices.Delete(b.Positions, i, i+1)
+	return true
+}
+
 // Lookup reports a known order by eToro's order id (orderID > 0) or else by request id
 // (ErrNotFound for one the broker never recorded, and for every lookup by request id with
 // RefLookupNotFound).
@@ -398,6 +444,7 @@ func (b *SimBroker) Close(ctx context.Context, positionID int64, instrument doma
 	b.init()
 	b.Closes++
 	b.CloseRequests = append(b.CloseRequests, requestID)
+	b.ClosedPositions = append(b.ClosedPositions, positionID)
 	if err := b.gate(ctx, "close"); err != nil {
 		return domain.OrderStatus{}, err
 	}

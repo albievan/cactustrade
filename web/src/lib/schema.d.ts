@@ -2275,8 +2275,11 @@ export interface paths {
         put?: never;
         /**
          * Start the crypto agent (operator with trade access, web session only — never an API key; R96, D94)
-         * @description eToro demo accounts only for now (real crypto waits for the owner's demo review: 403).
-         *     Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
+         * @description eToro accounts only. On a real-money account (D98) the start is refused (403) unless every
+         *     real-money condition holds, as for the share agent: the owner's consent for the account,
+         *     CACTUSTRADE_REAL_TRADING=on, the real-trading gate armed and in force, reconciled, limits
+         *     within the real ceilings (a crypto cap of at most 2000 bp); each real entry then needs a
+         *     fresh permit. Needs what the share agent needs (keys, no kill switch, a budget, reconciled), no crypto
          *     kill, the crypto lever on, at least one coin on the crypto watchlist and a crypto cap
          *     above 0 (`maxCryptoBp`). 400 on Trading 212; 409 for the kill switch, the crypto kill,
          *     the lever off, no coin or no reconciliation; 422 without a budget or a crypto cap; 503
@@ -2382,6 +2385,63 @@ export interface paths {
          * @description A pass that finds a problem answers 200 with `ok` false and the reason.
          */
         post: operations["reconcileAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ownership/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The account's ownership holds, open and resolved (viewer; R97, D96)
+         * @description Owner's decision D96: cactusTrade never touches a position it did not open. A position
+         *     one of its orders may have opened but that no execution of that order proves is held:
+         *     never adopted, closed or changed, and while any hold of the account is open no new
+         *     entry is made on it (exits of cactusTrade's proven positions go on). A person says
+         *     whose it is. `canResolve` says whether the caller may. On Trading 212 a hold names a
+         *     ticker (shares are pooled): no buy in it until resolved; `ledgers` says how many shares
+         *     the holder keeps per ticker.
+         */
+        get: operations["listOwnershipHolds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ownership/holds/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whose a held position is (the account's owner, or an admin with trade access; web UI only — never an API key)
+         * @description `holder`: the account holder's own — cactusTrade never touches it again (permanent); a
+         *     short resolved `holder` stays open with the holder, also overnight.
+         *     `ours`: cactusTrade opened it — from then on it is managed and closed like any position
+         *     of cactusTrade's: one that is not a real share long or a CFD short at leverage 1, or a
+         *     crypto position while the account's crypto agent is killed, is closed at once. While a hold is open, a short under it is closed before its
+         *     session ends and by the kill switch (owner's decision D99); a long under it is never
+         *     touched. On Trading 212 (a ticker hold): `ours` — cactusTrade goes on trading the ticker
+         *     and its next reading is decided by counting a hand sale against cactusTrade's shares
+         *     first (this may release them); `holder` — the whole ticker is the holder's: cactusTrade
+         *     cancels its own stops there, releases its positions (sells nothing) and never trades it
+         *     again. A hold is resolved once (409 when it already is). The account is reconciled
+         *     again at once, so entries resume when no hold is left open. Audited.
+         */
+        post: operations["resolveOwnershipHold"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3280,7 +3340,7 @@ export interface components {
         };
         DataResetCheck: {
             /** @enum {string} */
-            name: "reset_agents_stopped" | "reset_no_live_lease" | "reset_no_armed_gate" | "reset_reconciled" | "reset_no_open_position" | "reset_no_open_order" | "reset_no_recent_order" | "reset_backup_ready";
+            name: "reset_agents_stopped" | "reset_no_live_lease" | "reset_no_armed_gate" | "reset_reconciled" | "reset_no_open_position" | "reset_no_open_order" | "reset_no_recent_order" | "reset_no_ownership_hold" | "reset_backup_ready";
             pass: boolean;
             detail: string;
         };
@@ -3405,7 +3465,7 @@ export interface components {
          */
         AssetClass: "share" | "crypto";
         /**
-         * @description What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+         * @description What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
          * @enum {string}
          */
         CryptoMissing: "crypto_platform" | "crypto_real" | "account_keys" | "kill_reset" | "trading_budget" | "reconcile" | "crypto_killed" | "crypto_lever" | "crypto_coin" | "crypto_cap";
@@ -3476,6 +3536,86 @@ export interface components {
         };
         CryptoLeverChange: {
             on: boolean;
+        };
+        /** @description A position (eToro) or ticker (Trading 212) whose ownership cactusTrade cannot prove (R97, D96) */
+        OwnershipHold: {
+            accountId: string;
+            /** @enum {string} */
+            platform: "etoro" | "trading212";
+            /**
+             * Format: int64
+             * @description eToro's position id (0 for a Trading 212 hold)
+             */
+            positionId: number;
+            /** @description the Trading 212 ticker (empty for an eToro hold) */
+            ticker: string;
+            /**
+             * Format: int64
+             * @description the eToro instrument (absent on Trading 212)
+             */
+            instrumentId?: number;
+            /** @description the instrument's symbol when known */
+            symbol?: string;
+            /**
+             * @description the eToro position's direction (absent on Trading 212)
+             * @enum {string}
+             */
+            direction?: "long" | "short";
+            /**
+             * Format: int64
+             * @description invested when it was seen (USD cents)
+             */
+            amountCents?: number;
+            /** Format: date-time */
+            openedAt?: string;
+            /** @description why ownership cannot be proved, for people */
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * @description open: entries wait; ours: cactusTrade's; holder: the account holder's, never touched (permanent)
+             * @enum {string}
+             */
+            resolution: "open" | "ours" | "holder";
+            resolvedBy?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+        };
+        OwnershipHolds: {
+            accountId: string;
+            holds: components["schemas"]["OwnershipHold"][];
+            /** @description how many are open (any open hold stops the account's new entries) */
+            open: number;
+            /** @description the caller may resolve them (the account's owner or an admin with trade access, in a web session) */
+            canResolve: boolean;
+            /** @description why not, for people (absent when canResolve) */
+            resolveBlockedReason?: string;
+            /** @description Trading 212 accounts only (R97 97.8): per ticker where cactusTrade holds shares or has counted the holder's, how Trading 212's pooled position splits — the holder's shares (never sold, stopped or touched by cactusTrade) and what is left of cactusTrade's. */
+            ledgers?: components["schemas"]["T212TickerShares"][];
+        };
+        T212TickerShares: {
+            ticker: string;
+            /** @description the eToro symbol of the confirmed match, when known */
+            symbol?: string;
+            holderShares: components["schemas"]["Decimal"];
+            oursShares: components["schemas"]["Decimal"];
+            quantity: components["schemas"]["Decimal"];
+            /**
+             * Format: date-time
+             * @description the last decided reading
+             */
+            updatedAt: string;
+        };
+        OwnershipHoldResolve: {
+            /**
+             * Format: int64
+             * @description the eToro position (0 or absent for a Trading 212 hold)
+             */
+            positionId?: number;
+            /** @description the Trading 212 ticker (empty or absent for an eToro hold) */
+            ticker?: string;
+            /** @enum {string} */
+            resolution: "ours" | "holder";
         };
         MissingItem: {
             what: components["schemas"]["Missing"];
@@ -9920,6 +10060,64 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listOwnershipHolds: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The holds, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipHolds"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    resolveOwnershipHold: {
+        parameters: {
+            query?: {
+                /** @description The account (default the caller's current account) */
+                accountId?: components["parameters"]["AccountIdQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnershipHoldResolve"];
+            };
+        };
+        responses: {
+            /** @description The resolved hold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnershipHold"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     listOrders: {

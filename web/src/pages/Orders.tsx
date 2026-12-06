@@ -6,6 +6,7 @@ import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
 import { DirectionBadge } from "../components/DirectionBadge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { OwnershipHolds } from "../components/OwnershipHolds";
 import { dateTime } from "../lib/format";
 import { applyFilters, choices, groupRows, nextSort, sortRows, useTableView, type Column, type Sort } from "../lib/tableView";
 
@@ -113,6 +114,7 @@ export function Orders() {
           The direction of a close or cancel is that of the position or order it acts on. The latest 500 orders are shown.</p>
       </InfoCard>
       <ProblemAlert error={error} />
+      {accountId && <OwnershipHolds reloadKey={accountId} />}
       {unknown.length > 0 && (
         <div className="alert alert-warning py-2 small" role="status">
           <i className="bi bi-exclamation-triangle me-1" />{unknown.length === 1 ? "A Trading 212 order's" : `${unknown.length} Trading 212 orders'`} outcome

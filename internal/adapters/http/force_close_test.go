@@ -3,11 +3,13 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http/cookiejar"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/albievan/cactustrade/internal/app"
 	"github.com/albievan/cactustrade/internal/domain"
@@ -36,8 +38,35 @@ func (l *lockedBuffer) String() string {
 func (x *agentTC) ours(t *testing.T, accountID string, id int64) {
 	t.Helper()
 	x.b.Positions = append(x.b.Positions, domain.Position{ID: id, Instrument: 1001, Amount: 100_00, OpenRate: 100_000_000, StopLossRate: 97_000_000, RealAsset: true, Long: true, Leverage: 1})
+	// Its open order stores the position id, so it is proved cactusTrade's also before the
+	// account's first reconciliation in this process (R97 review: the close guard).
+	reqID := fmt.Sprintf("open-%s-%d", accountID, id)
+	a, err := x.store.Accounts().Get(context.Background(), accountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := domain.NewOrder(domain.Order{
+		RequestID: reqID, AccountID: accountID, Mode: a.Mode, Kind: domain.OrderOpen, Direction: domain.Long, Instrument: 1001,
+		Amount: 100_00, Entry: 100_000_000, StopLoss: 97_000_000,
+	}, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := x.store.Orders().Create(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	prev := o
+	for _, st := range []domain.OrderState{domain.OrderSent, domain.OrderFilled} {
+		if o, err = o.Transition(st, time.Now().UTC(), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.PositionID = id
+	if err := x.store.Orders().Update(context.Background(), prev, o); err != nil {
+		t.Fatal(err)
+	}
 	if err := x.store.AgentPositions().Add(context.Background(), domain.AgentPosition{
-		AccountID: accountID, PositionID: id, OpenRequestID: "open-" + accountID, Instrument: 1001, Direction: domain.Long,
+		AccountID: accountID, PositionID: id, OpenRequestID: reqID, Instrument: 1001, Direction: domain.Long,
 	}); err != nil {
 		t.Fatal(err)
 	}

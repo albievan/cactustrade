@@ -37,7 +37,8 @@ export function CryptoLever({ reloadKey }: { reloadKey: string }) {
         Crypto is traded on this account only when <strong>both</strong> hold: this lever is on, and the{" "}
         <Link to="/crypto-watchlist">crypto watchlist</Link> has at least one coin
         {coins !== null && <> (it has <strong>{coins}</strong> now)</>}. The crypto cap below limits how much of the trading budget
-        crypto may use; the crypto agent is started on the dashboard. Demo accounts only until the owner's review.
+        crypto may use; the crypto agent is started on the dashboard. On a real-money account crypto also needs every real-money
+        condition: the owner's consent, the armed real-money gate, real trading switched on, and the crypto agent started by a person.
       </p>
       <div className="d-flex flex-wrap gap-3" role="radiogroup" aria-label="Crypto trading">
         <label className="form-check">

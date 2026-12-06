@@ -106,6 +106,7 @@ shape the system, in `docs/adr/`.
 | D96 | **Never touch positions cactusTrade did not open** (owner, 2026-12-05: "make sure that any trades not done by cactusTrader will not be touched or traded or closed i.e. any trades before cactusTrader will stay and it's up to the account holder to close etc those shares"). No close, sell, stop, cancel or change ever reaches a position or order the account holder opened, on eToro or Trading 212, demo or real, by any path (session exits, kill, force close, crypto kill, reconciliation). Where ownership cannot be proved, cactusTrade leaves it alone and stops new orders until a person resolves it. | R97 |
 | D97 | **Agent style on Trading 212** (owner, 2026-12-05: Trading 212 has no "how the agent trades e.g. aggressiveness low, med, high & full and autonomy low, med, high and full and the presets"). The aggressiveness, autonomy and risk-preset controls work on Trading 212 accounts as on eToro. | R97 |
 | D98 | **Real-money crypto now** (owner, 2026-12-05: "enable crypto trading on real money"). Lifts R96 step 96.19 without waiting for the demo crypto run (96.18); CU3 (the position's settlementTypeID after a crypto buy) and CU10 (fee on close) are accepted as unverified risks (a crypto fill that is not a real asset is closed at once and blocks entries: fail closed). Every real-money condition stays: the account in `RealConsentFor`, the armed gate with the typed phrase, `CACTUSTRADE_REAL_TRADING=on`, a person-started crypto agent, a fresh permit per entry, the crypto lever on and ≥ 1 coin (D92), the crypto cap ≤ the real ceiling of 20 % (D93). Claude never places a real order. | R96, R97 |
+| D99 | **Close suspect shorts at close** (owner, 2026-12-06, asked "Which rule wins for an unproved short?", chose "Close suspect shorts at close", answered in the chat itself; the kill switch and drawdown trip closing such shorts too is Claude's recommendation, consistent with §2.3, put to the owner in the R97 report). An eToro short under an OPEN ownership hold (one of cactusTrade's orders may have opened it, incl. a released pre-R97 adoption) is closed before its session ends like any short (CLAUDE.md §2.3, §7: no short overnight), and by the kill switch and the drawdown trip; never by the force close or the crypto kill. A position resolved "holder" is never closed (D96); a long under an open hold is never touched. | R97 |
 
 ### Dependencies (phase 1)
 
@@ -357,8 +358,8 @@ Plainly: **the strategy lost money on almost every share in both runs.** Costs (
 | R93 | **Held trades tile** (owner, 2026-12-05: "Add a tile on the dashboard to show any trades being held and not closed. I want to see the invested value and the current value and the loss value in the tile. I also want to know how long the trades are held for"). `LivePosition.held` (`domain.HeldPastClose`: ours, a long whose market is shut now or that was opened before the current session); the dashboard's "Held past the close" tile lists each with invested, now worth (invested + P&L), loss or gain and held for (since it opened), and the totals. | `internal/domain/exits.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestHeldPastClose`, `TestLiveSnapshot`, `TestOrderInvestedInTheContract`, web `LiveStats.test.tsx` | done (2026-12-05; version 0.16.0) |
 | R94 | **Lever and holding on Trading 212** (D86). `t212SessionExits`: with the lever on hold a listed position follows `domain.LongSessionExit` on Trading 212's P&L (held at a loss, sold at no loss, recovered later, never sold while the market is shut), held ones announced; unlisted or unreadable positions wait for a read (hold) or follow the old rule (close); an unknown session sells. The lever card shows on Trading 212; learning looks back 30 days for Trading 212 positions. The Trading 212 sequence properties run with the lever on close (the flat-at-close invariant). | `internal/app/t212_supervisor.go`, `long_exits.go`, `learning.go`, `learning_t212.go`, `internal/domain/exits.go`, web `RiskLimits.tsx`, CLAUDE.md, ADR-010 | `TestT212HoldsLosingLongs`, `TestT212Supervisor`, `TestT212SequenceProperties` | done (2026-12-05; version 0.17.0) |
 | R95 | **Watch the running app; reliability notes; a summary every 6 hours** (owner, 2026-12-05). Hourly read-only passes, notes and candidates in `docs/RELIABILITY-NOTES.md`; fixes under `make check`, deployed only when not trading. The owner asked for it to run without this session: a watcher container (`deploy/watcher/`, Claude Code once an hour, its own permission rules) on Docker Desktop. | `docs/RELIABILITY-NOTES.md`, `deploy/watcher/` | — | in progress (the watcher image waits for Docker Desktop's storage, read-only since the disk filled, and the owner's two tokens) |
-| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | built on r96-crypto; merge/deploy next; 96.18–96.19 wait for the owner |
-| R97 | **Trading 212: real money (D95), agent style (D97); hands off the holder's positions everywhere (D96)** (owner, 2026-12-05). Audit (2026-12-05): two gaps: eToro reconciliation can adopt a hand-opened position (heuristic match after a cancelled or abandoned order, 24 h window); Trading 212 pools shares per ticker, so after a hand sale cactusTrade's stop or sale can take the holder's remaining shares. Smaller: manual T212 resolve has no `InitiatedFrom` check. Steps in § R97. | see § R97 | — | planned (2026-12-05); building on branch r97 |
+| R96 | **Plan: trading crypto** (owner, 2026-12-05: "before you code anything, plan how crypto can be added to trade"). Plan only; see § R96. Decisions D87–D94; the owner said go (2026-12-05). | see § R96 | — | built (r96-crypto, merged); 96.19 done in R97 (96.19a–b) under D98 (owner confirmed 2026-12-06: real-money crypto without the demo crypto review); 96.18 (demo crypto run) no longer gates real |
+| R97 | **Trading 212: real money (D95), agent style (D97); hands off the holder's positions everywhere (D96)** (owner, 2026-12-05). Audit (2026-12-05): two gaps: eToro reconciliation can adopt a hand-opened position (heuristic match after a cancelled or abandoned order, 24 h window); Trading 212 pools shares per ticker, so after a hand sale cactusTrade's stop or sale can take the holder's remaining shares. Smaller: manual T212 resolve has no `InitiatedFrom` check. Steps in § R97. | see § R97 | — | building on branch r97: 96.19a–b (D98, confirmed 2026-12-06), 97.1–97.15 done (2026-12-06; review fixes of 97.1–97.5 and D99 included); 97.16 on wait for the owner's live probe (R65.3) and the Invest account |
 | R98 | **Dashboard: shares vs crypto** (owner, 2026-12-05: "add crypto trading to the dashboard so the user can see share vs crypto trading"). A "Shares vs crypto" tile: per asset class its agent state, the open positions cactusTrade opened (invested, worth now, gain or loss) and the entries filled on the risk day; Trading 212 shows shares only; the holder's own positions are left out (D96). `domain.InvestedByAsset`, `LiveSnapshot.ByAsset`, contract `byAsset` / `AssetSplitRow`. | `internal/domain/invested_asset.go`, `internal/app/live.go`, `handlers_live.go`, OpenAPI, `LiveCards.tsx` | `TestInvestedByAsset*`, `TestLiveSnapshotByAsset*`, `TestByAssetInTheContract`, LiveStats tests | done (2026-12-05) |
 | R99 | **Knowledge: what if the mode was apply** (owner, 2026-12-06: "on the knowledge page add a tile to show what if the mode was applied i.e. what would have been my P&L with mode = apply vs current P&L"). Each learnt closed trade is replayed against the knowledge version current when it was opened: apply would have skipped it (0), shrunk or enlarged it (net × factor) or kept it; a trade apply sized already (its decision says `record: apply:`, else the current mode since it was set) keeps its result. Shows the P&L as made, with apply, the difference and the changed trades. An estimate of past results, not a forecast (event-day shrinks, the playbook cap and the trades apply might have opened instead are unknown). Read-only; no order path reads it. | `internal/domain/knowledge_whatif.go`, `internal/app/knowledge_whatif.go`, `handlers_knowledge.go`, OpenAPI `GET …/knowledge/whatif`, `Knowledge.tsx` | `TestWhatIfApplyMode*`, `TestVersionAt`, `TestKnowledgeWhatIf*`, `TestKnowledgeWhatIfEndpoint`, Knowledge.test.tsx | done (2026-12-06) |
 
@@ -422,7 +423,7 @@ Nothing here starts before the owner's written approval (R65.0) and the practice
 |---|---|---|---|---|
 | R65.0 | **OWNER: written approval** of D56–D63 naming the account; then the D56 §2 sentence and ADR-007/008 amendments. | `docs/PLAN.md`, `CLAUDE.md`, `docs/adr/` | the owner's words in D56 | partly done: consent given 2026-12-01 for the Trading 212 **Invest** account (owner chose "Invest account, I consent" to the D56 text: "I give written consent to enable real-money trading on the Trading 212 Invest account. I accept D57–D63 and the real-money limit ceilings. I understand losses are real."); still to do: the account's name in cactusTrade, and the §2 sentence and ADR amendments when the code is lifted after R45.13 |
 | R65.1 | **R45.13 done**: T2b, T4, T5b, T6b, T7, T11–T13 settled; recorded fixtures replace synthetic ones; `domain.T212PracticeVerified = true` with the record date. | `docs/trading212-api.md`, `internal/adapters/trading212/testdata/`, `internal/domain/t212.go` | recorded-fixture tests; `TestT212PracticeVerifiedRecorded` | todo (blocked: R45.13) |
-| R65.2 | **Live reads and probe**: reads accept the D56 account on `LiveBaseURL`; every change stays refused; `t212-probe --live-read` (GET only, no keys recorded). | `internal/adapters/trading212/`, `cmd/cactustrade/t212probe.go` | `TestT212LiveReadsGETOnly`, `TestT212ProbeLiveRead`, `TestAllowlistExact` | todo (blocked: R45.13) |
+| R65.2 | **Live reads and probe**: reads accept the D56 account on `LiveBaseURL`; every change stays refused; `t212-probe --live-read` (GET only, no keys recorded). | `internal/adapters/trading212/`, `cmd/cactustrade/t212probe.go` | `TestT212LiveReadsGETOnly`, `TestT212ProbeLiveRead`, `TestAllowlistExact` | done in R97 97.15 (2026-12-06; D95 lifted the R45.13 block) |
 | R65.3 | **OWNER: read-only live probe**; record L1–L11 (rate limits, currency, ISA catalogue, IP restriction, own orders). | `docs/trading212-api.md` | dated "Live (real) facts" section | todo (blocked: R45.13) |
 | R65.4 | **Domain lift**: `T212Real`, `RealTradable`, `GateChecks` (T212 practice evidence, `t212_practice_verified`), permits, `NewOrder`/`T212IntentFor` with permits, no real fractions, `realConsents` + D56, both limit validators. | `internal/domain/` | `TestRealConsents`, `TestGateChecksT212Real`, `TestT212IntentForRealProperties`, `TestPermitEntryT212`, `TestRealRefusalDomain` | todo (blocked: R45.13) |
 | R65.5 | **Fakes**: `T212Sim` accepts a real account only with a permit; records violations. | `internal/ports/fakes/` | `TestT212SimRealPermits` | todo (blocked: R45.13) |
@@ -436,7 +437,7 @@ Nothing here starts before the owner's written approval (R65.0) and the practice
 | R65.13 | **Docs**: ARCHITECTURE, trading212-api, RUNBOOK, README risk note (no profit claims). | docs | `make check` | todo (blocked: R45.13) |
 | R65.14 | **OWNER: first real run (never Claude)**: one whole-share LSE buy at the minimum order value; stop seen; flatten; disarm and kill drills; close L1, L6, L9, L10. | `testdata/`, `docs/trading212-api.md` | real fixtures green | todo (blocked: R45.13) |
 
-Live facts to verify (L): L1 live accepts API market/stop orders; L2 rate limits; L3 GBP and what `availableToTrade` covers; L4 ISA catalogue and ineligible-buy answer; L5 fractions (not needed: whole shares); L6 GBX stop precision; L7 no extended hours on London; L8 answer outside the key's IP restriction; L9 stamp duty/PTM in history; L10 GTC stops across sessions; L11 the owner's own orders never match ours.
+Live facts to verify (L): L1 live accepts API market/stop orders; L2 rate limits; L3 GBP and what `availableToTrade` covers; L4 ISA catalogue and ineligible-buy answer; L5 fractions (not needed: whole shares); L6 GBX stop precision; L7 no extended hours on London; L8 answer outside the key's IP restriction; L9 stamp duty/PTM in history; L10 GTC stops across sessions; L11 the owner's own orders never match ours; L12 `initiatedFrom` is present on `GET /equity/orders/{id}` and in the order lists (API for ours, something else for hand orders: 97.9 refuses to cancel one listed as not from the API; a missing field does not block a cancel of our own stored order).
 
 
 ### R48–R49: steps (planned 2026-11-28)
@@ -3191,7 +3192,7 @@ Order: facts → domain → ports/store → calendar → app → contract → we
 | 96.16 | Web: Crypto watchlist page, Risk limits cap and lever, crypto agent card | web tests, `pnpm -C web check` | `web/src/` | done (2026-12-05) |
 | 96.17 | Docs: CLAUDE.md §2 (D87–D94), ADR-011, ARCHITECTURE, RUNBOOK; reviewer pass | no blockers; `make check`, `make test-int` | docs | done (2026-12-05, docs part: CLAUDE.md, ADR-011, ARCHITECTURE, RUNBOOK; the reviewer pass runs separately) |
 | 96.18 | The owner's demo crypto run: settles CU3 and CU10 | facts recorded; owner's review | — | todo (owner) |
-| 96.19 | Real crypto (D92, D98: no longer waits for 96.18) | — | — | moved to R97 (96.19a–b) |
+| 96.19 | Real crypto (D92, D98: no longer waits for 96.18) | — | — | done in R97 (96.19a–b) under D98, confirmed by the owner 2026-12-06 (no demo crypto review first) |
 
 ### Decisions while building 96.2–96.4 (coder, 2026-12-05)
 
@@ -3339,8 +3340,9 @@ Order: facts → domain → ports/store → calendar → app → contract → we
   messages), and then `cryptoPass` only when the share pass asked for no kill and the crypto
   agent reads running. The share pass's skip stays in `AgentTrace.Skipped`; the crypto pass's in
   the new `AgentTrace.CryptoSkipped`; each `InstrumentTrace` carries its `Kind`.
-- **The crypto gate** (`cryptoTickGate`): eToro, demo only (real refused until 96.19; added to
-  `TestRealRefusalModeReferences`' `modeSites`), `agentGateKind(crypto)` (tradable, clients,
+- **The crypto gate** (`cryptoTickGate`): eToro, demo only when built (real was refused until 96.19; since
+  96.19b in R97, under D98 confirmed 2026-12-06 without the demo crypto review, real is allowed under every
+  real-money condition and the refusal left `modeSites`), `agentGateKind(crypto)` (tradable, clients,
   calendar, the account's kill switch, reconciled, lease, crypto agent running), no crypto kill
   (latch or stored), lever on; then a budget, `MaxCrypto` > 0 and ≥ 1 coin. Any read error is no
   crypto entry; exits are the supervisor's and are untouched. Low autonomy trades only coins a
@@ -3605,25 +3607,260 @@ up to a whole penny; the real Trading 212 account starts with the D85 lever on "
 sessions) is seen live. Q7 D58's qualifying practice days still apply. Q8 no other API client on the real account (RUNBOOK).
 Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustment only; matches still need the owner (D42).
 
+**Decisions while building 96.19a–b (coder, 2026-12-06):**
+- **Per-kind mark (96.19a).** `realStarted` is keyed `realKey(account, kind)`. `agentGateKind` and
+  `realEntryPermit(ctx, a, kind, now)` check the pass's own kind; the executor's `mayOpen` takes
+  the order's asset class and asks for the permit of `entryKind(asset)` (crypto → crypto agent,
+  share or "" → share agent, unknown → no valid kind → refused). `agentTickAll` ticks a real
+  account when either mark is set (`realStartedAny`). Cleared: both by the account kill and the
+  drawdown trip (`storeKillLocked`), a disarm (`disarmQuietly`), the kill reset and the data reset
+  (`wipeLocked`); the crypto mark by the crypto kill and by any non-running crypto state
+  (`setAgentStateOf`, as before: stop, pause, lever off, force close); a restart starts empty.
+- **Lift (96.19b).** The crypto refusals of real money are removed from `cryptoStartable`,
+  `cryptoTickGate`, `cryptoControls` and `cryptoMissing`; nothing else changed in the order path.
+  The real conditions are the share agent's own sites: `startable` (realEntryBlocked: consent,
+  opt-in, armed gate in force, reconciled, limits within `RealCeilings` so `MaxCrypto` ≤ 2000 bp),
+  `agentGateKind`, the per-entry permit in `decide` and `placeEntry`, `domain.AssessEntry`
+  (permit, ceilings, `MaxCrypto` > 0) and the adapter's permit check. The crypto card is gated like
+  the share agent's controls through the new `entryGatedWhy` (moved out of `controlsFor`, same mode
+  lines); `crypto_real` now means "real money, no real entry may be made now" with the gate's own
+  reason (contract description changed, enum unchanged). `modeSites` lost the three crypto entries
+  and re-justifies the agent/executor lines per kind.
+- **Web.** The crypto card takes `realMoney` from the panel (display only): a red REAL MONEY
+  banner and an in-page confirmation before a real start; the server's `controls.start` still
+  decides. The global REAL MONEY banner (OD27) is unchanged.
+- **Done since by the owner (2026-12-06, D98 confirmed, merged from main):** the `CLAUDE.md` §2.3 sentence "Real accounts are refused for crypto until the
+  owner has reviewed a demo crypto run (96.19) …" still needs replacing by the owner (agents do
+  not edit `CLAUDE.md`). Proposed text: "Real accounts may trade crypto since the owner's D98
+  (2026-12-05: "enable crypto trading on real money"), under every real-money condition below and
+  with the crypto agent itself started by a person in this process."
+
+**Decisions while building 97.1–97.5 (coder, 2026-12-06):**
+- **Hold record (97.1).** `domain.OwnershipHold`, subject (account, position id, ticker): an eToro hold names the
+  position (ticker ""), with its instrument, direction, amount and open time as seen; a Trading 212 hold the ticker
+  (position 0). `Resolution` "" (open) → `ours` or `holder`, once (`Resolve`: a resolved hold, either way, is final;
+  the store's `Resolve` is a compare-and-set on `resolution = ''`). Migration 00041 `ownership_holds`, one statement,
+  same SQL in both dialects (MariaDB adds only the engine suffix), PK (account_id, position_id, ticker), cascade with
+  the account. Kept by a data reset (classified "kept"; in the dump). The reset gets a ninth check
+  `reset_no_ownership_hold` (contract enum extended; the web dialog shows checks by their detail).
+- **Proof (97.2).** `ProvenAdoptions`: a position is adopted only when exactly one open order of ours links it by
+  its own executions: the position id the order stored from its lookup, or eToro's lookup of that very order
+  listing it (`ProofLookups` names the final opens worth a lookup), with the order's instrument and direction;
+  never a held position; no time window (a proof is a proof). `UnprovenSuspects`: an unrecorded, unheld, unproven
+  position that a final open of ours (filled, cancelled or abandoned; never rejected; sent within `SuspectWindow`
+  24 h; same instrument and direction; opened no earlier than 1 min before the send — clock skew widens suspicion,
+  never adoption; the amount is ignored) may have opened; it waits while an order still in flight (or one whose
+  proof lookup failed) may prove it. A position no order of ours may have opened is the holder's: no hold, never
+  touched. `AdoptUnrecorded` and `AdoptionWindow` are removed. eToro's spec has a portfolio `orderID` per position
+  ("match together with orderType"); unverified live (U13 in `docs/etoro-api.md`), so it is not read and never
+  proof. In this step the reconciliation already adopts by proof only (one lookup per candidate order); a
+  position the heuristic used to adopt is now left alone until 97.3 holds it.
+- **Holds in reconciliation (97.3).** `matchPositions` reads the account's holds first (unreadable → a problem,
+  nothing reopened or adopted). "Hands off" = an open hold or one resolved `holder`; a hold resolved `ours` is not
+  (its position is cactusTrade's). A hands-off position is never reopened (a recorded-closed position eToro still
+  holds), never adopted and never held twice. Suspects become open holds (`position.unproven` warning, once); an
+  order whose proof lookup failed defers its suspects to the next pass (and fails this one). Any open hold keeps
+  the account unreconciled. The executor (`placeEntry`) and the agent's gate (`agentGateKind`, both kinds) read
+  the open holds themselves (`entryHoldBlock`; unreadable = refused). `recordFills` never records a fill of our
+  own order whose position is hands-off (logged; not a failed recording, so the order still ends). The sim broker
+  records `ClosedPositions` (ids of every Close call) for the hand-position tests.
+- **Legacy and exits (97.4).** Once per process (`rt.reproved`, set by the first pass without a failed read) the
+  eToro reconciliation proves every open agent position again before matching (`reprove` → `proveOwn`): by its
+  order's stored position id, by one lookup of that order listing it, or by a hold a person resolved `ours`. An
+  unproved one (an adoption by the pre-R97 heuristic; or its order is gone) is released: an open hold first, then
+  the agent position is recorded closed locally (no close is sent; one `position.unproven` warning). A recorded-
+  closed position eToro still holds is reopened only when proved (`reopenProved`), else released the same way. A
+  failed read decides nothing. `closePosition` — the one eToro close of every path (session flatten, kill,
+  drawdown trip, force close, crypto kill, a non-conforming fill) — refuses a held position (open or holder) and
+  refuses when the holds cannot be read (`ErrUnavailable`, before any order row), as the last guard; the paths
+  themselves only ever list open agent positions, so a held one never reaches it. Accepted: a released legacy
+  position keeps its (closed) agent-position row, so a later trade-history sync still marks its trade "ours" in
+  the history views (no order path reads that). Sim broker: `HandOpen`, `HandClose`, `HandPositions`.
+- **Resolve (97.5).** `GET /api/v1/ownership/holds` (view access; any agent account; `canResolve`,
+  `resolveBlockedReason`) and `POST /api/v1/ownership/holds/resolve` (`positionId` or `ticker`, `resolution` ours |
+  holder). Who: the account's owner (owner access, so operator role or above) or an admin with trade access; web
+  session only (an API key may list, never resolve). Audited `ownership.resolve`, info event `ownership.resolved`,
+  then the account is reconciled at once (a failure leaves it to the supervisor). The reconciliation applies "ours":
+  an unrecorded position resolved ours is adopted (`adoptResolved`, asset class from its instrument; unreadable →
+  not yet, a problem), a released one is reopened (`proveOwn` counts a person's "ours" as proof). Trading 212
+  holds are refused (`ErrInvalid`) until 97.6–97.8 define what "ours" means for pooled shares; nothing creates
+  them yet. Web UI: 97.11.
+
+**Decisions while building 97.6–97.11 (coder, 2026-12-06):**
+- **Ledger (97.6).** `domain.T212TickerLedger` per (account, ticker): `Holder` (the holder's shares as cactusTrade
+  counts them) and `Taken` (cactusTrade's recorded unsold shares the holder's hand sales took, Q1), with `Seen`, a
+  `Version` for a compare-and-set save. `Ours(recorded) = recorded − Taken`; a decided observation keeps
+  `Holder + Ours = Trading 212's quantity`. `Observe` is state-based (not deltas), so a reading that was undecidable
+  is decided correctly once cactusTrade's records catch up: with no open position of ours every share is the
+  holder's (`Holder = quantity`, `Taken = 0`); a rise beyond `Holder + Ours` is a hand buy (holder); a fall is a hand
+  sale taken from cactusTrade's shares first, only the rest from the holder. `Taken` is clamped to what is recorded
+  (our own sales after a hand sale). Only a *settled* observation is decided (`T212ObservationSettled`: no buy or sale
+  of ours working, no order of ours without a Trading 212 id, every resting stop listed in the open orders read
+  after the positions with no unrecorded fill, no fill of ours younger than `FillVisibleAfter`); otherwise a
+  mismatch is `undecidable` and changes nothing. `T212SellCap` = min(position unsold, Ours, quantity − Holder,
+  available) − resting, cut to the step: under either reading of an undecided mismatch it sells only shares that
+  are cactusTrade's. `T212StopsFit` says whether our resting sells still fit after a hand sale (else the stop is
+  cancelled and placed again at the cap). `T212UndecidedHoldAfter` = 15 min (an undecidable mismatch that long
+  becomes a ticker hold, 97.8). Since an entry is never made in a ticker Trading 212 already holds (T212-i), the
+  holder's and cactusTrade's shares mix only after a hand buy into a ticker of ours, or in a pre-R97 position: a
+  missing ledger reads as zero and the first settled observation counts the rest as the holder's.
+
+**Review fixes of 97.1–97.5 (coder, 2026-12-06):**
+- **Close guard before the re-proof (BLOCKER).** `closeGuard` (`internal/app/ownership.go`), the last guard of
+  `closePosition`: until `rt.isReproved(account)` a position is closed only when proved locally — a hold resolved
+  `ours`, its open order's stored position id with the same instrument and direction, or the fill of our order just
+  read (a non-conforming fill, `withFillProof`). Anything else is refused (`ErrUnavailable`, logged) and decided by
+  the next reconciliation's re-proof. No broker call is needed for the proof. Accepted: right after a start, a
+  position proved only by its order's lookup (not its stored id) waits for that reconciliation before it can exit.
+- **Unreadable holds refuse exits.** The guard reads the hold twice; still unreadable → the close is refused before
+  any order row (fail closed: an exit waits until the store answers; RUNBOOK).
+- **Non-conforming positions (MAJOR).** The OD1 problem now runs over every portfolio position that is not an open
+  agent position and was not just adopted — held ones included, also after "holder" — so a non-conforming one keeps
+  blocking entries.
+- **D99.** `closeSuspectShorts`: per open eToro hold of a short that eToro lists as a short, closed at its short
+  close time (`SessionExitsDue`: the flatten time, or at once for an unknown session — closed like any short, second review minor 1) or when
+  killed (the kill switch in `flatten`, the supervisor's killed pass incl. the drawdown trip); not by the force close
+  or the crypto kill. Through `closePosition` with the `withSuspectShortClose` mark, which `closeGuard` lets through
+  for exactly an OPEN hold of a SHORT closed as a short; the synthetic position is never written as an agent
+  position; a close of ours already working on it is not sent twice. A danger event `position.suspect_short_closed`
+  (there is no "critical" severity; danger is the highest). The hold stays open. Released legacy shorts are open
+  holds, so they count.
+- **Minor.** `adoptResolved` announces once (no event on `ErrConflict`); the reconciliation after a resolution runs
+  with a 30 s timeout; the resolve contract says what `ours` closes at once and what D99 does with open-hold shorts.
+- **Tests.** `TestCloseWaitsForReproof` (the reviewer's probe), `TestCloseGuardUnreadableHolds`,
+  `TestHeldNonConformingBlocksEntries`, `TestSuspectShortsClosedAtClose` (session, kill, force),
+  `TestCloseGuardSuspectShortOnly`, `TestAdoptResolvedAnnouncesOnce`; `TestEtoroHandPositionsNeverClosed` now seeds
+  legacy adoptions on hand positions at restarts, fails the portfolio, every read or the hold store for that
+  reconciliation (sometimes followed by a kill), resolves holds `ours`/`holder`, and asserts every closed hand
+  position is under a hold resolved `ours` or is a short under an open hold (D99); it fails without the guard.
+
+**Decisions while building 97.8 (coder, 2026-12-06):**
+- **A sale that would take every share of cactusTrade's is never decided alone.** It reads exactly like a fill of
+  ours Trading 212 lists late (T4, T5b; `TestT212ReReviewLateFillStaysOpen` caught it): `Observe` leaves it
+  undecidable (the unlisted-position path and, after 15 min, a ticker hold take over) unless a person resolved the
+  ticker's hold `ours` (`T212Observation.Forced`, used once). A partial hand sale is decided by Q1 automatically.
+- **Upkeep.** `t212LedgerUpkeep` runs on every supervisor pass (after the orders are followed) and in every
+  reconciliation, on a reading whose open orders are read after the positions; tickers = those of our open
+  positions ∪ those with a ledger. A stop listed with more filled than recorded is recorded first. A decided
+  reading is saved (compare-and-set; a lost race counts as undecided). A hand trade in a ticker of ours raises
+  `position.hand_trade` ("the holder keeps N"). The fill freshness check reads our open orders and the newest
+  `recentOrders` (200).
+- **Every sell path capped.** `closeT212Position` (session exits, kill, drawdown, force close, failed stop,
+  non-conforming fill) observes the ticker on its own fresh reading and sells at most `T212SellCap`; `placeT212Stop`
+  sizes the stop at the cap (an extra account and open-orders read). An unreadable ledger or hold refuses the sell
+  or stop (fail closed: the stop already resting stays). Resizing (`t212FitStops`) runs only on a decided reading:
+  our stops are cancelled (never the holder's orders) and placed again at the cap; a sale of ours still working is
+  followed first. With nothing of cactusTrade's left (and no sell of ours resting) its positions in the ticker are
+  released: recorded closed, nothing sent (`t212ReleaseIfTaken`, also after a sale or stop fill).
+- **Ticker holds.** An undecidable mismatch lasting `T212UndecidedHoldAfter` (15 min, runtime timer: a restart
+  restarts it) adds an open Trading 212 hold (or reopens one resolved `ours`: new store method `Reopen`; "holder"
+  stays permanent). An open or holder hold, or an unreadable hold store, refuses buys in the ticker (agent consider,
+  fresh check, executor); sells of ours keep working, capped. Resolving (97.5 API, now enabled for Trading 212; the
+  hold must be of the account's platform): **`ours`** — cactusTrade goes on trading the ticker and the next
+  mismatching reading is decided by Q1 once (it may release cactusTrade's position when a hand sale took all of it);
+  **`holder`** — the whole ticker is the holder's: our stops there cancelled and confirmed gone, our positions
+  released (nothing sold), never traded again (`t212ReleaseTicker`; a working buy or sale of ours is followed
+  first). The account itself is not made unreconciled by a ticker hold (R97-b).
+
+**Decisions while building 97.9 (coder, 2026-12-06):**
+- **Resolve.** `ResolveT212Order` accepts a named Trading 212 order only when it was initiated from the API and
+  created within [our send − `T212MatchBefore`, our send + `T212MatchAfter`] (the automatic match's own rules).
+- **Cancel.** `cancelT212` — the one Trading 212 cancel of every path (stale buy or sale, stop before a sale, orphan
+  stop, resize, release) — first reads the target (`GET orders/{id}`, already allowlisted): listed but not
+  initiated from the API, or in another ticker → refused (`ErrConflict`, danger event `order.foreign` once,
+  nothing sent); a failed read → nothing cancelled; not listed as active → the cancel goes on (it can only 404).
+  Costs one read per cancel (cancels are rare).
+- **One cactusTrade account per Trading 212 account.** The adapter now reads the summary's `id` into
+  `T212Account.Number`. Each reconciliation of a Trading 212 practice account records its number in memory and is
+  refused (not reconciled: no entries; exits still run) while another cactusTrade Trading 212 account reported the
+  same number in this process — both are refused, each naming the other, with a danger event `account.duplicate`;
+  an account deleted or moved off Trading 212 is forgotten. A missing number is refused (fail closed). Accepted:
+  after a restart the check needs both accounts' first reconciliation (minutes); the persistent account pin is
+  97.18 (migration 00043).
+
+**Decisions while building 97.10 (coder, 2026-12-06; they refine 97.8):**
+- **The property.** `TestT212HandTradesProperties`: the holder buys and sells BARC by hand while cactusTrade buys
+  (into an empty ticker only, T212-i), protects, resizes, sells, is killed, and a person resolves ticker holds
+  truthfully; the holder's shares are counted per hand trade by Q1, and no action of cactusTrade's ever takes
+  Trading 212's quantity below them. It found three gaps of the state-based ledger, fixed:
+  1. **A shortfall seen while undecidable could be masked** by a later hand buy (sell 2, buy 2: the next settled
+     reading matches and counts the holder's 2 as cactusTrade's). Now every undecidable shortfall sets a **bound**
+     (runtime, `domain.T212Bound`: cactusTrade has at most quantity − holder there), lowered by cactusTrade's own
+     sells recorded since (`T212BoundNow`), dropped when cactusTrade records nothing in the ticker (or more: a new
+     position); sells and stops are capped by it, and the next decided reading counts anything above it as taken
+     by a hand sale (Q1). No bound while a buy of ours is working or filled less than `FillVisibleAfter` ago
+     (`T212FreshBuy`: its shares may not be listed yet).
+  2. **A surplus seen while a fresh fill kept the reading undecidable** was left undecided, so a following hand
+     sale masked it. A surplus is now decided as a hand buy whenever no buy of ours in the ticker is working
+     (`T212SurplusSettled`): only such a buy could explain it, and over-counting the holder is the safe side.
+  3. **Trading 212 listing nothing** while cactusTrade records shares and no order of ours explains it (settled,
+     no fresh buy): a late-listed fill and a hand sale of everything read the same, so the ticker is **held at once
+     for a person** (no longer after 15 min) with a bound of 0. While a ticker hold is open the ledger is frozen
+     (bounds still tighten): nothing is decided by itself; sells of ours there stay capped (by the bound: none in
+     this case). A person's `ours` decides the next reading by Q1 without the bound; `holder` releases. The
+     reconciliation's empty-listing path (`closeT212Position` for an unlisted position) also feeds the ledger.
+  A hand sale of all of cactusTrade's shares with the holder's shares left (quantity > 0) is decided by Q1
+  automatically (97.8 had left it undecided; with the bound it is safe). `TestT212ReReviewLateFillStaysOpen` now
+  has a person resolve the held ticker `ours` before the late-listed position is sold (before: sold at once).
+- **Accepted risks (cannot be seen in two readings; recorded for the owner):** R1 two hand trades in one ticker
+  between two readings of the account (the supervisor reads every 10 s) can mask each other; R2 hand trades in a
+  ticker within `FillVisibleAfter` (2 min) of cactusTrade's own buy fill there (its shares may not be listed yet);
+  R3 the bounds and the 15-min timer live in memory: a restart in the middle of an undecided reading forgets them
+  (the persisted ledger and holds stay). Trading 212's order history lists hand orders (initiatedFrom ≠ API); if
+  the owner's live probe (R65.3) shows their fills reliably, counting them would close R1/R2 — not done here.
+
+**Third review fixes (coder, 2026-12-06):**
+- **Out of session a position always keeps a stop (BLOCKER).** `placeT212Stop`: when less than `t212Need` can be
+  covered, in session it is a stop failure (sold as far as possible, blocked); out of session (nothing can be sold)
+  a stop of what can be covered is placed with the `order.stop_short` alert, and it is placed again in full or the
+  position sold at the next open. `t212FixShortStop` cancels and re-places a short listed stop only in session; out
+  of session the partial stop is kept with the alert. A stop of 0 out of session is still a stop failure (the sale
+  waits for the open). `TestT212StopsOutOfSession` (the reviewer's probe; the kept short stop; the coverage check of
+  `t212CheckStops` on its own, MINOR 1).
+- **Minor 2.** The alert says "placed again in full or sold at the next open".
+- **Minor 3.** No stop because nothing is surely cactusTrade's (`t212Need` 0 without a release) raises a warning
+  `order.stop_none` once (`TestT212NoStopNeededIsAnnounced`).
+
+**Second review fixes (coder, 2026-12-06):**
+- **D99 and the crypto kill (BLOCKER 1).** `closeSuspectShorts` runs on every supervisor pass that read the portfolio;
+  a crypto kill no longer stops it (a coin is never short). `TestSuspectShortsClosedAtClose/crypto-killed`.
+- **Never a short stop (BLOCKER 2).** A Trading 212 stop must cover all that is cactusTrade's in the position
+  (`t212Need` = min(unsold, the ledger's ours, an undecided bound), whole steps; beyond it the shares may be the
+  holder's). `placeT212Stop` places exactly that, or — when less could be covered (too little available, not listed
+  yet) — it is a stop failure (what can be sold is sold, the instrument blocked), never a smaller stop. A listed stop
+  of ours that covers less is placed again in full when it can be (`t212FixShortStop`, from `t212FitStops` and
+  `t212CheckStops`); otherwise in session the position is sold, out of session the short stop is kept with an
+  alert (`order.stop_short`) until the open (refined by the third review below). A stop listed nowhere keeps its old path (sold, blocked).
+  `TestT212ShortStopNeverProtection`; `TestT212HandTradesProperties` checks after every in-session pass with
+  nothing held back that each open position has listed stops ≥ `t212Need` or a sale in flight, and adds passes
+  with too little available (it fails without the fix).
+- **Minor 1.** An open-hold short with an unknown session is closed at once like any short (`ExitNoSession` kept).
+- **Minor 2.** `markClosed` records and announces nothing for a position that is not an agent position (a D99
+  close); its danger event is the record.
+- **Minor 3.** `cancelT212` refuses only an order listed as placed from somewhere other than the API (or in another
+  ticker); a missing `initiatedFrom` does not block a cancel of the order id cactusTrade stored itself
+  (`TestT212CancelWithoutInitiatedFrom`). L12 (`initiatedFrom` on `GET /equity/orders/{id}`) added to the live-fact
+  checklist and to `docs/trading212-api.md`.
+
 | ID | Step | Files | Acceptance tests | Status |
 |---|---|---|---|---|
-| 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | todo |
-| 96.19b | **Real crypto lift (D98).** Remove the ModeReal/ModeDemo refusals in `cryptoStartable`, `cryptoTickGate`, `cryptoControls`, `cryptoMissing`; keep `RealConsentFor`, armed gate, `CACTUSTRADE_REAL_TRADING=on`, crypto agent started by a person here (96.19a), a fresh permit per entry, lever + ≥ 1 coin, 0 < MaxCrypto ≤ 2000 bp, no crypto on Trading 212; a non-real-asset crypto fill closed at once (test on real); `modeSites` re-justified; web real crypto Start with the banner; CLAUDE.md crypto paragraph and ADR-011 | crypto_control/agent/view, `real_refusal_test.go`, web, docs | `TestRealCryptoRefusedWhenAnyConditionMissing` (each of 9 conditions alone → no Open), `TestRealCryptoEntryWithAllConditions`, `agent_real_property_test.go` with the crypto kind, `TestRealCryptoNonRealAssetFillClosed` | todo |
-| 97.1 | **Ownership holds: domain, port, store** (`domain.OwnershipHold`, `ports.OwnershipHolds`, migration 00041, sqlstore, fakes; data reset refuses while one is open) | `internal/domain/ownership.go`, ports, migrations, sqlstore, `data_reset.go` | `TestOwnershipHoldValidate`, shared suite, parity, `TestDataResetRefusedWhileHoldOpen` | todo |
-| 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | todo |
-| 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | todo |
-| 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | todo |
-| 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | todo |
-| 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | todo |
-| 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | todo |
-| 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | todo |
-| 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | todo |
-| 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | todo |
-| 97.11 | **Web: ownership holds card; "holder keeps N"** | web | `OwnershipHolds.test.tsx`, `pnpm -C web check` | todo |
+| 96.19a | **Real crypto: "started by a person" per agent kind (no lift yet).** `agentGateKind` checks `realStartedHere(realKey(a.ID, k))`; `agentTickAll` ticks a real account when a person started the share OR the crypto agent here (each pass gates on its own key); restart, kill, crypto kill, real-gate disarm and reset clear both keys. Found by the planner: today the check uses the share agent's key, so a person starting the share agent would also clear the crypto pass. | `internal/app/{agent.go,agent_control.go,executor.go}` | `TestRealStartKeyedByKind`, `TestRealStartMarksClearedOnDisarmAndKill`, `agent_real_property_test.go` green | done (2026-12-06): also `realgate.go` (per-kind permit), `supervisor.go`, `crypto_control.go`, `data_reset.go`; `TestRealStartMarksClearedByDataReset`; an unknown asset class gets no permit |
+| 96.19b | **Real crypto lift (D98).** Remove the ModeReal/ModeDemo refusals in `cryptoStartable`, `cryptoTickGate`, `cryptoControls`, `cryptoMissing`; keep `RealConsentFor`, armed gate, `CACTUSTRADE_REAL_TRADING=on`, crypto agent started by a person here (96.19a), a fresh permit per entry, lever + ≥ 1 coin, 0 < MaxCrypto ≤ 2000 bp, no crypto on Trading 212; a non-real-asset crypto fill closed at once (test on real); `modeSites` re-justified; web real crypto Start with the banner; CLAUDE.md crypto paragraph and ADR-011 | crypto_control/agent/view, `real_refusal_test.go`, web, docs | `TestRealCryptoRefusedWhenAnyConditionMissing` (each of 9 conditions alone → no Open), `TestRealCryptoEntryWithAllConditions`, `agent_real_property_test.go` with the crypto kind, `TestRealCryptoNonRealAssetFillClosed` | done (2026-12-06); the `CLAUDE.md` §2.3 paragraph was changed by the owner (D98 confirmed 2026-12-06, merged from main); the web lever and watchlist texts follow (2026-12-06); also `TestRealCryptoStartNeedsEveryCondition`, web `CryptoAgentCard.test.tsx` |
+| 97.1 | **Ownership holds: domain, port, store** (`domain.OwnershipHold`, `ports.OwnershipHolds`, migration 00041, sqlstore, fakes; data reset refuses while one is open) | `internal/domain/ownership.go`, ports, migrations, sqlstore, `data_reset.go` | `TestOwnershipHoldValidate`, shared suite, parity, `TestDataResetRefusedWhileHoldOpen` | done (2026-12-06): also `TestOwnershipHoldResolve`, the data reset check `reset_no_ownership_hold` (contract enum) |
+| 97.2 | **eToro domain: proof-only adoption** (`ProvenAdoptions`, `UnprovenSuspects`; `AdoptUnrecorded` removed; check eToro's openapi for a portfolio `orderID`) | `internal/domain/orders.go`, `docs/etoro-api.md` | `TestProvenAdoptionsNeedLink`, property `TestAdoptionNeverWithoutProof` | done (2026-12-06): also `TestUnprovenSuspects`, `TestProofLookups`; reconcile already adopts by proof only (lookups by order), holds follow in 97.3 |
+| 97.3 | **eToro reconcile** (links by stored position id or `Lookup(orderId)`; suspects → hold + `position.unproven`; reconcile not OK while a hold is open; never reopen/adopt a held or holder position; entries check holds) | `reconcile.go`, `executor.go`, `agent.go` | `TestReconcileNeverAdoptsWithoutProof`, `TestReconcileAdoptsByOrderLookup`, `TestUnprovenPositionBlocksEntriesKeepsExits`, `TestHolderPositionNeverReopened` | done (2026-12-06): also `TestHeldFillNotRecorded`; `TestReconcileAdoptUnrecordedFills` became `TestReconcileAdoptsByOrderLookup` |
+| 97.4 | **eToro legacy adoptions and exits** (start-up re-proof; held positions excluded from every close path; sim broker hand trades) | reconcile, executor, supervisor, force_close, agent_control, crypto_agent, simbroker | `TestLegacyAdoptionsProvedAgain`, property `TestEtoroHandPositionsNeverClosed` | done (2026-12-06): also `TestReopenNeedsProof` |
+| 97.5 | **Resolve a hold** (contract `/api/v1/ownership/holds`, resolve; owner, web session, audited) | OpenAPI, `ownership.go`, handlers | `TestResolveOwnershipMatrix`, `TestOwnershipEndpoints` | done (2026-12-06): also `TestOwnershipHoldsView`; RUNBOOK reconciliation table |
+| 97.6 | **Trading 212 domain: holder ledger and sell cap** (`T212TickerLedger`, `Observe`, `T212SellCap`) | `internal/domain/t212*.go` | `TestT212LedgerObserve`, property `TestT212LedgerNeverReducesHolder` | done (2026-12-06): `internal/domain/t212_ledger.go`; also `T212StopsFit`, `T212ObservationSettled`, `TestT212SellCap`, `TestT212ObservationSettled`, `TestT212LedgerValidate` |
+| 97.7 | **Trading 212 ledger store** (migration 00042) | migrations, ports, sqlstore, fakes | shared suite, parity | done (2026-12-06): migration 00042 `t212_ledgers` (one statement, both dialects), `ports.T212Ledgers` (Get, Save by compare-and-set on `version`, List), `sqlstore/t212_ledgers.go`, fakes (`LedgersErr`), `storetest.runT212Ledgers`; kept by a data reset (classified with the holds) and in the dump |
+| 97.8 | **Trading 212 app: ledger upkeep and caps on every sell path; undecidable → ticker hold** | `t212_{executor,supervisor,reconcile,agent,unlisted}.go` | `TestT212HandSaleCapsOurSale`, `TestT212HandBuyRaisesHolderFloor`, `TestT212StopResizedAfterHandSale`, `TestT212UndecidableTickerHeld`, `TestT212NoBuyInHeldTicker`, `TestT212KillLeavesHolderShares` | done (2026-12-06): `internal/app/t212_ledger.go`; Trading 212 holds resolvable (`TestResolveT212TickerHold`); store `OwnershipHolds.Reopen` (shared suite); sim `HandBuy`, `HandSell`, `HandOrder` |
+| 97.9 | **Trading 212 resolve and cancel hardening** (InitiatedFrom API + window; cancel only ours listed as API; one cactusTrade account per Trading 212 account) | t212 executor/reconcile/setup, adapter | `TestResolveT212OrderRequiresAPI`, `TestT212NeverCancelsForeignOrder`, `TestT212DuplicateAccountRefused` | done (2026-12-06): see the 97.9 decisions; adapter `T212Account.Number` (the summary's `id`), sim `Number` |
+| 97.10 | **Trading 212 hand-trade properties** (`T212Sim` hand buys/sells; violations) | fakes, `t212_property_test.go` | `TestT212HandTradesProperties` | done (2026-12-06): 300 seeds (2 000 run once clean); found three gaps fixed here (see the 97.10 decisions); also `TestT212BoundNow`, `TestT212FreshBuy`, `TestT212SurplusSettled`; `TestT212ReReviewLateFillStaysOpen` now needs a person (below) |
+| 97.11 | **Web: ownership holds card; "holder keeps N"** | web | `OwnershipHolds.test.tsx`, `pnpm -C web check` | done (2026-12-06): card `web/src/components/OwnershipHolds.tsx` on the Orders page (shown only when there are holds or shared tickers): open holds with "cactusTrade's" / "The holder's" asked in the page with what follows (D99: an open-hold short is closed before its session ends and by the kill switch; `holder` leaves a short open overnight; `ours` on a non-conforming or a crypto position while the crypto agent is killed closes it at once; Trading 212: `ours` = Q1 once, `holder` = the whole ticker), the reason a viewer cannot resolve, and per Trading 212 ticker "holder keeps N" / cactusTrade's / Trading 212 holds; contract `OwnershipHolds.ledgers` (`T212TickerShares`), `TestOwnershipHoldsLedgerView`, `TestOwnershipLedgersEndpoint` |
 | 97.12 | **B domain: presets and autonomy per platform** (Trading 212: no shorts, no crypto) | `internal/domain/style.go` | `TestPresetsTrading212`, `TestAutonomyPolicyTrading212` | done (2026-12-06, branch `r97-style`): `PresetOn`/`ApplyPresetOn`/`MatchPresetOn` (Trading 212: short and crypto caps 0; `ApplyPresetOn` also runs `ValidateForPlatform`, so a Trading 212 preset keeps the minimum order value and fractional switch and is refused when a budget has no minimum); `Autonomy.PolicyOn` (Trading 212: research off, owner's shares only, no themes or pruning; full = auto-start on demo + aggressiveness adjustment, Q9) and `SummaryOn`; the eToro functions delegate unchanged |
 | 97.13 | **B app: style via `agentAccount`; auto-start Trading 212 practice** | `style.go`, `autonomy.go` | `TestAgentStyleTrading212`, `TestApplyRiskPresetTrading212`, `TestT212AutoStartPracticeOnly` | done (2026-12-06, branch `r97-style`): `AgentStyle`, `SetAgentStyle`, `RiskPresets`, `ApplyRiskPreset` resolve with `agentAccount` (a real Trading 212 account stays `ErrViewOnly`, D41 g: its style is not served or changed); `policyOf`/`presetOf` per platform; `autoStartAll` takes `Agentable` demo accounts (Trading 212 practice only, through `t212Startable`); `AgentStyleView.Platform` for the level texts; `TestT212UseCaseMatrix` now lists the style and presets as served on practice; `modeSites` updated for the four changed lines |
 | 97.14 | **B web: presets and style panel on Trading 212** | `RiskLimits.tsx`, `AgentStylePanel.tsx`, `RiskPresets.tsx` | `RiskLimits.test.tsx` T212, `TestAgentStyleEndpointsT212` | done (2026-12-06, branch `r97-style`): presets shown on Trading 212 with a `longOnly` prop (no shorts/crypto text); the style panel's autonomy help and guardrail sentence read for Trading 212; the handler writes the level summaries with `SummaryOn(platform)`; no contract change |
-| 97.15 | **C: live reads and probe (R65.2)** (`t212-probe --live-read`, GET only) | `cmd/cactustrade/t212probe.go`, adapter | `TestT212ProbeLiveRead`, `TestT212LiveReadsGETOnly`, `TestAllowlistExact` | todo |
+| 97.15 | **C: live reads and probe (R65.2)** (`t212-probe --live-read`, GET only) | `cmd/cactustrade/t212probe.go`, adapter | `TestT212ProbeLiveRead`, `TestT212LiveReadsGETOnly`, `TestAllowlistExact` | done (2026-12-06): adapter `LiveReader` (`Client.Live()`: Account, Instruments, OpenOrders, History of a **real** Trading 212 account on the live host; the read bodies are shared with the practice methods, which keep their practice check; method set pinned; a practice account refused with `ErrInvalid`); the probe's recordings set the summary's `id` (the account number) to 0; `modeSites` lists the two reviewed real-mode references; `t212-probe --live-read --account ID` (a real Trading 212 account with both keys, else refused before any request; prints a LIVE read-only line); the allowlist unchanged (9); not run against any real account |
 | R65.3 | **OWNER: read-only live probe**; record L1–L11 | `docs/trading212-api.md` | dated facts | todo (owner) |
 | 97.16 | **C domain lift (R65.4, D95)** | domain account/t212/realgate/risk | `TestGateChecksT212Real`, `TestT212IntentForRealProperties`, `TestRealRefusalDomain` | todo |
 | 97.17 | **C fakes and adapter (R65.5, R65.9)** | t212sim, adapter orders | `TestT212RealMutationsWithPermit`, `…RefusedWithoutPermit`, `TestAllowlistExact` | todo |

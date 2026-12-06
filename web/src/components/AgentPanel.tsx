@@ -239,7 +239,7 @@ export function AgentPanel({ live }: { live?: Pick<Live, "snapshot" | "refresh">
     </div>
     {/* R96 (D94): the crypto agent, its own controls (absent from a server before R96; hidden on Trading 212) */}
     {p.crypto && (
-      <CryptoAgentCard crypto={p.crypto} accountId={p.account.id} currency={p.currency} budgetCents={p.limits.tradingBudgetCents}
+      <CryptoAgentCard crypto={p.crypto} accountId={p.account.id} realMoney={p.account.mode === "real"} currency={p.currency} budgetCents={p.limits.tradingBudgetCents}
         cryptoOpenCents={s?.exchanges?.find((e) => e.market === "CRYPTO")?.openCents}
         onChanged={async () => { await load(); await refreshMode(); }}
         onReconcile={() => void act("reconcile", api.reconcileAgent, "Reconciliation ran.")} onResetKill={() => setDialog("reset")} />

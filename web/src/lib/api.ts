@@ -43,6 +43,9 @@ export type RiskPresetList = components["schemas"]["RiskPresetList"];
 export type TradeMinimumsView = components["schemas"]["TradeMinimumsView"];
 export type MinimumsReview = components["schemas"]["MinimumsReview"];
 export type AgentStyle = components["schemas"]["AgentStyle"];
+export type OwnershipHolds = components["schemas"]["OwnershipHolds"];
+export type OwnershipHold = components["schemas"]["OwnershipHold"];
+export type T212TickerShares = components["schemas"]["T212TickerShares"];
 export type AgentStyleChange = components["schemas"]["AgentStyleChange"];
 export type StyleLevel = components["schemas"]["StyleLevel"];
 export type RegimeText = components["schemas"]["RegimeText"];
@@ -454,6 +457,11 @@ export const api = {
   searchCrypto: (q: string) => request<Instrument[]>("GET", `/api/v1/crypto/search?q=${encodeURIComponent(q)}`),
   askCrypto: (question: string) => request<AskJob>("POST", "/api/v1/crypto/ask", { question }),
   cryptoAskJobs: () => request<AskJob[]>("GET", "/api/v1/crypto/ask"),
+  // Ownership holds (R97, D96): what cactusTrade cannot prove it opened, and on Trading 212 how
+  // each pooled ticker splits between the holder and cactusTrade. The server decides who may resolve.
+  ownershipHolds: () => request<OwnershipHolds>("GET", "/api/v1/ownership/holds"),
+  resolveOwnershipHold: (body: { positionId?: number; ticker?: string; resolution: "ours" | "holder" }) =>
+    request<OwnershipHold>("POST", "/api/v1/ownership/holds/resolve", body),
   cryptoLever: () => request<CryptoLever>("GET", "/api/v1/crypto/lever"),
   setCryptoLever: (on: boolean) => request<CryptoLever>("PUT", "/api/v1/crypto/lever", { on }),
   // The agent of every eToro account the caller can see (R23).

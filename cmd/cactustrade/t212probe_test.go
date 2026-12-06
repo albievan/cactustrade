@@ -114,6 +114,127 @@ func TestT212ProbeSendsGETsOnly(t *testing.T) {
 	}
 }
 
+// TestT212ProbeLiveRead (R65.2, R97 97.15): with --live-read the probe reads a REAL Trading
+// 212 account through the adapter's live reader: every request is a GET to the live host (none
+// to the demo host), the output says it is a live read-only account, and no key is recorded or
+// printed; --live-read takes only a real Trading 212 account with both keys.
+func TestT212ProbeLiveRead(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		reqs  []string
+		demos int
+	)
+	fixture := map[string]string{
+		"/api/v0/equity/account/summary":      "summary.json",
+		"/api/v0/equity/positions":            "positions.json",
+		"/api/v0/equity/orders":               "orders.json",
+		"/api/v0/equity/metadata/instruments": "instruments.json",
+		"/api/v0/equity/history/orders":       "history_orders_p1.json",
+	}
+	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		reqs = append(reqs, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+		name, ok := fixture[r.URL.Path]
+		if !ok || r.Method != http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("..", "..", "internal", "adapters", "trading212", "testdata", name))
+		if err != nil {
+			t.Errorf("fixture %s: %v", name, err)
+		}
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(live.Close)
+	demo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		demos++
+		mu.Unlock()
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(demo.Close)
+	ctx := context.Background()
+	acct := domain.Account{ID: "t212-invest", Name: "Invest", Mode: domain.ModeReal, Platform: domain.PlatformTrading212}
+	sec := &fakes.SecretStore{}
+	ak, uk := domain.AccountKeyNames(acct)
+	_ = sec.Put(ctx, ak, "live-key-value")
+	_ = sec.Put(ctx, uk, "live-secret-value")
+	raw := &t212Answers{}
+	c, err := trading212.New(trading212.Config{
+		DemoBaseURL: demo.URL, LiveBaseURL: live.URL, HTTP: live.Client(), Secrets: sec, Log: slog.New(slog.DiscardHandler),
+		RecordAnswer: raw.record, Sleep: func(context.Context, time.Duration) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := t212Probe(ports.WithAccount(ctx, acct), c.Live(), raw, t212ProbeOptions{ticker: "BARCl_EQ", showRaw: true, recordDir: dir, live: true}, &out); err != nil {
+		t.Fatalf("probe: %v\n%s", err, out.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reqs) != 5 || demos != 0 {
+		t.Fatalf("live requests %v, demo %d", reqs, demos)
+	}
+	for _, m := range reqs {
+		if !strings.HasPrefix(m, "GET ") {
+			t.Fatalf("a %s from the live probe", m)
+		}
+	}
+	for _, want := range []string{"LIVE (real-money) Trading 212 account, read only", "Account (GBP", "Active orders:", "Order history (BARCl_EQ"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		if bytes.Contains(b, []byte("live-key-value")) || bytes.Contains(b, []byte("live-secret-value")) {
+			t.Fatalf("%s holds a key", f)
+		}
+		if strings.HasSuffix(f, "_account_summary.json") && (bytes.Contains(b, []byte("123456")) || !bytes.Contains(b, []byte(`"id": 0`))) {
+			t.Fatalf("%s holds the account number:\n%s", f, b)
+		}
+	}
+	if strings.Contains(out.String(), "live-key-value") || len(files) != 5 {
+		t.Fatalf("output holds a key, or recorded %v", files)
+	}
+
+	// --live-read takes only a real Trading 212 account with both keys.
+	st := fakes.NewStore()
+	u := domain.User{ID: "u1", Username: "olga", Role: domain.RoleOperator}
+	if err := st.Users().Create(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []domain.Account{
+		{ID: "invest", Mode: domain.ModeReal, Platform: domain.PlatformTrading212},
+		{ID: "practice", Mode: domain.ModeDemo, Platform: domain.PlatformTrading212},
+		{ID: "etoro-real", Mode: domain.ModeReal, Platform: domain.PlatformEtoro},
+		{ID: "invest-nokeys", Mode: domain.ModeReal, Platform: domain.PlatformTrading212},
+	} {
+		a.Name, a.OwnerID = a.ID, u.ID
+		if err := st.Accounts().Create(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if a.ID != "invest-nokeys" {
+			k, s := domain.AccountKeyNames(a)
+			_ = sec.Put(ctx, k, "k")
+			_ = sec.Put(ctx, s, "s")
+		}
+	}
+	for id, want := range map[string]error{"invest": nil, "practice": domain.ErrInvalid, "etoro-real": domain.ErrInvalid, "invest-nokeys": domain.ErrCredentialsMissing} {
+		a, err := t212ProbeAccount(ctx, st.Accounts(), sec, id, true)
+		switch {
+		case want == nil && (err != nil || a.ID != id):
+			t.Errorf("%s: %v", id, err)
+		case want != nil && !errors.Is(err, want):
+			t.Errorf("%s: %v, want %v", id, err, want)
+		}
+	}
+}
+
 // TestT212ProbeAccount: only a Trading 212 practice account with both keys is read with.
 func TestT212ProbeAccount(t *testing.T) {
 	ctx := context.Background()
@@ -149,7 +270,7 @@ func TestT212ProbeAccount(t *testing.T) {
 		{"missing", domain.ErrNotFound},
 	}
 	for _, tt := range tests {
-		a, err := t212ProbeAccount(ctx, st.Accounts(), sec, tt.id)
+		a, err := t212ProbeAccount(ctx, st.Accounts(), sec, tt.id, false)
 		switch {
 		case tt.want == nil && (err != nil || a.ID != tt.id):
 			t.Errorf("%s: %v", tt.id, err)

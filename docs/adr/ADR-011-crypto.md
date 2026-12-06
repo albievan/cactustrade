@@ -1,7 +1,9 @@
 # ADR-011: Crypto on eToro
 
 **Status:** accepted 2026-12-05 (PLAN R96; the owner's decisions D87–D94). Built on demo
-accounts; real accounts wait for the owner's review of a demo crypto run (96.18, 96.19).
+accounts. Amended 2026-12-06 by D98 ("enable crypto trading on real money"; PLAN R97
+96.19a–b): real accounts may trade crypto without waiting for the demo crypto run (96.18), under
+every real-money condition.
 
 **Context.** The owner asked (2026-12-05): "before you code anything, plan how crypro can be
 added to trade". Until then cactusTrade traded shares only (`CLAUDE.md` §2.3, `domain.IsShare`).
@@ -69,9 +71,20 @@ no crypto.
 - **Store.** Migrations 00033–00040 in both dialects, one statement each: the two asset class
   columns, four instrument stop-bound columns, a re-check of every cached eligibility, and
   `crypto_watchlist`.
-- **Real money.** Refused for crypto (start and tick) until the owner has reviewed a demo crypto
-  run (96.19); then every real-money condition still applies (`RealConsentFor`, the armed gate,
-  `CACTUSTRADE_REAL_TRADING=on`, an agent started by a person, a fresh permit per entry).
+- **Real money (D98, 2026-12-05; built 2026-12-06 as 96.19a–b).** The owner's written consent
+  "enable crypto trading on real money" lifted the crypto-only refusals (start, tick, the card's
+  controls and missing list) without the demo crypto run (96.18). Every real-money condition
+  still applies to a crypto entry, each with a test that no Open is sent without it: the account
+  in `RealConsentFor`; the armed gate (typed phrase) in force; `CACTUSTRADE_REAL_TRADING=on`;
+  the **crypto agent itself** started by a person in this process (96.19a: the "started by a
+  person" mark is kept per agent kind, so the share agent's start never lets a crypto entry
+  through; a kill, a disarm, a crypto kill, a stop, a data reset and a restart clear the marks
+  they concern); a fresh entry permit per entry, taken for the crypto agent; the crypto lever on
+  and at least one coin (D92); 0 < crypto cap ≤ 20 % (the real ceiling, D93); eToro only, never
+  Trading 212; the long shape only (buy, real, x1) with the stop rules. CU3 (the position's
+  settlementTypeID after a crypto buy) and CU10 (the fee on a close) are accepted as unverified
+  risks: a crypto fill that is not the coin itself fails `Conforms`, is closed at once with an
+  exit permit and blocks the coin (fail closed). Claude never places a real order.
 - **Trading 212:** no crypto (refused everywhere; the crypto cap must be 0 there).
 
 **Consequences.**

@@ -447,7 +447,8 @@ func TestT212ReReviewUnlistedSaleIsNotAbandoned(t *testing.T) {
 
 // MAJOR: a fill Trading 212 lists far too late is never settled as gone (and then held
 // without a stop overnight): it stays open, the account takes no entries, a danger alert;
-// once listed it is protected or sold like any position.
+// the ticker is held for a person (97.10); once listed and resolved "ours" it is protected or
+// sold like any position.
 func TestT212ReReviewLateFillStaysOpen(t *testing.T) {
 	x := newT212X(t)
 	lag := &lagT212{T212Broker: x.sim, lag: 1000}
@@ -472,10 +473,27 @@ func TestT212ReReviewLateFillStaysOpen(t *testing.T) {
 	if len(intentsOf(x.sim, domain.T212Sell, domain.T212Market)) != 0 {
 		t.Fatal("sold")
 	}
-	// Trading 212 lists it: in session it has no confirmed stop, so it is sold (T212-h).
+	// R97 97.10: Trading 212 listing nothing although cactusTrade records shares reads the
+	// same as the holder selling them all by hand: the ticker is held for a person, and once
+	// it is listed nothing is sold or counted until a person says whose the shares are.
+	if hs, _ := x.store.OwnershipHolds().ListOpen(x.ctx, x.a.ID); len(hs) != 1 || hs[0].Ticker != barc {
+		t.Fatalf("holds %+v", hs)
+	}
 	lag.mu.Lock()
 	lag.lag = 0
 	lag.mu.Unlock()
+	x.clock.Advance(SupervisorInterval)
+	if _, err := x.svc.Supervise(x.ctx, x.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := x.position(t, ap.PositionID); !got.Open() || len(intentsOf(x.sim, domain.T212Sell, domain.T212Market)) != 0 {
+		t.Fatalf("decided without a person: %+v", got)
+	}
+	// The person checked Trading 212: the shares are cactusTrade's. Listed now, the position has
+	// no confirmed stop in session, so it is sold (T212-h).
+	if _, err := x.svc.ResolveOwnershipHold(x.ctx, x.owner, x.a.ID, 0, barc, domain.HoldOurs); err != nil {
+		t.Fatal(err)
+	}
 	x.clock.Advance(SupervisorInterval)
 	if _, err := x.svc.Supervise(x.ctx, x.a.ID); err != nil {
 		t.Fatal(err)

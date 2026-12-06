@@ -141,6 +141,9 @@ func (s *Service) placeT212Entry(ctx context.Context, a domain.Account, r t212En
 	if r.RequestID == "" {
 		return domain.Order{}, fmt.Errorf("t212.placeEntry: no request id (the decision must be stored first): %w", domain.ErrInvalid)
 	}
+	if why := s.t212TickerBlocked(ctx, a.ID, r.Ticker); why != "" {
+		return domain.Order{}, fmt.Errorf("t212.placeEntry: %s: %w", why, domain.ErrConflict)
+	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: r.RequestID, AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderOpen, Platform: domain.PlatformTrading212,
 		Ticker: r.Ticker, Quantity: r.Quantity, Direction: domain.Long, Instrument: r.Instrument, Amount: r.Amount,
@@ -541,14 +544,61 @@ func (s *Service) placeT212Stop(ctx context.Context, a domain.Account, ap domain
 	if ap = cur; !ap.Open() || ap.Unsold() <= 0 {
 		return domain.Order{}, fmt.Errorf("t212.placeStop: nothing of position %d is left to protect: %w", ap.PositionID, domain.ErrConflict)
 	}
+	if why := s.t212TickerBlocked(ctx, a.ID, ap.Ticker); why != "" && !s.t212TickerOpenHold(ctx, a.ID, ap.Ticker) {
+		// The ticker is the holder's (or its hold cannot be read): no stop of ours there.
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrConflict)
+	}
 	// Trading 212 may list a fresh fill late: a stop above what it shows available would be
 	// refused, so it waits (bounded) until the fill is listed (review B2).
 	s.t212AwaitListed(ctx, a, ap)
-	// The stop covers only what cactusTrade bought and has not sold yet (D44): never the
-	// owner's own shares in the ticker.
+	// The stop covers only what is left of cactusTrade's shares (D44, R97-c): never the
+	// holder's own shares in the ticker, also after a hand sale.
+	step := domain.T212QuantityStep(s.t212Fractional(ctx, a))
+	acct, err := s.d.T212.Account(ctx)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: reading the positions (nothing sent): %w", err)
+	}
+	rd, err := s.t212Read(ctx, a, acct)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %w (nothing sent)", err)
+	}
+	limit, l, err := s.t212CapFor(ctx, a, rd, ap, 0, step)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %w (nothing sent)", err)
+	}
+	if limit <= 0 && l.Ours(t212Recorded(rd.ours, ap.Ticker)) == 0 && s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
+		return domain.Order{}, fmt.Errorf("t212.placeStop: the holder's hand sales took cactusTrade's shares in %s: released: %w", ap.Ticker, domain.ErrConflict)
+	}
+	// The stop must cover everything that is cactusTrade's here (CLAUDE.md §2.3: every
+	// position of ours carries a confirmed stop or is sold): one that could cover less (too
+	// little available, or not listed yet) is a stop failure, never a smaller stop (second
+	// review of R97, BLOCKER 2).
+	need := s.t212Need(a, rd, l, ap, step)
+	label := s.t212Label(ctx, ap.Instrument, ap.Ticker)
+	if need <= 0 {
+		why := fmt.Sprintf("nothing of position %d is surely cactusTrade's now (cactusTrade records %s unsold; the holder keeps %s)", ap.PositionID, ap.Unsold(), l.Holder)
+		s.warnOnce(ctx, a, domain.Order{RequestID: "no-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_none",
+			"No stop placed for "+label, why+": no stop is placed until a reading or a person decides whose the shares are (Ownership holds)")
+		return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrConflict)
+	}
+	qty := need
+	if limit < need {
+		pos, _ := acct.Position(ap.Ticker)
+		why := fmt.Sprintf("a stop could cover only %s of the %s of cactusTrade's (Trading 212 holds %s, %s available)", max(limit, 0), need, pos.Quantity, pos.QuantityAvailable)
+		if ok, _ := s.t212InSession(ctx, ap.Instrument, s.d.Clock.Now()); ok || limit <= 0 {
+			// In session: sold as far as it can be, the instrument blocked (never a partial stop).
+			s.t212StopFailed(ctx, a, ap, why)
+			return domain.Order{}, fmt.Errorf("t212.placeStop: %s: %w", why, domain.ErrUnavailable)
+		}
+		// Out of session nothing can be sold: the stop covers what it can until the open, when
+		// it is placed again in full or the position sold (third review).
+		qty = limit
+		s.warnOnce(ctx, a, domain.Order{RequestID: "short-stop-" + strconv.FormatInt(ap.PositionID, 10)}, "order.stop_short",
+			"Stop of "+label+" does not cover all of cactusTrade's shares", why+": placed again in full or sold at the next open")
+	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderStop, Platform: domain.PlatformTrading212,
-		Ticker: ap.Ticker, Quantity: ap.Unsold() - ap.Unsold()%domain.T212QuantityStep(s.t212Fractional(ctx, a)), Direction: domain.Long, Instrument: ap.Instrument,
+		Ticker: ap.Ticker, Quantity: qty, Direction: domain.Long, Instrument: ap.Instrument,
 		StopLoss: domain.T212StopPrice(stop), PositionID: ap.PositionID,
 	}, s.d.Clock.Now().UTC())
 	if err != nil {
@@ -569,7 +619,12 @@ func (s *Service) placeT212Stop(ctx context.Context, a domain.Account, ap domain
 		o, _ = s.move(ctx, o, domain.OrderAbandoned, fmt.Sprintf("%s already rests in sell orders of ours: not sent", resting), nil)
 		return o, fmt.Errorf("t212.placeStop: a sell of ours already rests on %s: %w", ap.Ticker, domain.ErrConflict)
 	}
-	intent, err := domain.T212IntentFor(o, ap.Unsold()-resting, s.t212Fractional(ctx, a))
+	capped, _, err := s.t212CapFor(ctx, a, rd, ap, resting, 0)
+	if err != nil {
+		o, _ = s.move(ctx, o, domain.OrderAbandoned, "the holder ledger could not be read: not sent", nil)
+		return o, fmt.Errorf("t212.placeStop: %w", err)
+	}
+	intent, err := domain.T212IntentFor(o, capped, s.t212Fractional(ctx, a))
 	if err != nil {
 		o, _ = s.move(ctx, o, domain.OrderAbandoned, "no valid intent: not sent", nil)
 		s.t212StopFailed(ctx, a, ap, "no valid stop: "+err.Error())
@@ -716,6 +771,9 @@ func (s *Service) t212StopHit(ctx context.Context, a domain.Account, stop domain
 	if err != nil || !ap.Open() {
 		return
 	}
+	if ap.Unsold() > 0 && s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
+		return // the rest was taken by the holder's hand sales (R97-c)
+	}
 	if ap.Unsold() > 0 {
 		s.orderEvent(ctx, a, domain.Long, "position.stop_partial", domain.SeverityWarning, "Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" sold only part of it",
 			fmt.Sprintf("%s sold at %s by the stop at %s; %s of the %s cactusTrade bought is left and is sold", bo.FilledQuantity, bo.FillPrice, stop.StopLoss, ap.Unsold(), ap.Quantity))
@@ -824,6 +882,10 @@ func (s *Service) closeT212Position(ctx context.Context, a domain.Account, ap do
 	default:
 		ap = cur
 	}
+	if why := s.t212TickerBlocked(ctx, a.ID, ap.Ticker); why != "" && !s.t212TickerOpenHold(ctx, a.ID, ap.Ticker) {
+		// The ticker is the holder's (or its hold cannot be read): nothing of it is sold.
+		return domain.Order{}, fmt.Errorf("t212.closePosition: %s: %w", why, domain.ErrUnavailable)
+	}
 	label := s.t212Label(ctx, ap.Instrument, ap.Ticker)
 	if ap.CloseRequestID != "" {
 		prev, err := s.d.Store.Orders().Get(ctx, ap.CloseRequestID)
@@ -911,7 +973,13 @@ func (s *Service) closeT212Position(ctx context.Context, a domain.Account, ap do
 	if !held || pos.Quantity <= 0 {
 		// A fresh fill may not be listed yet (review B2), and a fill Trading 212 lists late is
 		// never settled as gone (re-review 2026-11-28): only a recorded stop or sale fill, or the
-		// owner, closes it. Nothing is sold meanwhile.
+		// owner, closes it. Nothing is sold meanwhile. The holder ledger sees the empty listing
+		// (97.10: it bounds cactusTrade's shares there, or holds the ticker for a person).
+		if rd, rerr := s.t212Read(ctx, a, acct); rerr == nil {
+			if _, _, oerr := s.t212ObserveTicker(ctx, a, rd, ap.Ticker); oerr != nil {
+				s.d.Log.WarnContext(ctx, "observing an unlisted ticker failed", "account", a.ID, "ticker", ap.Ticker, "err", oerr)
+			}
+		}
 		if acct.AsOf.Sub(ap.OpenedAt) < fillVisibleAfter {
 			return domain.Order{}, fmt.Errorf("t212.closePosition: %s: %w: %w", ap.Ticker, errT212NotListedYet, domain.ErrUnavailable)
 		}
@@ -927,14 +995,26 @@ func (s *Service) closeT212Position(ctx context.Context, a domain.Account, ap do
 		return domain.Order{}, fmt.Errorf("t212.closePosition: reading our resting sells: %w", err)
 	}
 	// What cactusTrade bought and has not sold yet (a partly filled sale or stop is in Sold),
-	// capped by what Trading 212 makes available, net of what our resting sells (a stop not
-	// confirmed gone, a sale in flight) may still sell: never the owner's shares, never the
-	// same shares twice (D44).
-	sellable := domain.T212Sellable(ap.Quantity, ap.Sold, pos.QuantityAvailable, resting, 0)
-	qty := domain.T212Sellable(ap.Quantity, ap.Sold, pos.QuantityAvailable, resting, domain.T212QuantityStep(frac))
+	// less what the holder's hand sales took, capped by Trading 212's quantity less the
+	// holder's shares and by what it makes available, net of what our resting sells (a stop
+	// not confirmed gone, a sale in flight) may still sell: never the holder's shares, never
+	// the same shares twice (D44, R97-c). The ticker's ledger is observed on this reading.
+	rd, err := s.t212Read(ctx, a, acct)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("t212.closePosition: %w", err)
+	}
+	sellable, l, err := s.t212CapFor(ctx, a, rd, ap, resting, 0)
+	if err != nil {
+		return domain.Order{}, fmt.Errorf("t212.closePosition: %w: %w", err, domain.ErrUnavailable)
+	}
+	qty := sellable - sellable%domain.T212QuantityStep(frac)
+	if qty <= 0 && resting == 0 && l.Ours(t212Recorded(rd.ours, ap.Ticker)) == 0 && s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
+		return domain.Order{}, nil // the holder's hand sales took what was cactusTrade's: nothing to sell
+	}
 	if qty <= 0 {
 		s.warnOnce(ctx, a, domain.Order{RequestID: "position-" + strconv.FormatInt(ap.PositionID, 10)}, "order.nothing_to_sell",
-			"Nothing of "+label+" is available to sell", fmt.Sprintf("Trading 212 holds %s, %s available for trading; cactusTrade bought %s and sold %s", pos.Quantity, pos.QuantityAvailable, ap.Quantity, ap.Sold))
+			"Nothing of "+label+" is available to sell", fmt.Sprintf("Trading 212 holds %s, %s available for trading; cactusTrade bought %s and sold %s; the holder keeps %s",
+				pos.Quantity, pos.QuantityAvailable, ap.Quantity, ap.Sold, l.Holder))
 		return domain.Order{}, fmt.Errorf("t212.closePosition: nothing available to sell: %w", domain.ErrUnavailable)
 	}
 	o, err := domain.NewOrder(domain.Order{
@@ -1020,6 +1100,9 @@ func (s *Service) applyT212Sell(ctx context.Context, a domain.Account, o domain.
 			s.markClosed(ctx, a, ap, fmt.Sprintf("sold %s at %s — %s", bo.FilledQuantity, bo.FillPrice, o.Reason))
 			return n, nil
 		}
+		if s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
+			return n, nil // the rest was taken by the holder's hand sales (R97-c)
+		}
 		s.orderEvent(ctx, a, domain.Long, "order.partial_close", domain.SeverityWarning, "Sale of "+label+" only partly filled",
 			fmt.Sprintf("%s sold; %s of the %s cactusTrade bought is sold again (never more). Request %s", bo.FilledQuantity, ap.Unsold(), ap.Quantity, o.RequestID))
 		return n, nil
@@ -1096,6 +1179,23 @@ func (s *Service) cancelT212(ctx context.Context, a domain.Account, target domai
 	}
 	if target.AccountID != a.ID || target.EtoroOrderID <= 0 || target.OnPlatform() != domain.PlatformTrading212 {
 		return domain.Order{}, domain.Invalid("target", "only an order of ours with a Trading 212 id can be cancelled")
+	}
+	// D96 (97.9): the target is the Trading 212 id cactusTrade stored on its own order; it is
+	// cancelled unless Trading 212 lists it as placed from somewhere else than the API (the
+	// account holder's) or in another ticker — never one the account holder placed. A missing
+	// initiatedFrom (unverified, R65.3) does not block a cancel of our own stored order (second
+	// review, minor 3). One it does not list as active cannot be cancelled anyway (the cancel
+	// answers 404); a failed read cancels nothing.
+	switch bo, err := s.d.T212.Order(ctx, target.EtoroOrderID); {
+	case err == nil && ((bo.InitiatedFrom != "" && bo.InitiatedFrom != domain.T212InitiatedFromAPI) || (bo.Ticker != "" && bo.Ticker != target.Ticker)):
+		s.d.Log.ErrorContext(ctx, "cancel refused: the Trading 212 order is not ours", "account", a.ID, "request", target.RequestID, "order", target.EtoroOrderID, "initiatedFrom", bo.InitiatedFrom)
+		if s.rt.firstWarning("order.foreign", target.RequestID) {
+			s.orderEvent(ctx, a, domain.Long, "order.foreign", domain.SeverityDanger, "Cancel refused: Trading 212 order "+strconv.FormatInt(target.EtoroOrderID, 10)+" is not cactusTrade's",
+				fmt.Sprintf("it was placed from %q in %s, not through the API in %s: cactusTrade never cancels an order of the account holder's. Request %s", bo.InitiatedFrom, bo.Ticker, target.Ticker, target.RequestID))
+		}
+		return domain.Order{}, fmt.Errorf("t212.cancel: Trading 212 order %d is not one of ours: %w", target.EtoroOrderID, domain.ErrConflict)
+	case err != nil && !errors.Is(err, domain.ErrNotFound):
+		return domain.Order{}, fmt.Errorf("t212.cancel: reading Trading 212 order %d (nothing cancelled): %w", target.EtoroOrderID, err)
 	}
 	o, err := domain.NewOrder(domain.Order{
 		RequestID: s.d.Random.ID(), AccountID: a.ID, Mode: a.Mode, Kind: domain.OrderCancel, Platform: domain.PlatformTrading212,
@@ -1346,6 +1446,12 @@ func (s *Service) ResolveT212Order(ctx context.Context, p Principal, requestID s
 		return domain.Order{}, domain.Invalid("brokerOrderId", "Trading 212 lists no such order for "+o.Ticker)
 	case bo.Ticker != o.Ticker || bo.Side != side || bo.Type != typ || bo.Quantity != o.Quantity:
 		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order has another ticker, side, type or quantity")
+	case bo.InitiatedFrom != domain.T212InitiatedFromAPI:
+		// D96 (97.9): an order the account holder placed (app, web) is never taken for ours.
+		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order was not sent through the API (it is the account holder's)")
+	case bo.CreatedAt.Before(o.SentAt.Add(-domain.T212MatchBefore)) || bo.CreatedAt.After(o.SentAt.Add(domain.T212MatchAfter)):
+		return domain.Order{}, domain.Invalid("brokerOrderId", fmt.Sprintf("that Trading 212 order was created %s, outside %s before to %s after our order was sent",
+			bo.CreatedAt.UTC().Format(time.RFC3339), domain.T212MatchBefore, domain.T212MatchAfter))
 	case slices.Contains(claimed, bo.ID):
 		return domain.Order{}, domain.Invalid("brokerOrderId", "that Trading 212 order is already another order of ours")
 	}

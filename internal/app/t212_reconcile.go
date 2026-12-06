@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -23,8 +24,12 @@ func (s *Service) t212Reconcile(ctx context.Context, a domain.Account) (Reconcil
 		return s.setReconciled(ctx, a, false, "the Trading 212 client is not configured"), nil
 	}
 	bctx := ports.WithAccount(ctx, a)
-	if _, err := s.d.T212.Account(bctx); err != nil {
+	first, err := s.d.T212.Account(bctx)
+	if err != nil {
 		return s.setReconciled(ctx, a, false, "reading the Trading 212 account failed: "+err.Error()), fmt.Errorf("app.Reconcile: %w", err)
+	}
+	if p := s.t212OneAccount(ctx, a, first.Number); p != "" {
+		return s.setReconciled(ctx, a, false, p), nil
 	}
 	orders, err := s.d.Store.Orders().ListOpen(ctx, a.ID)
 	if err != nil {
@@ -67,11 +72,61 @@ func (s *Service) t212Reconcile(ctx context.Context, a domain.Account) (Reconcil
 		return s.setReconciled(ctx, a, false, "reading the open orders failed: "+err.Error()), fmt.Errorf("app.Reconcile: %w", err)
 	}
 	problems = append(problems, s.t212MatchPositions(ctx, a, acct, open)...)
+	// The holder ledger (R97 97.8) on this reading: the open orders were read after the
+	// positions. A ticker hold blocks only buys in its ticker, not the account.
+	if rd := (t212Reading{acct: acct, open: open}); s.t212Records(ctx, a.ID, &rd) != nil {
+		problems = append(problems, "holder ledger: reading our records failed")
+	} else {
+		problems = append(problems, s.t212LedgerUpkeepWith(ctx, a, rd)...)
+	}
 	problems = append(problems, s.t212CancelOrphanStops(ctx, a, open)...)
 	if len(problems) > 0 {
 		return s.setReconciled(ctx, a, false, strings.Join(problems, "; ")), nil
 	}
 	return s.setReconciled(ctx, a, true, ""), nil
+}
+
+// t212OneAccount says why the account may not trade because another cactusTrade account is
+// linked to the same Trading 212 account ("" = none; R97 97.9): two would each take the
+// other's shares for the holder's and sell on each other's reads. Both are refused (each finds
+// the other on its own reconciliation) until one is removed or gets other keys; their exits
+// still run. An account number Trading 212 does not give is refused too (fail closed).
+func (s *Service) t212OneAccount(ctx context.Context, a domain.Account, number int64) string {
+	if number <= 0 {
+		return "Trading 212 gave no account number: one cactusTrade account per Trading 212 account cannot be checked"
+	}
+	s.rt.mu.Lock()
+	if s.rt.t212Numbers == nil {
+		s.rt.t212Numbers = map[string]int64{}
+	}
+	s.rt.t212Numbers[a.ID] = number
+	var others []string
+	for id, n := range s.rt.t212Numbers {
+		if id != a.ID && n == number {
+			others = append(others, id)
+		}
+	}
+	s.rt.mu.Unlock()
+	slices.Sort(others)
+	for _, id := range others {
+		other, err := s.d.Store.Accounts().Get(ctx, id)
+		if errors.Is(err, domain.ErrNotFound) || (err == nil && other.OnPlatform() != domain.PlatformTrading212) {
+			s.rt.mu.Lock()
+			delete(s.rt.t212Numbers, id) // removed meanwhile
+			s.rt.mu.Unlock()
+			continue
+		}
+		name := id
+		if err == nil {
+			name = other.Name
+		}
+		why := fmt.Sprintf("this Trading 212 account (%d) is also linked to the cactusTrade account %q: one cactusTrade account per Trading 212 account, so neither trades until one is removed or gets other keys", number, name)
+		if s.rt.firstWarning("t212.duplicate", a.ID+"|"+id) {
+			s.orderEvent(ctx, a, domain.Long, "account.duplicate", domain.SeverityDanger, "Trading 212 account linked twice", why)
+		}
+		return why
+	}
+	return ""
 }
 
 // t212MatchPositions reports our positions the account does not list (never settled as gone:

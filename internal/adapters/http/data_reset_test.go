@@ -21,7 +21,7 @@ func TestDataResetEndpoints(t *testing.T) {
 		t.Fatalf("recipients %d %v", code, m)
 	}
 	var pv DataResetPreview
-	if code := x.getJSON("/api/v1/system/data-reset", &pv); code != 200 || !pv.CanReset || len(pv.Checks) != 8 ||
+	if code := x.getJSON("/api/v1/system/data-reset", &pv); code != 200 || !pv.CanReset || len(pv.Checks) != 9 ||
 		pv.Phrase != "DELETE ALL TRADING DATA" || !pv.BackupReady || pv.BackupFolder == nil {
 		t.Fatalf("preview %d %+v", code, pv)
 	}

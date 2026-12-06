@@ -61,15 +61,14 @@ func (r *runtimeState) storeATR(id domain.InstrumentID, day domain.RiskDate, atr
 }
 
 // cryptoTickGate says why the account's crypto agent may not enter now ("" = it may): an
-// eToro demo account (real crypto waits for 96.19), everything agentGateKind checks for the
-// crypto agent (the account's kill switch included), no crypto kill and the lever on. Any read
-// error refuses (CLAUDE.md §2.6).
+// eToro account (never Trading 212), everything agentGateKind checks for the crypto agent (the
+// account's kill switch included; on a real-money account, since D98, realEntryBlocked silent
+// and the crypto agent itself started by a person in this process), no crypto kill and the
+// lever on. Each real entry still takes a fresh permit for the crypto agent (decide,
+// placeEntry). Any read error refuses (CLAUDE.md §2.6).
 func (s *Service) cryptoTickGate(ctx context.Context, a domain.Account) string {
-	switch {
-	case a.OnPlatform() == domain.PlatformTrading212:
+	if a.OnPlatform() == domain.PlatformTrading212 {
 		return msgCryptoT212
-	case a.Mode != domain.ModeDemo:
-		return msgCryptoRealWait
 	}
 	if why := s.agentGateKind(ctx, a, domain.AgentCrypto); why != "" {
 		return why

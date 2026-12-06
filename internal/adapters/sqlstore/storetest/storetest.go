@@ -1037,5 +1037,7 @@ func Run(t *testing.T, s ports.Store) {
 	runKnowledge(t, s, admin.ID, t0)
 	runKnowledgeNotes(t, s, t0)
 	runCrypto(t, s, admin.ID, t0)
+	runOwnership(t, s, admin.ID, t0)
+	runT212Ledgers(t, s, admin.ID, t0)
 	runReset(t, s, admin.ID, t0)
 }

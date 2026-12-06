@@ -230,6 +230,10 @@ func (s *Service) t212Consider(ctx, pctx context.Context, a domain.Account, l do
 		it.fail(StepSession, "Trading 212 already holds %s", m.Ticker)
 		return ""
 	}
+	if why := s.t212TickerBlocked(ctx, a.ID, m.Ticker); why != "" {
+		it.fail(StepSession, "%s", why) // R97 97.8: a held ticker takes no buy
+		return ""
+	}
 	bars, err := s.d.Market.Candles(pctx, in.ID, AgentBarInterval, agentBars)
 	if err != nil {
 		it.fail(StepCandles, "no price history from the eToro price source: %v", err)
@@ -353,6 +357,10 @@ func (s *Service) t212Decide(ctx, pctx context.Context, a domain.Account, l doma
 	if _, held := acct.Position(m.Ticker); held {
 		// T212-i on the fresh figures too (review c): the owner may have bought it meanwhile.
 		it.fail(StepPrices, "Trading 212 now holds %s", m.Ticker)
+		return reject(domain.DecisionRejectedRisk)
+	}
+	if why := s.t212TickerBlocked(ctx, a.ID, m.Ticker); why != "" {
+		it.fail(StepPrices, "%s", why)
 		return reject(domain.DecisionRejectedRisk)
 	}
 	fresh, err := s.t212Portfolio(ctx, a, acct)

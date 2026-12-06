@@ -151,17 +151,14 @@ func (cv *conv) toOrder(w orderWire) domain.BrokerOrder {
 	return o
 }
 
-// Account reads the account summary and its positions.
-func (c *Client) Account(ctx context.Context) (domain.T212Account, error) {
-	if _, err := practice(ctx); err != nil {
-		return domain.T212Account{}, err
-	}
+// readAccount reads the account summary and its positions.
+func (c *Client) readAccount(ctx context.Context) (domain.T212Account, error) {
 	h, pos, err := c.holdings(ctx)
 	if err != nil {
 		return domain.T212Account{}, err
 	}
 	a := domain.T212Account{
-		Currency: h.Currency, AvailableToTrade: h.Cash, Invested: h.Invested, Equity: h.Equity, AsOf: h.AsOf,
+		Number: h.number, Currency: h.Currency, AvailableToTrade: h.Cash, Invested: h.Invested, Equity: h.Equity, AsOf: h.AsOf,
 		ReservedForOrders: h.reserved,
 	}
 	var cv conv
@@ -182,11 +179,8 @@ func (c *Client) Account(ctx context.Context) (domain.T212Account, error) {
 	return a, nil
 }
 
-// Instruments reads Trading 212's whole instrument catalogue.
-func (c *Client) Instruments(ctx context.Context) ([]domain.T212Instrument, error) {
-	if _, err := practice(ctx); err != nil {
-		return nil, err
-	}
+// readInstruments reads Trading 212's whole instrument catalogue.
+func (c *Client) readInstruments(ctx context.Context) ([]domain.T212Instrument, error) {
 	var ws []instrumentWire
 	if err := c.read(ctx, request{op: OpInstruments}, &ws); err != nil {
 		return nil, err
@@ -210,11 +204,8 @@ func (c *Client) Instruments(ctx context.Context) ([]domain.T212Instrument, erro
 	return out, nil
 }
 
-// OpenOrders lists the account's active orders.
-func (c *Client) OpenOrders(ctx context.Context) ([]domain.BrokerOrder, error) {
-	if _, err := practice(ctx); err != nil {
-		return nil, err
-	}
+// readOpenOrders lists the account's active orders.
+func (c *Client) readOpenOrders(ctx context.Context) ([]domain.BrokerOrder, error) {
 	var ws []orderWire
 	if err := c.read(ctx, request{op: OpOrders}, &ws); err != nil {
 		return nil, err
@@ -250,13 +241,10 @@ func (c *Client) Order(ctx context.Context, id int64) (domain.BrokerOrder, error
 	return o, nil
 }
 
-// History reads one page of the order history with fills, newest first. cursor is "" for the
+// readHistory reads one page of the order history with fills, newest first. cursor is "" for the
 // first page, else the previous page's Next: Trading 212's nextPagePath, used verbatim, which
 // must be the allowlisted history path.
-func (c *Client) History(ctx context.Context, ticker, cursor string) (domain.T212HistoryPage, error) {
-	if _, err := practice(ctx); err != nil {
-		return domain.T212HistoryPage{}, err
-	}
+func (c *Client) readHistory(ctx context.Context, ticker, cursor string) (domain.T212HistoryPage, error) {
 	r := request{op: OpOrderHistory}
 	if cursor == "" {
 		r.query = url.Values{"limit": {"50"}}
@@ -449,4 +437,36 @@ func errMutation(op Op, status int, cause error) error {
 		return fmt.Errorf("trading212 %s: HTTP %d: %w", op, status, domain.ErrOutcomeUnknown)
 	}
 	return fmt.Errorf("trading212 %s: %w: %w", op, domain.ErrOutcomeUnknown, cause)
+}
+
+// Account reads the account summary and its positions (practice accounts only).
+func (c *Client) Account(ctx context.Context) (domain.T212Account, error) {
+	if _, err := practice(ctx); err != nil {
+		return domain.T212Account{}, err
+	}
+	return c.readAccount(ctx)
+}
+
+// Instruments reads Trading 212's whole instrument catalogue (practice accounts only).
+func (c *Client) Instruments(ctx context.Context) ([]domain.T212Instrument, error) {
+	if _, err := practice(ctx); err != nil {
+		return nil, err
+	}
+	return c.readInstruments(ctx)
+}
+
+// OpenOrders lists the account's active orders (practice accounts only).
+func (c *Client) OpenOrders(ctx context.Context) ([]domain.BrokerOrder, error) {
+	if _, err := practice(ctx); err != nil {
+		return nil, err
+	}
+	return c.readOpenOrders(ctx)
+}
+
+// History reads one page of the order history (practice accounts only; readHistory).
+func (c *Client) History(ctx context.Context, ticker, cursor string) (domain.T212HistoryPage, error) {
+	if _, err := practice(ctx); err != nil {
+		return domain.T212HistoryPage{}, err
+	}
+	return c.readHistory(ctx, ticker, cursor)
 }

@@ -128,7 +128,7 @@ func TestRealRefusalApp(t *testing.T) {
 					t.Fatalf("S5 placeEntry %s = %v", d, err)
 				}
 			}
-			if _, err := ae.svc.mayOpen(ctx, real); !errors.Is(err, domain.ErrRealModeGated) {
+			if _, err := ae.svc.mayOpen(ctx, real, domain.AssetShare); !errors.Is(err, domain.ErrRealModeGated) {
 				t.Fatalf("S5 mayOpen = %v", err)
 			}
 			// S10: the controls are gated, with the reason.

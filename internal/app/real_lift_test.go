@@ -22,6 +22,9 @@ func realPosition(t *testing.T, x *execEnv, a domain.Account, id int64) domain.A
 	if err := x.store.AgentPositions().Add(x.ctx, ap); err != nil {
 		t.Fatal(err)
 	}
+	// Its open order is not stored: the account is taken as proved again in this process (as
+	// after a start-up reconciliation), so the close guard does not wait for the re-proof.
+	x.svc.rt.setReproved(a.ID)
 	x.b.Positions = append(x.b.Positions, domain.Position{
 		ID: id, Instrument: instNYSE, Amount: 100_00, Units: 1_000_000, OpenRate: 100_000_000, Long: true, RealAsset: true, Leverage: 1,
 		StopLossRate: 97_000_000,
@@ -350,7 +353,7 @@ func TestRealAgentStoredRunningDoesNotTrade(t *testing.T) {
 	if err != nil || tr.Entries != 0 || !strings.Contains(tr.Skipped, "OD26") || len(rec.opens) != 0 {
 		t.Fatalf("stored running, not started here: %+v %v (%d opens)", tr, err, len(rec.opens))
 	}
-	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
+	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, domain.AgentShares, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
 		t.Fatalf("a permit without a start: %v", err)
 	}
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, g.real.ID); err != nil {
@@ -376,7 +379,7 @@ func TestRealOnlyConsentedAccounts(t *testing.T) {
 	if why := ae.svc.realEntryBlocked(ae.ctx, g.real); !strings.Contains(why, "consent") {
 		t.Fatalf("entry not blocked without consent: %q", why)
 	}
-	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
+	if _, err := ae.svc.realEntryPermit(ae.ctx, g.real, domain.AgentShares, ae.clock.Now()); !errors.Is(err, domain.ErrNoRealPermit) {
 		t.Fatalf("a permit without consent: %v", err)
 	}
 	if _, err := ae.svc.StartAgent(ae.ctx, ae.admin, g.real.ID); err == nil {

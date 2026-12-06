@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/albievan/cactustrade/internal/domain"
+	"github.com/albievan/cactustrade/internal/ports"
 )
 
 // Agent control (PLAN 4.11): start, pause, stop, the kill switch and its reset, and the
@@ -62,8 +63,8 @@ func (s *Service) StartAgent(ctx context.Context, p Principal, accountID string)
 // StartAgentKind starts the account's agent of kind k (D94) under StartAgent's rules. The
 // crypto agent needs, besides everything the share agent needs: an eToro account (never
 // Trading 212), the account's crypto lever on, at least one coin on its crypto watchlist and
-// a crypto cap above 0 (D92, D93), and its own kill reset; a real-money account is refused
-// until the owner's demo review (96.19). Audited, with an event.
+// a crypto cap above 0 (D92, D93), and its own kill reset. On a real-money account a person's
+// start marks only that kind's agent as started here (96.19a). Audited, with an event.
 func (s *Service) StartAgentKind(ctx context.Context, p Principal, accountID string, k domain.AgentKind) (AgentStatus, error) {
 	if !k.Valid() {
 		return AgentStatus{}, domain.Invalid("kind", "shares or crypto")
@@ -414,6 +415,18 @@ func (s *Service) flatten(ctx context.Context, a domain.Account, exit domain.Exi
 		}
 		rep.Closing++
 	}
+	if exit == domain.ExitKilled && only == "" {
+		// D99: the kill switch also closes the shorts under an open ownership hold (never one
+		// resolved as the holder's); the force close and the crypto kill do not.
+		pf, err := s.d.Broker.Portfolio(ports.WithAccount(ctx, a))
+		if err != nil {
+			rep.Errors = append(rep.Errors, "reading the portfolio for the held shorts: "+err.Error())
+			return
+		}
+		n, problems := s.closeSuspectShorts(ctx, a, pf, true, s.d.Clock.Now(), s.riskLimitsFor(ctx, a))
+		rep.Closing += n
+		rep.Errors = append(rep.Errors, problems...)
+	}
 }
 
 // truncate cuts s to at most n bytes on a rune boundary.
@@ -464,6 +477,7 @@ func (s *Service) ResetKill(ctx context.Context, p Principal, accountID, confirm
 	if err := s.resetKillable(ctx, v.ID); err != nil {
 		return AgentStatus{}, err
 	}
+	s.rt.clearRealStarts(v.ID) // both agents come back stopped: a person starts each again (96.19a)
 	// The crypto agent comes back stopped too (D94; review 2026-12-05, major 1): a crypto state
 	// left running by a kill that could not read it never trades again after the reset. When
 	// it cannot be confirmed, nothing is reset (fail closed); a killed crypto agent stays killed.

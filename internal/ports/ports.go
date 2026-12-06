@@ -508,6 +508,47 @@ type InstrumentMatches interface {
 	Delete(ctx context.Context, accountID string, id domain.InstrumentID) error // ErrNotFound
 }
 
+// OwnershipHolds stores, per account, the positions (eToro) and tickers (Trading 212) whose
+// ownership cactusTrade cannot prove (PLAN R97, D96): never adopted, closed or changed; an
+// open hold stops new entries until a person resolves it. A hold goes with its account and is
+// kept by a data reset.
+type OwnershipHolds interface {
+	// Add stores a new open hold (domain.OwnershipHold.Validate): ErrConflict when its subject
+	// (account, position id, ticker) already has one, open or resolved; ErrNotFound when the
+	// account does not exist; ErrInvalid when it is invalid or not open.
+	Add(ctx context.Context, h domain.OwnershipHold) error
+	// Get returns the hold of a subject (position id 0 for a ticker, ticker "" for a
+	// position); ErrNotFound when there is none.
+	Get(ctx context.Context, accountID string, positionID int64, ticker string) (domain.OwnershipHold, error)
+	// Resolve stores h's resolution (Resolution, ResolvedBy, ResolvedAt; nothing else) only
+	// while the stored hold is still open: ErrConflict when it was already resolved,
+	// ErrNotFound when there is none, ErrInvalid when h is invalid or not resolved.
+	Resolve(ctx context.Context, h domain.OwnershipHold) error
+	// Reopen stores h (open, with its reason and creation time) over the stored hold of its
+	// subject, only while that one is a Trading 212 ticker hold resolved "ours" (a pooled
+	// ticker can become undecidable again; "holder" is permanent, R97 97.8): ErrConflict
+	// otherwise, ErrNotFound when there is none, ErrInvalid when h is invalid or not open.
+	Reopen(ctx context.Context, h domain.OwnershipHold) error
+	// List returns the account's holds, open and resolved, oldest first.
+	List(ctx context.Context, accountID string) ([]domain.OwnershipHold, error)
+	// ListOpen returns the account's open holds, oldest first.
+	ListOpen(ctx context.Context, accountID string) ([]domain.OwnershipHold, error)
+}
+
+// T212Ledgers stores the Trading 212 holder ledger per account and ticker (PLAN R97 97.7,
+// D96): the account holder's shares and the shares of cactusTrade's the holder's hand sales
+// took (domain.T212TickerLedger). A ledger goes with its account and is kept by a data reset.
+type T212Ledgers interface {
+	// Get returns the ledger of a ticker; ErrNotFound when none is stored (it reads as zero).
+	Get(ctx context.Context, accountID, ticker string) (domain.T212TickerLedger, error)
+	// Save stores l only while the stored version is still l.Version (0: none stored yet) and
+	// returns it with its new version: ErrConflict when another save came first, ErrNotFound
+	// when the account does not exist, ErrInvalid when l is invalid.
+	Save(ctx context.Context, l domain.T212TickerLedger) (domain.T212TickerLedger, error)
+	// List returns the account's ledgers by ticker.
+	List(ctx context.Context, accountID string) ([]domain.T212TickerLedger, error)
+}
+
 // ResetSpec is what a data reset wipes (PLAN R49): At is the reset's time (data_reset.at and
 // every account's history.since.<id>, OD38); WipeWatchlists also empties the watchlists (the
 // share and the crypto ones) and their signals; AccountIDs are the accounts whose
@@ -564,6 +605,10 @@ type Store interface {
 	StatementSchedules() StatementSchedules
 	T212Instruments() T212Instruments
 	InstrumentMatches() InstrumentMatches
+	// OwnershipHolds are the positions and tickers whose ownership is not proved (PLAN R97).
+	OwnershipHolds() OwnershipHolds
+	// T212Ledgers are the Trading 212 holder ledgers (PLAN R97 97.7).
+	T212Ledgers() T212Ledgers
 	// Knowledge stores what each account learnt after the close (PLAN R85).
 	Knowledge() KnowledgeRepo
 	// DataReset wipes all trading data (PLAN R49).

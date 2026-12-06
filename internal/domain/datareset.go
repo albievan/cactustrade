@@ -58,7 +58,11 @@ const (
 	CheckResetPositions    = "reset_no_open_position"
 	CheckResetOrders       = "reset_no_open_order"
 	CheckResetRecentOrders = "reset_no_recent_order"
-	CheckResetBackup       = "reset_backup_ready"
+	// CheckResetHolds: no ownership hold is open (R97-d): a hold names a position whose
+	// owner a person has not decided yet, and the orders that make it a suspect would be
+	// wiped.
+	CheckResetHolds  = "reset_no_ownership_hold"
+	CheckResetBackup = "reset_backup_ready"
 )
 
 // ResetAccountFacts is one account as the data reset sees it.
@@ -73,6 +77,8 @@ type ResetAccountFacts struct {
 	// are not final, RecentOrders its orders created less than DataResetQuiet ago (every
 	// platform: Trading 212's orders live in the same tables).
 	OpenPositions, OpenOrders, RecentOrders int
+	// OpenHolds counts the account's open ownership holds (R97-d).
+	OpenHolds int
 }
 
 // DataResetFacts is everything the data reset's checks look at.
@@ -122,7 +128,7 @@ func DataResetChecks(f DataResetFacts) []GateCheck {
 		leases = append(leases, fmt.Sprintf("%d account lease(s) held by another cactusTrade process", f.LiveLeases))
 	}
 	gates := append([]string(nil), f.ArmedGates...)
-	var unrec, pos, ord, recent []string
+	var unrec, pos, ord, recent, holds []string
 	for _, a := range f.Accounts {
 		if a.MustReconcile && !a.Reconciled {
 			why := a.Reason
@@ -139,6 +145,9 @@ func DataResetChecks(f DataResetFacts) []GateCheck {
 		}
 		if a.RecentOrders > 0 {
 			recent = append(recent, fmt.Sprintf("%s: %d", a.Name, a.RecentOrders))
+		}
+		if a.OpenHolds > 0 {
+			holds = append(holds, fmt.Sprintf("%s: %d", a.Name, a.OpenHolds))
 		}
 	}
 	var backup []string
@@ -157,6 +166,7 @@ func DataResetChecks(f DataResetFacts) []GateCheck {
 		c(CheckResetPositions, pos, "cactusTrade has no open position", "close cactusTrade's positions first (Force close all): "),
 		c(CheckResetOrders, ord, "cactusTrade has no order in flight", "wait for these orders to finish: "),
 		c(CheckResetRecentOrders, recent, "no order in the last 15 minutes", "orders in the last 15 minutes (wait until they are older): "),
+		c(CheckResetHolds, holds, "no position waits for a person to say whose it is", "resolve the ownership holds first: "),
 		c(CheckResetBackup, backup, "an encrypted backup can be taken", "no backup can be taken: "),
 	}
 }

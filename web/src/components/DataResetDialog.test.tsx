@@ -13,7 +13,7 @@ const operator = me("operator", ["view", "agent.control"]);
 
 const checks = (failing: Record<string, string> = {}) => [
   "reset_agents_stopped", "reset_no_live_lease", "reset_no_armed_gate", "reset_reconciled",
-  "reset_no_open_position", "reset_no_open_order", "reset_no_recent_order", "reset_backup_ready",
+  "reset_no_open_position", "reset_no_open_order", "reset_no_recent_order", "reset_no_ownership_hold", "reset_backup_ready",
 ].map((name) => ({ name, pass: !(name in failing), detail: failing[name] ?? "ok" }));
 
 const preview = (failing: Record<string, string> = {}) => ({

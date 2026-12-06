@@ -512,14 +512,15 @@ func (e CryptoMissing) Valid() bool {
 
 // Defines values for DataResetCheckName.
 const (
-	ResetAgentsStopped  DataResetCheckName = "reset_agents_stopped"
-	ResetBackupReady    DataResetCheckName = "reset_backup_ready"
-	ResetNoArmedGate    DataResetCheckName = "reset_no_armed_gate"
-	ResetNoLiveLease    DataResetCheckName = "reset_no_live_lease"
-	ResetNoOpenOrder    DataResetCheckName = "reset_no_open_order"
-	ResetNoOpenPosition DataResetCheckName = "reset_no_open_position"
-	ResetNoRecentOrder  DataResetCheckName = "reset_no_recent_order"
-	ResetReconciled     DataResetCheckName = "reset_reconciled"
+	ResetAgentsStopped   DataResetCheckName = "reset_agents_stopped"
+	ResetBackupReady     DataResetCheckName = "reset_backup_ready"
+	ResetNoArmedGate     DataResetCheckName = "reset_no_armed_gate"
+	ResetNoLiveLease     DataResetCheckName = "reset_no_live_lease"
+	ResetNoOpenOrder     DataResetCheckName = "reset_no_open_order"
+	ResetNoOpenPosition  DataResetCheckName = "reset_no_open_position"
+	ResetNoOwnershipHold DataResetCheckName = "reset_no_ownership_hold"
+	ResetNoRecentOrder   DataResetCheckName = "reset_no_recent_order"
+	ResetReconciled      DataResetCheckName = "reset_reconciled"
 )
 
 // Valid indicates whether the value is a known member of the DataResetCheckName enum.
@@ -536,6 +537,8 @@ func (e DataResetCheckName) Valid() bool {
 	case ResetNoOpenOrder:
 		return true
 	case ResetNoOpenPosition:
+		return true
+	case ResetNoOwnershipHold:
 		return true
 	case ResetNoRecentOrder:
 		return true
@@ -1002,24 +1005,99 @@ func (e NoteSource) Valid() bool {
 	}
 }
 
+// Defines values for OwnershipHoldDirection.
+const (
+	OwnershipHoldDirectionLong  OwnershipHoldDirection = "long"
+	OwnershipHoldDirectionShort OwnershipHoldDirection = "short"
+)
+
+// Valid indicates whether the value is a known member of the OwnershipHoldDirection enum.
+func (e OwnershipHoldDirection) Valid() bool {
+	switch e {
+	case OwnershipHoldDirectionLong:
+		return true
+	case OwnershipHoldDirectionShort:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OwnershipHoldPlatform.
+const (
+	OwnershipHoldPlatformEtoro      OwnershipHoldPlatform = "etoro"
+	OwnershipHoldPlatformTrading212 OwnershipHoldPlatform = "trading212"
+)
+
+// Valid indicates whether the value is a known member of the OwnershipHoldPlatform enum.
+func (e OwnershipHoldPlatform) Valid() bool {
+	switch e {
+	case OwnershipHoldPlatformEtoro:
+		return true
+	case OwnershipHoldPlatformTrading212:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OwnershipHoldResolution.
+const (
+	OwnershipHoldResolutionHolder OwnershipHoldResolution = "holder"
+	OwnershipHoldResolutionOpen   OwnershipHoldResolution = "open"
+	OwnershipHoldResolutionOurs   OwnershipHoldResolution = "ours"
+)
+
+// Valid indicates whether the value is a known member of the OwnershipHoldResolution enum.
+func (e OwnershipHoldResolution) Valid() bool {
+	switch e {
+	case OwnershipHoldResolutionHolder:
+		return true
+	case OwnershipHoldResolutionOpen:
+		return true
+	case OwnershipHoldResolutionOurs:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OwnershipHoldResolveResolution.
+const (
+	OwnershipHoldResolveResolutionHolder OwnershipHoldResolveResolution = "holder"
+	OwnershipHoldResolveResolutionOurs   OwnershipHoldResolveResolution = "ours"
+)
+
+// Valid indicates whether the value is a known member of the OwnershipHoldResolveResolution enum.
+func (e OwnershipHoldResolveResolution) Valid() bool {
+	switch e {
+	case OwnershipHoldResolveResolutionHolder:
+		return true
+	case OwnershipHoldResolveResolutionOurs:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Platform.
 const (
-	Etoro      Platform = "etoro"
-	Saxo       Platform = "saxo"
-	Tiger      Platform = "tiger"
-	Trading212 Platform = "trading212"
+	PlatformEtoro      Platform = "etoro"
+	PlatformSaxo       Platform = "saxo"
+	PlatformTiger      Platform = "tiger"
+	PlatformTrading212 Platform = "trading212"
 )
 
 // Valid indicates whether the value is a known member of the Platform enum.
 func (e Platform) Valid() bool {
 	switch e {
-	case Etoro:
+	case PlatformEtoro:
 		return true
-	case Saxo:
+	case PlatformSaxo:
 		return true
-	case Tiger:
+	case PlatformTiger:
 		return true
-	case Trading212:
+	case PlatformTrading212:
 		return true
 	default:
 		return false
@@ -2688,7 +2766,7 @@ type CryptoLeverChange struct {
 	On bool `json:"on"`
 }
 
-// CryptoMissing What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+// CryptoMissing What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
 type CryptoMissing string
 
 // CryptoMissingItem defines model for CryptoMissingItem.
@@ -2699,7 +2777,7 @@ type CryptoMissingItem struct {
 	// Text what is missing, for people
 	Text string `json:"text"`
 
-	// What What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account (real crypto waits for the owner's demo review); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
+	// What What keeps an account's crypto agent from starting (R96), in the order the start checks it. crypto_platform: not an eToro account (Trading 212 has no crypto); crypto_real: a real-money account on which no real entry may be made now (the text says why: consent, the deployment opt-in, the real-trading gate, reconciliation or the real ceilings; D98); account_keys, kill_reset, trading_budget, reconcile: as for the share agent (Missing); crypto_killed: the crypto agent was killed (an admin resets it); crypto_lever: the crypto lever is off; crypto_coin: no coin on the crypto watchlist; crypto_cap: the crypto cap of the risk limits is 0.
 	What CryptoMissing `json:"what"`
 }
 
@@ -4547,6 +4625,80 @@ type Overview struct {
 	Totals   []CurrencyTotal   `json:"totals"`
 }
 
+// OwnershipHold A position (eToro) or ticker (Trading 212) whose ownership cactusTrade cannot prove (R97, D96)
+type OwnershipHold struct {
+	AccountId string `json:"accountId"`
+
+	// AmountCents invested when it was seen (USD cents)
+	AmountCents *int64    `json:"amountCents,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+
+	// Direction the eToro position's direction (absent on Trading 212)
+	Direction *OwnershipHoldDirection `json:"direction,omitempty"`
+
+	// InstrumentId the eToro instrument (absent on Trading 212)
+	InstrumentId *int64                `json:"instrumentId,omitempty"`
+	OpenedAt     *time.Time            `json:"openedAt,omitempty"`
+	Platform     OwnershipHoldPlatform `json:"platform"`
+
+	// PositionId eToro's position id (0 for a Trading 212 hold)
+	PositionId int64 `json:"positionId"`
+
+	// Reason why ownership cannot be proved, for people
+	Reason string `json:"reason"`
+
+	// Resolution open: entries wait; ours: cactusTrade's; holder: the account holder's, never touched (permanent)
+	Resolution OwnershipHoldResolution `json:"resolution"`
+	ResolvedAt *time.Time              `json:"resolvedAt,omitempty"`
+	ResolvedBy *string                 `json:"resolvedBy,omitempty"`
+
+	// Symbol the instrument's symbol when known
+	Symbol *string `json:"symbol,omitempty"`
+
+	// Ticker the Trading 212 ticker (empty for an eToro hold)
+	Ticker string `json:"ticker"`
+}
+
+// OwnershipHoldDirection the eToro position's direction (absent on Trading 212)
+type OwnershipHoldDirection string
+
+// OwnershipHoldPlatform defines model for OwnershipHold.Platform.
+type OwnershipHoldPlatform string
+
+// OwnershipHoldResolution open: entries wait; ours: cactusTrade's; holder: the account holder's, never touched (permanent)
+type OwnershipHoldResolution string
+
+// OwnershipHoldResolve defines model for OwnershipHoldResolve.
+type OwnershipHoldResolve struct {
+	// PositionId the eToro position (0 or absent for a Trading 212 hold)
+	PositionId *int64                         `json:"positionId,omitempty"`
+	Resolution OwnershipHoldResolveResolution `json:"resolution"`
+
+	// Ticker the Trading 212 ticker (empty or absent for an eToro hold)
+	Ticker *string `json:"ticker,omitempty"`
+}
+
+// OwnershipHoldResolveResolution defines model for OwnershipHoldResolve.Resolution.
+type OwnershipHoldResolveResolution string
+
+// OwnershipHolds defines model for OwnershipHolds.
+type OwnershipHolds struct {
+	AccountId string `json:"accountId"`
+
+	// CanResolve the caller may resolve them (the account's owner or an admin with trade access, in a web session)
+	CanResolve bool            `json:"canResolve"`
+	Holds      []OwnershipHold `json:"holds"`
+
+	// Ledgers Trading 212 accounts only (R97 97.8): per ticker where cactusTrade holds shares or has counted the holder's, how Trading 212's pooled position splits — the holder's shares (never sold, stopped or touched by cactusTrade) and what is left of cactusTrade's.
+	Ledgers *[]T212TickerShares `json:"ledgers,omitempty"`
+
+	// Open how many are open (any open hold stops the account's new entries)
+	Open int `json:"open"`
+
+	// ResolveBlockedReason why not, for people (absent when canResolve)
+	ResolveBlockedReason *string `json:"resolveBlockedReason,omitempty"`
+}
+
 // PasswordResetConfirm defines model for PasswordResetConfirm.
 type PasswordResetConfirm struct {
 	Password string `json:"password"`
@@ -5403,6 +5555,25 @@ type T212Catalogue struct {
 	Stale bool `json:"stale"`
 }
 
+// T212TickerShares defines model for T212TickerShares.
+type T212TickerShares struct {
+	// HolderShares An exact decimal (prices and units, up to 6 places)
+	HolderShares Decimal `json:"holderShares"`
+
+	// OursShares An exact decimal (prices and units, up to 6 places)
+	OursShares Decimal `json:"oursShares"`
+
+	// Quantity An exact decimal (prices and units, up to 6 places)
+	Quantity Decimal `json:"quantity"`
+
+	// Symbol the eToro symbol of the confirmed match, when known
+	Symbol *string `json:"symbol,omitempty"`
+	Ticker string  `json:"ticker"`
+
+	// UpdatedAt the last decided reading
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
 // TableCounts rows per table, by table name
 type TableCounts map[string]int64
 
@@ -6148,6 +6319,18 @@ type GetEquityHistoryParams struct {
 	Days *int `form:"days,omitempty" json:"days,omitempty"`
 }
 
+// ListOwnershipHoldsParams defines parameters for ListOwnershipHolds.
+type ListOwnershipHoldsParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
+// ResolveOwnershipHoldParams defines parameters for ResolveOwnershipHold.
+type ResolveOwnershipHoldParams struct {
+	// AccountId The account (default the caller's current account)
+	AccountId *AccountIdQuery `form:"accountId,omitempty" json:"accountId,omitempty"`
+}
+
 // ListReviewsParams defines parameters for ListReviews.
 type ListReviewsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -6348,6 +6531,9 @@ type SetMyProfileJSONRequestBody = ProfileInput
 
 // ResolveOrderJSONRequestBody defines body for ResolveOrder for application/json ContentType.
 type ResolveOrderJSONRequestBody = ResolveOrderRequest
+
+// ResolveOwnershipHoldJSONRequestBody defines body for ResolveOwnershipHold for application/json ContentType.
+type ResolveOwnershipHoldJSONRequestBody = OwnershipHoldResolve
 
 // RequestPasswordResetJSONRequestBody defines body for RequestPasswordReset for application/json ContentType.
 type RequestPasswordResetJSONRequestBody = PasswordResetRequest
@@ -6780,6 +6966,12 @@ type ServerInterface interface {
 	// GetEquityHistory Equity over time of every account you can view (snapshots every 15 minutes, kept 400 days)
 	// (GET /api/v1/overview/history)
 	GetEquityHistory(w http.ResponseWriter, r *http.Request, params GetEquityHistoryParams)
+	// ListOwnershipHolds The account's ownership holds, open and resolved (viewer; R97, D96)
+	// (GET /api/v1/ownership/holds)
+	ListOwnershipHolds(w http.ResponseWriter, r *http.Request, params ListOwnershipHoldsParams)
+	// ResolveOwnershipHold Say whose a held position is (the account's owner, or an admin with trade access; web UI only — never an API key)
+	// (POST /api/v1/ownership/holds/resolve)
+	ResolveOwnershipHold(w http.ResponseWriter, r *http.Request, params ResolveOwnershipHoldParams)
 	// ListPlatforms The platforms an account can be on and the credentials each needs (never values)
 	// (GET /api/v1/platforms)
 	ListPlatforms(w http.ResponseWriter, r *http.Request)
@@ -10272,6 +10464,72 @@ func (siw *ServerInterfaceWrapper) GetEquityHistory(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListOwnershipHolds operation middleware
+func (siw *ServerInterfaceWrapper) ListOwnershipHolds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOwnershipHoldsParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOwnershipHolds(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResolveOwnershipHold operation middleware
+func (siw *ServerInterfaceWrapper) ResolveOwnershipHold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResolveOwnershipHoldParams
+
+	// ------------- Optional query parameter "accountId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accountId", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accountId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResolveOwnershipHold(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPlatforms operation middleware
 func (siw *ServerInterfaceWrapper) ListPlatforms(w http.ResponseWriter, r *http.Request) {
 
@@ -11821,6 +12079,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/kill", wrapper.KillCryptoAgent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/crypto/reset", wrapper.ResetCryptoKill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/agent/reconcile", wrapper.ReconcileAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ownership/holds", wrapper.ListOwnershipHolds)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ownership/holds/resolve", wrapper.ResolveOwnershipHold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/orders", wrapper.ListOrders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/orders/{requestId}/resolve", wrapper.ResolveOrder)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/orders/{requestId}/settle", wrapper.SettleOrder)

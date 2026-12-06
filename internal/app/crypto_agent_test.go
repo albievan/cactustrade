@@ -203,7 +203,7 @@ func TestCryptoTick(t *testing.T) {
 			if err := ce.store.Accounts().Update(ce.ctx, a); err != nil {
 				t.Fatal(err)
 			}
-		}, skip: "96.19"},
+		}, skip: "real mode is gated"}, // D98: not refused as crypto, but by the real-money conditions
 		{name: "the crypto cap is 0", setup: func(t *testing.T, ce *cryptoTickEnv) {
 			ce.setLimitsBoth(t, func(l *domain.RiskLimits) { l.MaxCrypto = 0 })
 		}, wantShare: true, skip: "crypto cap is 0"},

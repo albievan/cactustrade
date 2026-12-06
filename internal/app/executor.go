@@ -73,9 +73,10 @@ type runtimeState struct {
 	// killed latches every kill in this process (review m3): even when neither kill write
 	// reached the database, entries stay refused after it recovers, until ResetKill.
 	killed map[string]bool
-	// realStarted marks real-money accounts whose agent a person started in THIS process
-	// (OD26, review M2 of the lift): a real account ticks and enters only while marked, so a
-	// stored "running" that survived a restart (or a failed write of "paused") never trades.
+	// realStarted marks the real-money agents a person started in THIS process, keyed by
+	// realKey(account, kind) (OD26, review M2 of the lift; per kind since 96.19a): a real
+	// account's pass enters only while its own agent is marked, so a stored "running" that
+	// survived a restart (or a failed write of "paused") never trades.
 	realStarted map[string]bool
 	// views is the portfolio view cache (PLAN 6.6a): read by view use cases only, never by
 	// an order path (CLAUDE.md §2.2).
@@ -105,6 +106,19 @@ type runtimeState struct {
 	// cryptoATR is each coin's daily ATR for the crypto stop (R96 96.11), computed once per
 	// risk day; created on first use.
 	cryptoATR map[domain.InstrumentID]atrMemo
+	// reproved marks the eToro accounts whose open agent positions were proved again in this
+	// process (R97 97.4: the first clean reconciliation after a start).
+	reproved map[string]bool
+	// t212Undecided is when a Trading 212 ticker's reading first did not match its holder
+	// ledger while it could not be decided (R97 97.8; key t212LedgerKey). Created on first use.
+	t212Undecided map[string]time.Time
+	// t212Bounds is the bound an undecidable reading short of what is explained set on
+	// cactusTrade's shares in a Trading 212 ticker (domain.T212Bound; key t212LedgerKey),
+	// until a reading is decided. Created on first use.
+	t212Bounds map[string]t212BoundAt
+	// t212Numbers is the Trading 212 account number each Trading 212 account of cactusTrade's
+	// last read (R97 97.9: one cactusTrade account per Trading 212 account). Created on first use.
+	t212Numbers map[string]int64
 }
 
 // agentLocks are one account's agent locks. Lock order: ctl before entry, never the other
@@ -123,6 +137,7 @@ func newRuntimeState() *runtimeState {
 		reconciled: map[string]Reconciliation{}, supervising: map[string]bool{},
 		agents: map[string]*agentLocks{}, entryCancel: map[string]context.CancelFunc{}, cryptoCancel: map[string]context.CancelFunc{}, ticking: map[string]bool{},
 		killed: map[string]bool{}, realStarted: map[string]bool{}, views: newViewCache(), warned: map[string]bool{}, lastScan: map[string]time.Time{},
+		reproved: map[string]bool{},
 	}
 }
 
@@ -273,12 +288,12 @@ func (s *Service) mayExit(ctx context.Context, a domain.Account, ours bool) (dom
 	return p, nil
 }
 
-// mayOpen allows an entry on account a (S5 for entries): mayMutate, and on a real-money
-// account a fresh entry permit (realEntryPermit, PLAN 7.22). The permit is the zero permit on
-// a demo account.
-func (s *Service) mayOpen(ctx context.Context, a domain.Account) (domain.RealPermit, error) {
+// mayOpen allows an entry of asset class asset on account a (S5 for entries): mayMutate, and
+// on a real-money account a fresh entry permit (realEntryPermit, PLAN 7.22) for the agent that
+// trades the class (entryKind, 96.19a). The permit is the zero permit on a demo account.
+func (s *Service) mayOpen(ctx context.Context, a domain.Account, asset domain.AssetClass) (domain.RealPermit, error) {
 	if a.Mode == domain.ModeReal && a.Tradable() {
-		p, err := s.realEntryPermit(ctx, a, s.d.Clock.Now()) // before the order's CreatedAt
+		p, err := s.realEntryPermit(ctx, a, entryKind(asset), s.d.Clock.Now()) // before the order's CreatedAt
 		if err != nil {
 			s.d.Log.WarnContext(ports.WithAccount(ctx, a), "real-money entry refused", "err", err)
 			return domain.RealPermit{}, err
@@ -289,6 +304,19 @@ func (s *Service) mayOpen(ctx context.Context, a domain.Account) (domain.RealPer
 		return p, nil
 	}
 	return domain.RealPermit{}, s.mayMutate(ctx, a)
+}
+
+// entryKind is the agent that trades an entry of asset class asset: the crypto agent for a
+// coin, the share agent for a share (the zero value included). An unknown class gives no
+// valid kind, so realEntryPermit refuses it (fail closed; domain.NewOrder refuses it too).
+func entryKind(asset domain.AssetClass) domain.AgentKind {
+	switch {
+	case asset.Crypto():
+		return domain.AgentCrypto
+	case asset.Known():
+		return domain.AgentShares
+	}
+	return ""
 }
 
 // brokerCtxFor is the context of a broker call that changes account a: the account, and the
@@ -427,7 +455,7 @@ func (s *Service) orderEvent(ctx context.Context, a domain.Account, d domain.Dir
 // stored version; an error means it was not (or not knowingly) placed.
 func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryRequest, l domain.RiskLimits) (domain.Order, error) {
 	ctx = ports.WithAccount(ctx, a) // log lines name the account and mode (PLAN 7.2)
-	permit, err := s.mayOpen(ctx, a)
+	permit, err := s.mayOpen(ctx, a, r.Asset)
 	if err != nil {
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: %w", err)
 	}
@@ -439,6 +467,11 @@ func (s *Service) placeEntry(ctx context.Context, a domain.Account, r entryReque
 	}
 	if rc := s.Reconciled(a.ID); !rc.OK {
 		return domain.Order{}, fmt.Errorf("executor.placeEntry: account not reconciled (%s): %w", rc.Reason, domain.ErrUnavailable)
+	}
+	// D96: no entry while a position whose owner is unproven waits for a person (read now,
+	// not from the reconciliation: a hold may be newer).
+	if why := s.entryHoldBlock(ctx, a.ID); why != "" {
+		return domain.Order{}, fmt.Errorf("executor.placeEntry: %s: %w", why, domain.ErrConflict)
 	}
 	// The request id is the decision's, chosen and stored (pending decision) by the caller
 	// before this call; an entry without one is refused, so nothing can be sent unlogged.
@@ -711,6 +744,17 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 			AccountID: a.ID, PositionID: e.PositionID, OpenRequestID: o.RequestID,
 			Instrument: o.Instrument, Direction: o.Direction, Asset: o.Asset, OpenedAt: now,
 		}
+		// A held position (D96: open, or resolved as the holder's) is never recorded as ours,
+		// not even by its own order's lookup: a person decides. An unreadable hold store is a
+		// failed recording (the next lookup tries again).
+		switch isHeld, herr := s.heldPosition(ctx, a.ID, e.PositionID); {
+		case herr != nil:
+			failed = errors.Join(failed, herr)
+			continue
+		case isHeld:
+			s.d.Log.WarnContext(ctx, "a fill of ours is under an ownership hold: not recorded", "account", a.ID, "position", e.PositionID, "request", o.RequestID)
+			continue
+		}
 		err := s.d.Store.AgentPositions().Add(ctx, ap)
 		switch {
 		case errors.Is(err, domain.ErrConflict):
@@ -749,7 +793,7 @@ func (s *Service) recordFills(ctx context.Context, a domain.Account, o domain.Or
 	}
 	s.orderEvent(ctx, a, o.Direction, "order.nonconforming", domain.SeverityDanger, title, why)
 	for _, ap := range fresh {
-		if _, err := s.closePosition(ctx, a, ap, "non-conforming fill: "+why, closePolls); err != nil {
+		if _, err := s.closePosition(withFillProof(ctx, ap.PositionID), a, ap, "non-conforming fill: "+why, closePolls); err != nil {
 			s.d.Log.ErrorContext(ctx, "closing a non-conforming position failed", "account", a.ID, "position", ap.PositionID, "err", err)
 		}
 	}
@@ -765,6 +809,12 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 	ctx = ports.WithAccount(ctx, a) // log lines name the account and mode (PLAN 7.2)
 	permit, err := s.mayExit(ctx, a, ap.AccountID == a.ID && ap.PositionID > 0)
 	if err != nil {
+		return domain.Order{}, fmt.Errorf("executor.closePosition: %w", err)
+	}
+	// D96, the last guard of every close path: a position under an ownership hold (open, or
+	// the holder's) is never closed by cactusTrade (except D99's open-hold short), nor while
+	// the holds cannot be read, nor before the account's re-proof unless proved locally.
+	if err := s.closeGuard(ctx, a, ap); err != nil {
 		return domain.Order{}, fmt.Errorf("executor.closePosition: %w", err)
 	}
 	if ap.CloseRequestID != "" {
@@ -799,8 +849,10 @@ func (s *Service) closePosition(ctx context.Context, a domain.Account, ap domain
 		return domain.Order{}, fmt.Errorf("executor.closePosition: storing the close (nothing sent): %w", err)
 	}
 	ap.CloseRequestID = o.RequestID
-	if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
-		s.d.Log.WarnContext(ctx, "recording the close on the agent position failed", "account", a.ID, "position", ap.PositionID, "err", err)
+	if !ctxFlag(ctx, suspectShortKey{ap.PositionID}) { // D99: not an agent position (never written as one)
+		if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
+			s.d.Log.WarnContext(ctx, "recording the close on the agent position failed", "account", a.ID, "position", ap.PositionID, "err", err)
+		}
 	}
 	if o, err = s.move(ctx, o, domain.OrderSent, "", nil); err != nil {
 		return o, fmt.Errorf("executor.closePosition: marking the close sent (nothing sent): %w", err)
@@ -961,7 +1013,13 @@ func (s *Service) applyCloseStatus(ctx context.Context, a domain.Account, ap dom
 // markClosed records an agent position as closed and announces it.
 func (s *Service) markClosed(ctx context.Context, a domain.Account, ap domain.AgentPosition, detail string) {
 	ap.ClosedAt = s.d.Clock.Now().UTC()
-	if err := s.d.Store.AgentPositions().Update(ctx, ap); err != nil {
+	switch err := s.d.Store.AgentPositions().Update(ctx, ap); {
+	case errors.Is(err, domain.ErrNotFound):
+		// Not cactusTrade's (a D99 close of a short under an ownership hold): nothing to record;
+		// its danger event is the record (second review of R97, minor 2).
+		s.d.Log.InfoContext(ctx, "closed position is not an agent position: nothing recorded", "account", a.ID, "position", ap.PositionID)
+		return
+	case err != nil:
 		s.d.Log.ErrorContext(ctx, "recording a closed position failed", "account", a.ID, "position", ap.PositionID, "err", err)
 	}
 	s.orderEvent(ctx, a, ap.Direction, "position.closed", domain.SeverityInfo, "Position in "+s.instrumentLabel(ctx, ap.Instrument)+" closed", detail)
@@ -1037,20 +1095,38 @@ func knownAsset(a domain.AssetClass) domain.AssetClass {
 	return ""
 }
 
-// setRealStarted marks (or clears) a real account's agent as started by hand in this process.
-func (r *runtimeState) setRealStarted(accountID string, on bool) {
+// setRealStarted marks (or clears) a real account's agent as started by hand in this process;
+// key is realKey(account, kind), so each agent kind has its own mark (96.19a).
+func (r *runtimeState) setRealStarted(key string, on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if on {
-		r.realStarted[accountID] = true
+		r.realStarted[key] = true
 		return
 	}
-	delete(r.realStarted, accountID)
+	delete(r.realStarted, key)
 }
 
-// realStartedHere reports whether a person started the real account's agent in this process.
-func (r *runtimeState) realStartedHere(accountID string) bool {
+// realStartedHere reports whether a person started the agent of key (realKey(account, kind))
+// in this process.
+func (r *runtimeState) realStartedHere(key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.realStarted[accountID]
+	return r.realStarted[key]
+}
+
+// clearRealStarts clears the marks of every agent kind of the account (a kill, a disarm, a
+// kill reset: a person must start each agent again, OD26).
+func (r *runtimeState) clearRealStarts(accountID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, k := range []domain.AgentKind{domain.AgentShares, domain.AgentCrypto} {
+		delete(r.realStarted, realKey(accountID, k))
+	}
+}
+
+// realStartedAny reports whether a person started the share agent or the crypto agent of the
+// real account in this process (the agent loop ticks it; each pass checks its own mark).
+func (s *Service) realStartedAny(accountID string) bool {
+	return s.rt.realStartedHere(realKey(accountID, domain.AgentShares)) || s.rt.realStartedHere(realKey(accountID, domain.AgentCrypto))
 }

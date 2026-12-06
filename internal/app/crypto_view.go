@@ -19,7 +19,7 @@ type CryptoMissing string
 // codes the share agent shares (keys, kill switch, budget, reconcile) are domain.Missing's.
 const (
 	CryptoMissingPlatform CryptoMissing = "crypto_platform" // not an eToro account (Trading 212 has no crypto)
-	CryptoMissingReal     CryptoMissing = "crypto_real"     // a real-money account: real crypto waits for the owner's demo review (96.19)
+	CryptoMissingReal     CryptoMissing = "crypto_real"     // a real-money account on which no real entry may be made now (realEntryBlocked says why; D98)
 	CryptoMissingKeys     CryptoMissing = CryptoMissing(domain.MissingAccountKeys)
 	CryptoMissingKill     CryptoMissing = CryptoMissing(domain.MissingKillReset)
 	CryptoMissingBudget   CryptoMissing = CryptoMissing(domain.MissingTradingBudget)
@@ -40,7 +40,8 @@ type CryptoMissingItem struct {
 
 // CryptoControls says which crypto agent actions the caller may take, by the control use
 // cases' rules: Start (StartAgentKind: agent.control, trade access, a web session, an eToro
-// demo account, the agent loop running), Pause and Stop (agent.control, trade access), Kill
+// account, on a real-money one only while realEntryBlocked is silent (D98), the agent loop
+// running), Pause and Stop (agent.control, trade access), Kill
 // (KillCrypto: agent.kill, trade access) and Reset (ResetCryptoKill: also an admin in a web
 // session).
 type CryptoControls struct {
@@ -73,7 +74,8 @@ type CryptoAgentView struct {
 	OpenPositions, Pending int
 	Controls               CryptoControls
 	// StartBlocked says why Controls.Start is false although the caller could otherwise start
-	// it ("" = not blocked): the agent loop, the platform or real money.
+	// it ("" = not blocked): the agent loop, or on a real-money account why no real entry may
+	// be made now (realEntryBlocked).
 	StartBlocked string
 	ResetPhrase  string
 	// Missing lists what keeps the crypto agent from starting, in cryptoStartable's order;
@@ -116,7 +118,7 @@ func (s *Service) cryptoView(ctx context.Context, p Principal, v domain.AccountV
 	if os, err := s.d.Store.Orders().ListOpen(ctx, v.ID); err == nil {
 		out.Pending = countCrypto(os)
 	}
-	out.Controls, out.StartBlocked = s.cryptoControls(p, v)
+	out.Controls, out.StartBlocked = s.cryptoControls(ctx, p, v)
 	out.Missing = s.cryptoMissing(ctx, p, v, out)
 	if r, ok := s.health.lastCryptoRound(v.ID); ok {
 		r.Age = max(0, s.d.Clock.Now().Sub(r.At))
@@ -126,19 +128,21 @@ func (s *Service) cryptoView(ctx context.Context, p Principal, v domain.AccountV
 }
 
 // cryptoControls applies the crypto control use cases' rules to p on eToro account v, and says
-// why Start is false when p could otherwise start it.
-func (s *Service) cryptoControls(p Principal, v domain.AccountView) (CryptoControls, string) {
+// why Start is false when p could otherwise start it. A real-money account is gated exactly as
+// the share agent's controls are (controlsFor: realEntryBlocked; D98 lifted only the crypto
+// refusal, never the real-money conditions).
+func (s *Service) cryptoControls(ctx context.Context, p Principal, v domain.AccountView) (CryptoControls, string) {
 	ctl := s.agentControl(p, v)
 	c := CryptoControls{Pause: ctl, Stop: ctl, Kill: s.killer(p, v)}
 	c.Reset = c.Kill && p.Via == ViaSession && p.Role == domain.RoleAdmin
 	if !s.couldStart(p, v) {
 		return c, ""
 	}
-	switch {
-	case v.Mode != domain.ModeDemo:
-		return c, msgCryptoRealWait
-	case s.agentLoopBlocked() != "":
-		return c, s.agentLoopBlocked()
+	if why := s.entryGatedWhy(ctx, v.Account); why != "" {
+		return c, why
+	}
+	if why := s.agentLoopBlocked(); why != "" {
+		return c, why
 	}
 	c.Start = true
 	return c, ""
@@ -154,8 +158,8 @@ func (s *Service) cryptoMissing(ctx context.Context, p Principal, v domain.Accou
 	add := func(what CryptoMissing, text string, canFix bool) {
 		items = append(items, CryptoMissingItem{What: what, Text: text, CanFix: canFix})
 	}
-	if v.Mode != domain.ModeDemo {
-		add(CryptoMissingReal, msgCryptoRealWait, false)
+	if why := s.entryGatedWhy(ctx, v.Account); why != "" {
+		add(CryptoMissingReal, "Real money: "+why, false) // the gate's own rules (Real trading page); never fixed here
 	}
 	if !s.hasKeys(ctx, v.Account) {
 		add(CryptoMissingKeys, msgNoKeys, s.canFix(p, v, domain.MissingAccountKeys))

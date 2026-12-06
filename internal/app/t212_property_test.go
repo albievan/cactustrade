@@ -735,3 +735,179 @@ func (s *t212Scenario) checkFlat() {
 		delete(s.ownerCost, tk)
 	}
 }
+
+// TestT212HandTradesProperties (property, R97 97.10, D96, Q1): on a Trading 212 practice
+// account the account holder buys and sells BARC by hand while cactusTrade buys (into an empty
+// ticker only, as its agent does: T212-i), protects, resizes, sells, is killed, and a person
+// resolves ticker holds either way. The holder's shares are counted as Q1 reads them — a hand
+// buy is theirs, a hand sale takes cactusTrade's shares first — and no action of cactusTrade's
+// (a supervisor pass, a sale, a stop it left resting once it had read the account, the kill)
+// ever takes Trading 212's quantity below them. Nothing is placed twice, only the three shapes,
+// never a sell above what is held.
+func TestT212HandTradesProperties(t *testing.T) {
+	var buys, handSales, handBuys, stopsFired, resized, released, held, resolved, sales, lowPasses int
+	for seed := range uint64(300) {
+		r := rand.New(rand.NewPCG(seed, 9_710))
+		x := newT212X(t)
+		holder := domain.Micros(0) // the holder's shares as Q1 counts them
+		readSince := true          // the supervisor read the account since the last hand trade
+		var boughtAt time.Time     // our last buy fill
+		// handOK: a hand trade now is one cactusTrade can tell apart (accepted risks R1, R2 of
+		// 97.10): the account was read since the last one, and our last buy is listed.
+		handOK := func() bool { return readSince && x.clock.Now().Sub(boughtAt) >= domain.FillVisibleAfter }
+		check := func(what string) { // after any action of cactusTrade's
+			t.Helper()
+			if q := x.held(t); q < holder {
+				t.Fatalf("seed %d: after %s Trading 212 holds %s, below the holder's %s (ledger %+v)", seed, what, q, holder, x.ledger(t))
+			}
+		}
+		for step := range 40 {
+			q := x.held(t)
+			switch k := r.IntN(12); {
+			case k < 2: // our buy, into an empty ticker only
+				ours, _ := x.store.AgentPositions().ListOpen(x.ctx, x.a.ID)
+				if q != 0 || len(ours) > 0 {
+					continue
+				}
+				x.sim.Script = []fakes.T212Outcome{[]fakes.T212Outcome{fakes.T212Fill, fakes.T212Fill, fakes.T212PartialFill}[r.IntN(3)]}
+				if o, err := x.place(t, fmt.Sprintf("buy-%d-%d", seed, step)); err == nil && o.Filled > 0 {
+					buys++
+					boughtAt = x.clock.Now()
+				}
+				x.sim.Script = nil
+				check("a buy")
+			case k < 4:
+				if !handOK() {
+					continue
+				}
+				n := domain.Micros(1+r.IntN(5)) * oneShare
+				x.sim.HandBuy(barc, n)
+				holder += n
+				handBuys++
+				readSince = false
+			case k < 6:
+				if q == 0 || !handOK() {
+					continue
+				}
+				n := x.sim.HandSell(barc, domain.Micros(1+r.Int64N(int64(q/oneShare)))*oneShare)
+				ours := q - holder
+				holder -= n - min(n, ours) // Q1: cactusTrade's shares first
+				handSales++
+				readSince = false
+			case k == 6: // the price falls through the stops cactusTrade left resting
+				if readSince {
+					stopsFired += x.sim.TriggerStop(barc, 150_000_000)
+					x.clock.Advance(time.Second)
+					x.supervise(t)
+					check("a stop of ours")
+				}
+			case k == 7: // a person, having checked Trading 212, resolves the open ticker hold
+				for _, h := range x.holdsT212(t) {
+					if h.Open() {
+						// Truthfully: "ours" only when cactusTrade's records are what is left of its
+						// shares (Q1), else the ticker is the holder's.
+						ours, _ := x.store.AgentPositions().ListOpen(x.ctx, x.a.ID)
+						res := domain.HoldHolder
+						if l := x.ledger(t); l.Ours(t212Recorded(ours, barc)) <= q-holder && r.IntN(4) > 0 {
+							res = domain.HoldOurs
+						}
+						if _, err := x.svc.ResolveOwnershipHold(x.ctx, x.owner, x.a.ID, 0, h.Ticker, res); err != nil {
+							t.Fatalf("seed %d: resolve: %v", seed, err)
+						}
+						resolved++
+						readSince = true // the resolution reconciles at once
+						check("a resolution")
+					}
+				}
+			case k == 8: // the session rule sells our positions
+				ours, _ := x.store.AgentPositions().ListOpen(x.ctx, x.a.ID)
+				for _, ap := range ours {
+					if o, err := x.svc.closeT212Position(x.ctx, x.a, ap, "flatten", t212ClosePolls); err == nil && o.Filled > 0 {
+						sales++
+					}
+				}
+				check("a sale")
+			default:
+				x.clock.Advance(time.Duration(1+r.IntN(20)) * time.Minute)
+				low := r.IntN(5) == 0 && x.held(t) > oneShare // Trading 212 holds shares back (T13)
+				if low {
+					p := x.sim.Held[barc]
+					p.QuantityAvailable = oneShare
+					x.sim.Held[barc] = p
+				}
+				x.supervise(t)
+				readSince = true
+				check("a supervisor pass")
+				if low {
+					p := x.sim.Held[barc]
+					p.QuantityAvailable = p.Quantity
+					x.sim.Held[barc] = p
+					lowPasses++
+				} else {
+					coverCheck(t, x, seed, step)
+				}
+			}
+		}
+		if _, err := x.svc.Kill(x.ctx, x.owner, x.a.ID, "drill"); err != nil {
+			t.Fatal(err)
+		}
+		check("the kill")
+		for range 3 {
+			x.clock.Advance(SupervisorInterval)
+			x.supervise(t)
+			check("a pass after the kill")
+		}
+		for _, k := range x.events(t) {
+			switch k {
+			case "order.stop_resized":
+				resized++
+			case "position.closed":
+				released++
+			case "position.unproven":
+				held++
+			}
+		}
+		x.sound(t)
+	}
+	if lowPasses == 0 {
+		t.Fatal("no pass with too little available")
+	}
+	t.Logf("%d low-availability passes", lowPasses)
+	t.Logf("%d buys, %d hand buys, %d hand sales, %d stops fired, %d stops resized, %d closed, %d holds, %d resolved, %d sales",
+		buys, handBuys, handSales, stopsFired, resized, released, held, resolved, sales)
+	if buys == 0 || handBuys == 0 || handSales == 0 || stopsFired == 0 || resized == 0 || held == 0 || resolved == 0 || sales == 0 {
+		t.Fatal("the property did not bite")
+	}
+}
+
+// coverCheck (second review of R97, BLOCKER 2): after a supervisor pass in session with
+// nothing held back, every open position of ours carries listed stops of ours covering at
+// least what is cactusTrade's there (min(unsold, ledger's ours, an undecided bound)), or a
+// sale of ours is in flight.
+func coverCheck(t *testing.T, x *t212X, seed uint64, step int) {
+	t.Helper()
+	if ok, _ := x.svc.t212InSession(x.ctx, 1, x.clock.Now()); !ok {
+		return
+	}
+	acct, err := x.sim.Account(ports.WithAccount(x.ctx, x.a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd, err := x.svc.t212Read(x.ctx, x.a, acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := x.ledger(t)
+	for _, ap := range rd.ours {
+		need := x.svc.t212Need(x.a, rd, l, ap, oneShare)
+		if need == 0 || slices.ContainsFunc(rd.mine, func(o domain.Order) bool {
+			return o.Kind == domain.OrderClose && o.PositionID == ap.PositionID && !o.State.Final()
+		}) {
+			continue
+		}
+		if c := t212Covered(rd, ap); c < need {
+			t.Fatalf("seed %d step %d: position %d (unsold %s) is covered by %s of listed stops, needs %s (ledger %+v, stops %+v)",
+				seed, step, ap.PositionID, ap.Unsold(), c, need, l, x.activeStops(t))
+		}
+	}
+}

@@ -55,7 +55,8 @@ func (r dataResetRepo) Counts(context.Context) (map[string]int64, error) {
 		"equity_snapshots": int64(len(s.equity)), "events": int64(len(s.events)), "reviews": int64(len(s.reviews)),
 		"settings": int64(len(s.settings)), "real_gates": int64(len(s.exec.gates)), "risk_state": int64(len(s.exec.risk)),
 		"watchlist": int64(watch), "crypto_watchlist": int64(cwatch), "users": int64(len(s.users)), "accounts": int64(len(s.accounts)),
-		"audit_log":      int64(len(s.audit)),
+		"audit_log": int64(len(s.audit)), "ownership_holds": int64(len(s.exec.holds)),
+		"t212_ledgers":   int64(len(s.exec.ledgers)),
 		"trade_outcomes": int64(outcomes), "knowledge_versions": int64(versions), "track_records": int64(records),
 	}, nil
 }

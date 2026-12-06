@@ -149,8 +149,8 @@ func (s *Service) agentTickAll(ctx context.Context, wg *sync.WaitGroup) {
 		switch {
 		case !a.Agentable() || a.Mode != domain.ModeDemo && a.Mode != domain.ModeReal:
 			continue // a Trading 212 practice account ticks too (R45.7); a real one never
-		case a.Mode == domain.ModeReal && (!s.rt.realStartedHere(a.ID) || s.realEntryBlocked(ctx, a) != ""):
-			continue
+		case a.Mode == domain.ModeReal && (!s.realStartedAny(a.ID) || s.realEntryBlocked(ctx, a) != ""):
+			continue // ticks when a person started the share OR the crypto agent here; each pass gates on its own (96.19a)
 		case !s.anyAgentRunning(ctx, a) || !s.rt.claimTick(a.ID):
 			continue
 		}
@@ -367,8 +367,8 @@ func (s *Service) agentGateKind(ctx context.Context, a domain.Account, k domain.
 		if why := s.realEntryBlocked(ctx, a); why != "" { // read once (review m2)
 			return "real mode is gated (phase 7): " + why
 		}
-		if !s.rt.realStartedHere(a.ID) {
-			return "real mode: the agent was not started by a person since this process started (OD26)"
+		if !s.rt.realStartedHere(realKey(a.ID, k)) { // this kind's own start (96.19a)
+			return "real mode: the " + agentNoun(k) + " was not started by a person since this process started (OD26)"
 		}
 	}
 	if s.d.Calendar == nil {
@@ -385,6 +385,9 @@ func (s *Service) agentGateKind(ctx context.Context, a domain.Account, k domain.
 	}
 	if rc := s.Reconciled(a.ID); !rc.OK {
 		return "the account is not reconciled: " + rc.Reason
+	}
+	if why := s.entryHoldBlock(ctx, a.ID); why != "" {
+		return why // D96: a person must say whose a held position is first
 	}
 	return s.leaseProblem(ctx, a.ID)
 }
@@ -596,7 +599,7 @@ func (s *Service) decide(ctx context.Context, a domain.Account, l domain.RiskLim
 	// another, fresh one right before the send.
 	var permit domain.RealPermit
 	if a.Mode == domain.ModeReal {
-		if permit, err = s.realEntryPermit(ctx, a, now); err != nil {
+		if permit, err = s.realEntryPermit(ctx, a, ep.kind, now); err != nil {
 			it.fail(StepRisk, "%v", err)
 			dl.end(domain.DecisionRejectedRisk, lastDetail(it))
 			return ""

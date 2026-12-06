@@ -127,13 +127,15 @@ func TestCryptoAgentControl(t *testing.T) {
 			ae.setAgent(t, domain.AgentStopped)
 			ae.limits(t, func(l *domain.RiskLimits) { l.MaxCrypto = 0 })
 		}, domain.ErrInvalid, "crypto cap"},
-		{"real account", func(t *testing.T, ae *agentEnv) {
+		// D98: real crypto is no longer refused as such; a real account without the real-money
+		// conditions (here the deployment opt-in, the consent and the gate) still is.
+		{"real account without the real-money conditions", func(t *testing.T, ae *agentEnv) {
 			a := ae.a
 			a.Mode = domain.ModeReal
 			if err := ae.store.Accounts().Update(ae.ctx, a); err != nil {
 				t.Fatal(err)
 			}
-		}, domain.ErrRealModeGated, "96.19"},
+		}, domain.ErrRealModeGated, "CACTUSTRADE_REAL_TRADING"},
 		{"account killed", func(t *testing.T, ae *agentEnv) {
 			if _, err := ae.svc.persistKill(ae.ctx, ae.a.ID, "test", ae.clock.Now()); err != nil {
 				t.Fatal(err)
@@ -776,13 +778,15 @@ func TestWithOwnAssetsUnknownClassRefuses(t *testing.T) {
 	}
 }
 
-// adoptable stores a crypto or share open order that was abandoned although eToro filled it,
-// and puts its position in the portfolio (review B2): reconciliation adopts it.
+// adoptable stores a crypto or share open order that eToro filled and whose fill (position
+// 4242, stored on the order from its own lookup) was never recorded as an agent position, and
+// puts its position in the portfolio (review B2): reconciliation adopts it, proved by the
+// stored position id (R97-a).
 func (x *execEnv) adoptable(t *testing.T, inst domain.InstrumentID, asset domain.AssetClass) domain.Order {
 	t.Helper()
 	spec := openSpec(inst)
-	spec.Asset = asset
-	o := x.storedOrder(t, spec, x.clock.Now().Add(-3*time.Minute), domain.OrderAbandoned)
+	spec.Asset, spec.PositionID = asset, 4242
+	o := x.storedOrder(t, spec, x.clock.Now().Add(-3*time.Minute), domain.OrderFilled)
 	x.b.Positions = append(x.b.Positions, domain.Position{
 		ID: 4242, Instrument: inst, OpenRate: 100_000_000, Amount: o.Amount, RealAsset: true, Long: true, Leverage: 1,
 		StopLossRate: 97_000_000, OpenedAt: x.clock.Now().Add(-2 * time.Minute),

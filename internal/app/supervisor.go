@@ -263,6 +263,16 @@ func (s *Service) supervise(ctx context.Context, accountID string) (SupervisorRe
 		}
 		rep.Closing++
 	}
+	if perr == nil {
+		// D99: a short under an open ownership hold is closed at its short close time, or when
+		// the account is killed; never one resolved as the holder's. A crypto kill changes
+		// nothing here (a coin is never short).
+		n, problems := s.closeSuspectShorts(ctx, a, pf, rep.Killed, now, l)
+		rep.Closing += n
+		for _, p := range problems {
+			rep.fail("%s", p)
+		}
+	}
 	s.superviseOrders(ctx, a, &rep)
 	if last := s.Reconciled(a.ID).At; s.d.Clock.Now().Sub(last) >= ReconcileEvery {
 		if _, err := s.Reconcile(ctx, a.ID); err != nil {
@@ -581,6 +591,7 @@ func (s *Service) storeKillLocked(ctx context.Context, a domain.Account, why str
 	// Latched in memory first: it holds even if neither write below reaches the database
 	// (review m3), until ResetKill.
 	s.rt.latchKill(a.ID)
+	s.rt.clearRealStarts(a.ID) // both agents: a person starts each again after the reset (OD26, 96.19a)
 	already, err = s.persistKill(ctx, a.ID, why, s.d.Clock.Now().UTC())
 	if serr := s.setAgentState(ctx, a.ID, domain.AgentKilled); serr != nil {
 		err = errors.Join(err, serr)

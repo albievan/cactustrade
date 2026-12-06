@@ -161,7 +161,11 @@ func (s *Service) dataResetFacts(ctx context.Context, as []domain.Account, recon
 		if err != nil {
 			return f, fmt.Errorf("reading the orders of %s: %w", a.Name, err)
 		}
-		af.OpenPositions, af.OpenOrders, af.RecentOrders = len(ps), len(os), len(recent)
+		hs, err := s.d.Store.OwnershipHolds().ListOpen(ctx, a.ID)
+		if err != nil {
+			return f, fmt.Errorf("reading the ownership holds of %s: %w", a.Name, err)
+		}
+		af.OpenPositions, af.OpenOrders, af.RecentOrders, af.OpenHolds = len(ps), len(os), len(recent), len(hs)
 		f.Accounts = append(f.Accounts, af)
 	}
 	return f, nil
@@ -353,7 +357,8 @@ func (s *Service) wipeLocked(ctx context.Context, as []domain.Account, check fun
 	}
 	for _, a := range as {
 		if isRealAccount(a) {
-			s.gates.latch(a.ID, at) // a gate armed before the reset is never in force again
+			s.gates.latch(a.ID, at)    // a gate armed before the reset is never in force again
+			s.rt.clearRealStarts(a.ID) // both agents (96.19a): a person starts each again
 		}
 		s.unreconcile(a.ID, "all trading data was reset: waiting for the next reconciliation")
 	}

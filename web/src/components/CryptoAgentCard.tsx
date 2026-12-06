@@ -26,10 +26,14 @@ const cryptoFix: Partial<Record<CryptoMissing, { to: string; label: string; titl
 // own Start, Pause, Stop, Kill and Reset: it is started, stopped and killed apart from the
 // share agent, and its kill closes only crypto. Which control works is the server's decision
 // (crypto.controls); what keeps it from starting is the server's list (crypto.missing). The
-// kill and the reset ask first, in the page (the reset with the typed phrase).
-export function CryptoAgentCard({ crypto: c, accountId, currency, budgetCents, cryptoOpenCents, onChanged, onReconcile, onResetKill }: {
+// kill and the reset ask first, in the page (the reset with the typed phrase). On a real-money
+// account (R97 96.19b, D98) the card carries a red REAL MONEY banner and the start asks first;
+// whether the start is allowed at all stays the server's (controls.start, every real-money
+// condition): realMoney only shows and asks, it never enables anything.
+export function CryptoAgentCard({ crypto: c, accountId, realMoney = false, currency, budgetCents, cryptoOpenCents, onChanged, onReconcile, onResetKill }: {
   crypto: CryptoAgent;
   accountId: string;
+  realMoney?: boolean; // the account trades real money (display and an extra question only)
   currency?: string;
   budgetCents: number;
   cryptoOpenCents?: number; // the open crypto positions now, from the live view's Crypto row (absent: none or not known)
@@ -40,7 +44,7 @@ export function CryptoAgentCard({ crypto: c, accountId, currency, budgetCents, c
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [note, setNote] = useState("");
-  const [dialog, setDialog] = useState<"" | "kill" | "reset">("");
+  const [dialog, setDialog] = useState<"" | "kill" | "reset" | "start">("");
   if (!c.available) return null; // Trading 212: no crypto (the crypto watchlist page says why)
   const ctl = c.controls;
   const killed = c.state === "killed" || c.killed;
@@ -69,7 +73,7 @@ export function CryptoAgentCard({ crypto: c, accountId, currency, budgetCents, c
               <button className="btn btn-outline-success" aria-label="Start the crypto agent"
                 title={ctl.startBlockedReason ? "Cannot start: " + ctl.startBlockedReason : "Start the crypto agent"}
                 disabled={off || !ctl.start || killed || c.state === "running"}
-                onClick={() => void act("start", () => api.startCryptoAgent(accountId), "The crypto agent is running.")}>
+                onClick={() => realMoney ? setDialog("start") : void act("start", () => api.startCryptoAgent(accountId), "The crypto agent is running.")}>
                 <i className="bi bi-play-fill" />
               </button>
               <button className="btn btn-outline-warning" aria-label="Pause the crypto agent" title="Pause: no new crypto entries, exits continue"
@@ -102,6 +106,13 @@ export function CryptoAgentCard({ crypto: c, accountId, currency, budgetCents, c
               <span className={"badge " + (c.lever ? "text-bg-success" : "text-bg-secondary")}>{c.lever ? "crypto lever on" : "crypto lever off"}</span>
               <StateSince state={c.state} since={c.stateSince} />
             </div>
+            {realMoney && (
+              <div className="alert alert-danger py-2 small mb-2 real-crypto-banner" role="alert">
+                <i className="bi bi-exclamation-octagon-fill me-1" aria-hidden="true" /><strong>REAL MONEY.</strong> On this account the
+                crypto agent buys coins with real money (the coin itself, long, leverage 1, a stop on every entry), within the crypto
+                cap. It trades only while real trading is armed and after a person starts it in this run of cactusTrade.
+              </div>
+            )}
             {killed && (
               <div className="alert alert-danger py-2 small mb-2" role="alert">
                 <strong>Crypto agent killed.</strong> Its crypto positions were closed; the share agent was left alone. An admin must
@@ -166,16 +177,31 @@ export function CryptoAgentCard({ crypto: c, accountId, currency, budgetCents, c
             <p className="small text-secondary mt-2 mb-0">
               Long only, the coin itself at leverage 1, a stop on every entry (at least eToro's minimum below the entry); entries
               01:00–22:00 UTC every day, and the share rules before 22:00 UTC (a coin at no loss is closed; one at a loss is kept
-              with its stop unless the long-exit lever says otherwise). Demo accounts only until the owner's review.
+              with its stop unless the long-exit lever says otherwise). On a real-money account it needs everything a real
+              entry needs as well (the owner's consent, real trading armed, a crypto cap of at most 20 %).
             </p>
           </div>
         </div>
       </div>
+      {dialog === "start" && <CryptoRealStartDialog busy={busy === "start"} onCancel={() => setDialog("")}
+        onConfirm={() => act("start", () => api.startCryptoAgent(accountId), "The crypto agent is running on real money.")} />}
       {dialog === "kill" && <CryptoKillDialog busy={busy === "kill"} onCancel={() => setDialog("")}
         onConfirm={(reason) => act("kill", () => api.killCryptoAgent(reason, accountId), "Crypto agent killed: crypto entries stopped; cactusTrade's crypto positions are being closed.")} />}
       {dialog === "reset" && <CryptoResetDialog phrase={c.resetPhrase} busy={busy === "reset"} onCancel={() => setDialog("")}
         onConfirm={(phrase) => act("reset", () => api.resetCryptoKill(phrase, accountId), "Crypto kill reset: the crypto agent is stopped.")} />}
     </div>
+  );
+}
+
+function CryptoRealStartDialog({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: () => Promise<unknown> }) {
+  return (
+    <ConfirmDialog title="Start the crypto agent with real money?" confirmLabel="Start with real money" busyLabel="Starting…"
+      icon="currency-bitcoin" busy={busy} onCancel={onCancel} onConfirm={onConfirm}>
+      <p><strong>REAL MONEY.</strong> The crypto agent will buy coins on this real-money account: the coin itself, long only,
+        leverage 1, each entry with a stop, all crypto together within the crypto cap.</p>
+      <p className="mb-0">Crypto prices move a lot; a stop can fill well below its price. The crypto kill stops it and closes only
+        cactusTrade's crypto positions.</p>
+    </ConfirmDialog>
   );
 }
 
