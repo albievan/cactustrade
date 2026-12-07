@@ -409,6 +409,13 @@ Rules for this work (CLAUDE.md applies in full):
   with 401 (candidate 5). History sync and app backup 07:00 fine. Nothing to fix or deploy. Next
   6-hour summary due after 09:22.
 
+### 2026-12-07 08:2x UTC — hourly pass
+- 0.28.0 healthy for 11 h, no errors. **Trading check exit 3: the eToro Test (demo) and T212 Test
+  agents are running (LSE open until 16:30 UTC)**; no deploy needed (nothing waiting). One demo
+  open order at 08:10 (created, sent, accepted, filled in 1.5 s); no rejections. Scanner, history
+  sync and app backup 08:00 fine. TLS handshake noise (candidate 2, six lines); the old tab at
+  192.168.65.1 still polls with 401 (candidate 5). Next 6-hour summary due after 09:22.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
