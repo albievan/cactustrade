@@ -446,6 +446,15 @@ Rules for this work (CLAUDE.md applies in full):
 - Summary 09:24–15:25 (full text in `.watcher/summaries/20261207T152500Z.md`): see the bullets
   above; nothing fixed or deployed; 0.28.0 still running.
 
+### 2026-12-07 20:25 UTC — hourly pass
+- 0.28.0 healthy for 23 h, no ERROR lines. **Trading check exit 3: eToro Test (demo) agent running
+  with 13 open positions, T212 Test has 2 orders in flight**; no deploy needed (nothing waiting).
+  Candidate 10 is recurring: `readAgentState` "context deadline exceeded" on demo at 19:39, 19:44,
+  19:54, 20:04 (tick cancelled, treated as stopped, fails closed). Candidate 8 continues: T212 order
+  and cancel 404s 19:52–19:55. Demo `order_lookup` 404s 19:53, 20:05, 20:15 (candidate 7). Candles
+  and search rate limits (retry 8–52 s) on demo, handled. TLS noise (candidate 2). Nothing changed:
+  all of it touches order flow or needs the owner's view. Next 6-hour summary due after 21:25.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -468,5 +477,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 7 | 2026-12-06 | `order_lookup` 404 (warn) right after an accepted open: check whether the lookup uses the wrong id or runs too early, and log it as expected while the order is still being registered | to look at |
 | 8 | 2026-12-07 | T212 buy 371b3399… returns 404 on every poll and on cancel (probably already filled, cancelled or expired at T212); the supervisor retries each pass for 10+ min. After a 404 on cancel, check order history and close the local record instead of repeating | to look at (touches order flow; owner's view wanted) |
 | 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
-| 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database | to look at |
+| 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo) | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
