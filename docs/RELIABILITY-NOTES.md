@@ -397,6 +397,12 @@ Rules for this work (CLAUDE.md applies in full):
   TLS handshake noise (candidate 2); the old tab at 192.168.65.1 still polls with 401 (candidate 5).
   App backup 05:00 fine. Nothing to fix or deploy. Next 6-hour summary due after 09:22.
 
+### 2026-12-07 06:2x UTC — hourly pass
+- Quiet: 0.28.0 healthy for 9 h, trading check exit 0 (not trading, 3 accounts), no errors, no
+  orders. Only TLS handshake noise (candidate 2, six lines); the old tab at 192.168.65.1 still polls
+  with 401 (candidate 5). App backup 06:00 fine. Nothing to fix or deploy. Next 6-hour summary due
+  after 09:22.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
