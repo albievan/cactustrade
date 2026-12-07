@@ -27,6 +27,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-06 21:20 | 15:17–21:20: owner upgraded to 0.23.0, 0.25.0, 0.28.0; eToro refused crypto orders (real and demo), nothing opened; nothing fixed or deployed by the watcher |
 | 2026-12-07 03:22 | 21:20–03:22: 0.28.0 healthy; demo agent running, two demo orders filled; one 1 s stream drop; nothing fixed or deployed |
 | 2026-12-07 09:24 | 03:22–09:24: 0.28.0 healthy; demo agents running from the LSE open, one demo order filled; nothing fixed or deployed |
+| 2026-12-07 15:25 | 09:24–15:25: 0.28.0 healthy; real-account orders and closes 14:30–14:44, T212 order missing (404 loop), close_order_info 404s; new candidates 8–10; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -432,6 +433,19 @@ Rules for this work (CLAUDE.md applies in full):
   handshake noise (candidate 2, five lines); the old tab at 192.168.65.1 still polls with 401
   (candidate 5). Scanner, history sync and app backup 10:00 fine.
 
+### 2026-12-07 15:25 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 18 h. **Trading check exit 3: eToro Test (demo) has 6 open positions and a
+  T212 Test order is still in flight**; no deploy needed (nothing waiting). A busy window, 14:30–14:45:
+  7 real-account open orders, 1 cancel, then about 20 real close orders 14:41–14:44 right after an
+  agent tick was cancelled (a person probably stopped or flattened). Five closes were followed by
+  `close_order_info` 404 (candidate 9). T212: order 371b3399… is gone at the broker; every poll and
+  the cancel get 404 from 14:35 and the supervisor logs an error each pass (candidate 8). Agent state
+  read timed out twice (14:34, 14:39; treated as stopped, fails closed; candidate 10). `order_lookup`
+  404s on real and demo (candidate 7), candles rate limits (retry 4–48 s), one mail send timeout,
+  TLS noise (candidate 2). No other errors. Nothing was changed: all of it touches order flow.
+- Summary 09:24–15:25 (full text in `.watcher/summaries/20261207T152500Z.md`): see the bullets
+  above; nothing fixed or deployed; 0.28.0 still running.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -452,4 +466,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 5 | 2026-12-05 (again 12-06) | A web tab with an expired session keeps polling status and events with 401 every minute: stop polling (go to the login page) after a 401 | done 2026-12-06: a 401 on any call but sign-in shows the sign-in page with "Your session ended" (web/src/lib/session.tsx, api.ts; session.test.tsx); the owner saw it as "Status unknown" in the header |
 | 6 | 2026-12-06 | After eToro rejects an order with "manual Trading is disallowed for this instrument type", stop retrying that instrument type on that account (back off or pause the crypto agent with a visible reason) instead of sending a new order every cycle. Touches order flow: needs the owner | waiting for the owner |
 | 7 | 2026-12-06 | `order_lookup` 404 (warn) right after an accepted open: check whether the lookup uses the wrong id or runs too early, and log it as expected while the order is still being registered | to look at |
+| 8 | 2026-12-07 | T212 buy 371b3399… returns 404 on every poll and on cancel (probably already filled, cancelled or expired at T212); the supervisor retries each pass for 10+ min. After a 404 on cancel, check order history and close the local record instead of repeating | to look at (touches order flow; owner's view wanted) |
+| 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
+| 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
