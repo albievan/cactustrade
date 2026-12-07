@@ -26,6 +26,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-06 15:17 | 09:16–15:17: quiet weekend; owner upgraded to 0.20.0 and 0.22.0; nothing fixed or deployed by the watcher |
 | 2026-12-06 21:20 | 15:17–21:20: owner upgraded to 0.23.0, 0.25.0, 0.28.0; eToro refused crypto orders (real and demo), nothing opened; nothing fixed or deployed by the watcher |
 | 2026-12-07 03:22 | 21:20–03:22: 0.28.0 healthy; demo agent running, two demo orders filled; one 1 s stream drop; nothing fixed or deployed |
+| 2026-12-07 09:24 | 03:22–09:24: 0.28.0 healthy; demo agents running from the LSE open, one demo order filled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -415,6 +416,15 @@ Rules for this work (CLAUDE.md applies in full):
   open order at 08:10 (created, sent, accepted, filled in 1.5 s); no rejections. Scanner, history
   sync and app backup 08:00 fine. TLS handshake noise (candidate 2, six lines); the old tab at
   192.168.65.1 still polls with 401 (candidate 5). Next 6-hour summary due after 09:22.
+
+### 2026-12-07 09:24 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 12 h, no errors. **Trading check exit 3: eToro Test (demo) and T212 Test agents
+  running (LSE open until 16:30 UTC)**; no deploy needed (nothing waiting). No orders this window.
+  TLS handshake noise (candidate 2, four lines); the old tab at 192.168.65.1 still polls with 401
+  (candidate 5). History sync, scanner, T212 list refresh and app backup 09:00 fine.
+- Summary 03:22–09:24 (full text in `.watcher/summaries/20261207T092400Z.md`): demo agents running
+  from 08:00, one demo order filled cleanly; one 1 s stream drop at 04:48; nothing fixed or
+  deployed. Waiting for the owner: candidate 6 and the watcher's two tokens.
 
 ## Waiting for the owner
 
