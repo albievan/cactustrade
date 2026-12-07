@@ -366,6 +366,14 @@ Rules for this work (CLAUDE.md applies in full):
   around 00:11–00:14 (candidate 5, an old tab). TLS handshake noise (candidate 2, six lines). App
   backup 01:00 fine. Next 6-hour summary due after 03:20.
 
+### 2026-12-07 02:2x UTC — hourly pass
+- 0.28.0 healthy for 5 h, no errors. **Trading check exit 3: the eToro Test (demo) agent is running
+  (ASX open until 05:00 UTC)**; no deploy needed (nothing waiting). No orders and no "disallowed"
+  lines this window. One eToro stream drop at 02:01 (EOF, reconnected in 1 s) with two portfolio
+  reads (demo and real) failing "unexpected EOF" at the same moment, the same dropped connection.
+  A tab at 192.168.65.1 polls with 401 every minute (candidate 5, an old tab). TLS handshake noise
+  (candidate 2). App backup 02:00 fine. Next 6-hour summary due after 03:20.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
