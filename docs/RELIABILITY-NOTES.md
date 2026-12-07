@@ -28,6 +28,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-07 03:22 | 21:20–03:22: 0.28.0 healthy; demo agent running, two demo orders filled; one 1 s stream drop; nothing fixed or deployed |
 | 2026-12-07 09:24 | 03:22–09:24: 0.28.0 healthy; demo agents running from the LSE open, one demo order filled; nothing fixed or deployed |
 | 2026-12-07 15:25 | 09:24–15:25: 0.28.0 healthy; real-account orders and closes 14:30–14:44, T212 order missing (404 loop), close_order_info 404s; new candidates 8–10; nothing fixed or deployed |
+| 2026-12-07 21:26 | 15:25–21:26: 0.28.0 healthy; demo agent with up to 13 positions; candidates 7–10 recurring (order flow, left alone); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -454,6 +455,17 @@ Rules for this work (CLAUDE.md applies in full):
   and cancel 404s 19:52–19:55. Demo `order_lookup` 404s 19:53, 20:05, 20:15 (candidate 7). Candles
   and search rate limits (retry 8–52 s) on demo, handled. TLS noise (candidate 2). Nothing changed:
   all of it touches order flow or needs the owner's view. Next 6-hour summary due after 21:25.
+
+### 2026-12-07 21:26 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 24 h, no ERROR lines. **Trading check exit 3: eToro Test (demo) agent running
+  with 1 open position**; no deploy needed (nothing waiting). 17 WARN lines in 70 min: demo
+  `order_lookup` 404s 20:26, 20:26, 20:45 (candidate 7); demo `close_order_info` 404 x3 at 20:55 with
+  two "supervisor pass had errors" (candidate 9); T212 order 404 x4 at 20:55 (candidate 8); one candles
+  rate limit (45 s, handled); TLS noise (candidate 2). Logged-in tab polls with 200. App backup 21:00
+  fine. Nothing changed: all of it touches order flow.
+- Summary 15:25–21:26 (full text in `.watcher/summaries/20261207T212600Z.md`): demo agent busy, no
+  ERRORs; candidates 7–10 recurring; nothing fixed or deployed; 0.28.0 still running. Waiting for the
+  owner: candidate 6 and the watcher's two tokens.
 
 ## Waiting for the owner
 
