@@ -25,6 +25,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-06 09:16 | 03:14–09:16: quiet weekend; 0.19.0 healthy; three 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-06 15:17 | 09:16–15:17: quiet weekend; owner upgraded to 0.20.0 and 0.22.0; nothing fixed or deployed by the watcher |
 | 2026-12-06 21:20 | 15:17–21:20: owner upgraded to 0.23.0, 0.25.0, 0.28.0; eToro refused crypto orders (real and demo), nothing opened; nothing fixed or deployed by the watcher |
+| 2026-12-07 03:22 | 21:20–03:22: 0.28.0 healthy; demo agent running, two demo orders filled; one 1 s stream drop; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -373,6 +374,15 @@ Rules for this work (CLAUDE.md applies in full):
   reads (demo and real) failing "unexpected EOF" at the same moment, the same dropped connection.
   A tab at 192.168.65.1 polls with 401 every minute (candidate 5, an old tab). TLS handshake noise
   (candidate 2). App backup 02:00 fine. Next 6-hour summary due after 03:20.
+
+### 2026-12-07 03:22 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 6 h, no errors. **Trading check exit 3: the eToro Test (demo) agent is running
+  (ASX open until 05:00 UTC)**; no deploy needed (nothing waiting). No orders, no "disallowed"
+  lines, no stream drops this window. A tab at 192.168.65.1 still polls with 401 every minute
+  (candidate 5, an old tab). TLS handshake noise (candidate 2). App backup 03:00 fine.
+- Summary 21:20–03:22 (full text in `.watcher/summaries/20261207T032200Z.md`): demo agent started
+  about 23:00, two demo orders filled cleanly; one 1 s stream drop at 02:01; nothing fixed or
+  deployed; 0.28.0 still running. Waiting for the owner: candidate 6 and the watcher's two tokens.
 
 ## Waiting for the owner
 
