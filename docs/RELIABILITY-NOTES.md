@@ -359,6 +359,13 @@ Rules for this work (CLAUDE.md applies in full):
   each accepted, then filled within 2 s, no rejections, no `order_lookup` 404s. Only TLS handshake
   noise (candidate 2, six lines). App backup 00:00 fine. Next 6-hour summary due after 03:20.
 
+### 2026-12-07 01:21 UTC — hourly pass
+- 0.28.0 healthy for 4 h, no errors. **Trading check exit 3: the eToro Test (demo) agent is running
+  (ASX open until 05:00 UTC)**; no deploy needed (nothing waiting). One demo open order (00:20)
+  filled; no rejections, no "disallowed" lines. A tab at 192.168.65.1 polled with 401 every minute
+  around 00:11–00:14 (candidate 5, an old tab). TLS handshake noise (candidate 2, six lines). App
+  backup 01:00 fine. Next 6-hour summary due after 03:20.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
