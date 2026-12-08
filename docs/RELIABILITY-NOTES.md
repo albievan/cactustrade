@@ -664,6 +664,14 @@ Rules for this work (CLAUDE.md applies in full):
   Candidates 9, 10, 12 not seen this window. TLS noise at 22:30 (candidate 2). Nothing changed.
   Next 6-hour summary due after 03:33.
 
+### 2026-12-08 23:3x UTC — hourly pass
+- 0.29.0 (build 318) healthy for 2 h, no ERROR lines. **Trading check exit 3: eToro Live Account and
+  eToro Test (demo) agents running (ASX open until 05:00 UTC)**; no deploy needed (nothing waiting).
+  One real close at 23:00 (audit warn) followed by `close_order_info` 404 and one "supervisor pass
+  had errors" (candidate 9). Candidate 13 not seen this window. TLS noise at 22:30, 22:35, 23:06,
+  23:07 when tabs signed in (candidate 2). App backup 23:00 fine. Nothing changed. Next 6-hour
+  summary due after 03:33.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
