@@ -481,6 +481,16 @@ Rules for this work (CLAUDE.md applies in full):
   no rate limits. TLS handshake noise (candidate 2, eight lines). App backup 01:00 fine. Nothing
   changed. Next 6-hour summary due after 03:26.
 
+### 2026-12-08 02:27 UTC — hourly pass
+- 0.28.0 healthy for 29 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  (ASX open until 05:00 UTC), eToro Test (demo) has 1 open position**; no deploy needed (nothing
+  waiting). One real-account open order at 01:40 (created, sent, accepted, filled in 1.2 s; the
+  expected REAL-MONEY audit warn). One 1 s stream drop at 02:01 with two portfolio reads (real and
+  demo) failing "unexpected EOF" at the same moment (same dropped connection, as on 12-07). Tab
+  session ended at 01:23 (401s once, then the sign-in page: candidate 5 fix works). No 404s, no
+  rate limits. History sync, scanner and app backup 02:00 fine. Nothing changed. Next 6-hour
+  summary due after 03:26.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
