@@ -602,6 +602,16 @@ Rules for this work (CLAUDE.md applies in full):
   orders filled in 1–2 s apart from one min-pip rejection; nothing fixed or deployed. Waiting for the
   owner: candidates 6 and 11 and the watcher's two tokens.
 
+### 2026-12-08 16:3x UTC — hourly pass
+- 0.28.0 healthy for 44 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  with 6 open positions, eToro Test demo with 6, T212 Test agent running (NYSE open until 21:00
+  UTC)**; no deploy needed (nothing waiting). Real open orders 15:25, 15:28, 16:02, 16:18 (audit
+  warns). Candidate 10 again (live 15:24, 15:29; demo 16:24); `order_lookup` 404 demo 15:30, real
+  16:18 (candidate 7); `close_order_info` 404 demo 16:25 (candidate 9). **Market-data rate limits
+  (candles, rates, search; retry 6–56 s) now fire every few minutes on live and demo, about 45 lines
+  this hour** (candidate 12). Nothing changed (order flow / needs a look at request volume). Next
+  6-hour summary due after 21:31.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -626,4 +636,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
 | 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo; 12-08 14:34–15:29 every ~5 min on live and demo, so now frequent) | to look at |
 | 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
+| 12 | 2026-12-08 | eToro `market_data` quota (candles, rates, search) is hit every few minutes on live and demo with 7 and 6 open positions (~45 warns/hour, retry 6–56 s, handled). Check whether live and demo scans share one quota, cache candles per instrument across accounts, and log handled limits at info/debug | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
