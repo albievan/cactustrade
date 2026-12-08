@@ -473,6 +473,14 @@ Rules for this work (CLAUDE.md applies in full):
   noise (candidate 2, six lines) and one 1 s eToro stream drop at 22:15 (reconnected). App backup
   22:00 fine. Next 6-hour summary due after 03:26.
 
+### 2026-12-08 01:2x UTC — hourly pass
+- 0.28.0 healthy for 28 h, no ERROR lines. **Trading check exit 3: the eToro Live Account agent is
+  running (ASX open until 05:00 UTC) and eToro Test (demo) has 2 open positions**; no deploy needed
+  (nothing waiting). One "eToro REAL-MONEY account change" warn at 01:10 with order lines around it
+  (the expected audit warning for a real-account order). No `order_lookup`/`close_order_info` 404s,
+  no rate limits. TLS handshake noise (candidate 2, eight lines). App backup 01:00 fine. Nothing
+  changed. Next 6-hour summary due after 03:26.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
