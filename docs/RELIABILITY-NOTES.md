@@ -502,6 +502,15 @@ Rules for this work (CLAUDE.md applies in full):
   and demo agents ran in the ASX session, two real orders filled cleanly, one 1 s stream drop at
   02:01; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's two tokens.
 
+### 2026-12-08 04:27 UTC — hourly pass
+- 0.28.0 healthy for 31 h, no ERROR lines. **Trading check exit 3: eToro Live Account and eToro Test
+  (demo) agents each running with 2 open positions (ASX open until 05:00 UTC)**; no deploy needed
+  (nothing waiting). Two real-account open orders (04:00, 04:15) and one demo order (03:50), all
+  accepted and filled in about 1–2 s (expected REAL-MONEY audit warns). One 1 s stream drop at 03:56
+  with two portfolio reads (real and demo) "unexpected EOF" at 03:57 (same dropped connection). No
+  404s, no rate limits, no TLS noise. Scanner, history sync and app backup 04:00 fine. Nothing
+  changed. Next 6-hour summary due after 09:27.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
