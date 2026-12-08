@@ -33,6 +33,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-08 09:29 | 03:27–09:29: 0.28.0 healthy; live and demo agents traded ASX then LSE, orders filled cleanly, one `close_order_info` 404 (candidate 9); nothing fixed or deployed |
 
 | 2026-12-08 15:31 | 09:29–15:31: 0.28.0 healthy, live/demo/T212 agents traded LSE, real position count 2→7; one real open rejected by eToro min-pip (candidate 11); candidate 10 every ~5 min; nothing fixed or deployed |
+| 2026-12-08 21:33 | 15:31–21:33: 0.28.0 healthy, agents traded NYSE, orders filled 1–2 s, candidate 12 rate limits handled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -644,6 +645,16 @@ Rules for this work (CLAUDE.md applies in full):
   candidate 12 (candles rate limits, same pattern every 5 min), one 1 s stream drop at 19:52, TLS
   noise at 20:30 (candidate 2). Scanner and app backup 20:00 fine. Nothing changed. Next 6-hour
   summary due after 21:31.
+
+### 2026-12-08 21:33 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 49 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  with 1 open position**; no deploy needed (nothing waiting). 20:55 demo flatten: four closes, each
+  followed by `close_order_info` 404 and one "supervisor pass had errors" (candidate 9), all filled
+  by 20:55:12. Three candle rate limits at 20:25–20:26 (candidate 12, handled). TLS noise at 20:30
+  when a tab signed in (candidate 2). Scanner, history sync and app backup 21:00 fine. Nothing changed.
+- Summary 15:31–21:33 (full text in `.watcher/summaries/20261208T213343Z.md`): agents traded the NYSE
+  session, orders filled in 1–2 s, nothing fixed or deployed; 0.28.0 still running. Waiting for the
+  owner: candidates 6 and 11 and the watcher's two tokens.
 
 ## Waiting for the owner
 
