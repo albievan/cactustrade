@@ -29,6 +29,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-07 09:24 | 03:22–09:24: 0.28.0 healthy; demo agents running from the LSE open, one demo order filled; nothing fixed or deployed |
 | 2026-12-07 15:25 | 09:24–15:25: 0.28.0 healthy; real-account orders and closes 14:30–14:44, T212 order missing (404 loop), close_order_info 404s; new candidates 8–10; nothing fixed or deployed |
 | 2026-12-07 21:26 | 15:25–21:26: 0.28.0 healthy; demo agent with up to 13 positions; candidates 7–10 recurring (order flow, left alone); nothing fixed or deployed |
+| 2026-12-08 03:27 | 21:26–03:27: 0.28.0 healthy; live and demo agents during ASX, two real orders filled cleanly; one 1 s stream drop; no ERRORs; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -490,6 +491,16 @@ Rules for this work (CLAUDE.md applies in full):
   session ended at 01:23 (401s once, then the sign-in page: candidate 5 fix works). No 404s, no
   rate limits. History sync, scanner and app backup 02:00 fine. Nothing changed. Next 6-hour
   summary due after 03:26.
+
+### 2026-12-08 03:27 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 30 h, no WARN or ERROR lines in the last 70 min except the real-order audit
+  warn. **Trading check exit 3: eToro Live Account and eToro Test (demo) agents each running with 1
+  open position (ASX open until 05:00 UTC)**; no deploy needed (nothing waiting). One real-account
+  open order at 03:20 (created, sent, accepted, filled in 1.2 s). No 404s, no rate limits, no TLS
+  noise this hour. Scanner, history sync and app backup 03:00 fine. Nothing changed.
+- Summary 21:26–03:27 (full text in `.watcher/summaries/20261208T032700Z.md`): 0.28.0 healthy, live
+  and demo agents ran in the ASX session, two real orders filled cleanly, one 1 s stream drop at
+  02:01; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's two tokens.
 
 ## Waiting for the owner
 
