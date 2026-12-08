@@ -518,6 +518,12 @@ Rules for this work (CLAUDE.md applies in full):
   "supervisor pass had errors" (candidate 9, order flow, left alone). Backup 05:00 fine. Nothing
   changed. Next 6-hour summary due after 09:27.
 
+### 2026-12-08 06:2x UTC — hourly pass
+- Quiet: 0.28.0 healthy for 33 h, no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live
+  Account and eToro Test demo each running with 1 open position); no deploy needed (nothing
+  waiting). After-close learning 05:36 and history sync fine; app backup 06:00 fine. Nothing changed.
+  Next 6-hour summary due after 09:27.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
