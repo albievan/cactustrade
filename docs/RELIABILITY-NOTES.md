@@ -562,6 +562,13 @@ Rules for this work (CLAUDE.md applies in full):
   open until 16:30 UTC); no deploy needed (nothing waiting). Scanner, history sync and app backup
   11:00 fine. Nothing changed. Next 6-hour summary due after 15:29.
 
+### 2026-12-08 12:3x UTC — hourly pass
+- 0.28.0 healthy for 39 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  with 3 open positions, eToro Test demo with 1, T212 Test agent running (LSE open until 16:30
+  UTC)**; no deploy needed (nothing waiting). One real open order at 12:25 (expected REAL-MONEY
+  audit warn). Two demo `order_lookup` 404s at 11:35 (candidate 7). App backup 12:00 fine. Nothing
+  changed. Next 6-hour summary due after 15:29.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
