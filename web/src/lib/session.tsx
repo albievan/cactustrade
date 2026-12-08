@@ -52,3 +52,10 @@ export function useSession(): SessionValue {
   if (!v) throw new Error("useSession outside SessionProvider");
   return v;
 }
+
+// useCan is the session's permission check, or "no" outside a SessionProvider (a component
+// that only hides a form the server would refuse anyway).
+export function useCan(): (p: string) => boolean {
+  const v = useContext(SessionContext);
+  return v?.can ?? (() => false);
+}

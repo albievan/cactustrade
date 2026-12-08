@@ -66,6 +66,7 @@ function serve(k: ReturnType<typeof know>, answers: Record<string, { status: num
     if (url.includes("/knowledge/notes")) return json([]);
     if (url.includes("/api/v1/knowledge/sources")) return json({ title: "Forbidden" }, 403);
     if (url.includes("/api/v1/knowledge/feeds")) return json([]);
+    if (url.endsWith("/api/v1/knowledge/hub")) return json({ setup: { available: false, repo: "", branch: "main", system: "", tokenSet: false }, uploads: [], imported: [], systems: 0, combined: [] });
     if (url.includes("/knowledge/versions")) return json([version]);
     if (url.includes("/knowledge/outcomes")) return json([outcome]);
     if (url.includes("/knowledge/whatif")) return json(whatIf({ trades: 0, actualCents: 0, whatIfCents: 0, kept: 0, skipped: 0, shrunk: 0, changed: 0, rows: [], from: undefined, to: undefined }));

@@ -373,6 +373,17 @@ type KnowledgeRepo interface {
 	// FeedFetched records a feed's last fetch and its error ("" = it worked); ErrNotFound when
 	// there is no such feed.
 	FeedFetched(ctx context.Context, id string, at time.Time, errText string) error
+
+	// Shared learnings (PLAN R109): the learning-hub files this system uploaded or imported.
+	// Not of any account's records (D77: never read on an order path); a data reset keeps them.
+
+	// AddSharedLearning stores a validated shared learning (domain.SharedLearning.Validate)
+	// unless one with the same path is stored; added says whether it was stored.
+	AddSharedLearning(ctx context.Context, l domain.SharedLearning) (added bool, err error)
+	// SharedLearnings returns the stored shared learnings, newest upload first, at most limit.
+	SharedLearnings(ctx context.Context, limit int) ([]domain.SharedLearning, error)
+	// SharedLearningPaths returns the path of every stored shared learning.
+	SharedLearningPaths(ctx context.Context) ([]string, error)
 	// SourceSettings returns the public sources' settings with each source's last fetch;
 	// nothing stored = every source off, no contact (no error).
 	SourceSettings(ctx context.Context) (domain.SourceSettings, error)
@@ -695,6 +706,33 @@ type Research interface {
 	Industries(ctx context.Context) ([]domain.Industry, error)
 	// Screen lists tradable shares, optionally in one industry (0 = any), up to limit.
 	Screen(ctx context.Context, industryID int64, limit int) ([]domain.Instrument, error)
+}
+
+// HubConfig is where the learning hub is (PLAN R109): a GitHub repository "owner/name", its
+// branch and the token (write-only; "" = read a public repository without one).
+type HubConfig struct {
+	Repo   string
+	Branch string
+	Token  string
+}
+
+// HubFile is one file of the learning hub: its path and its git blob sha.
+type HubFile struct {
+	Path string
+	SHA  string
+	Size int64
+}
+
+// LearningHub is the GitHub repository that holds every system's uploaded learnings (PLAN
+// R109). It only creates files, never updates or deletes one: Create answers
+// domain.ErrConflict when the path exists, so no upload ever replaces another.
+type LearningHub interface {
+	// Create adds a new file at path on cfg's branch.
+	Create(ctx context.Context, cfg HubConfig, path string, content []byte, message string) error
+	// List returns every file under domain.HubDir on cfg's branch.
+	List(ctx context.Context, cfg HubConfig) ([]HubFile, error)
+	// Read returns a file's content, checked against its blob sha.
+	Read(ctx context.Context, cfg HubConfig, f HubFile) ([]byte, error)
 }
 
 // PlatformWatchlists reads the user's own watchlists on the trading platform (R46, owner's

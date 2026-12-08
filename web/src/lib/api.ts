@@ -166,6 +166,11 @@ export type KnowledgeNote = components["schemas"]["KnowledgeNote"];
 export type KnowledgeSources = components["schemas"]["KnowledgeSources"];
 export type KnowledgeSource = components["schemas"]["KnowledgeSource"];
 export type KnowledgeFeed = components["schemas"]["KnowledgeFeed"];
+export type LearningHubView = components["schemas"]["LearningHubView"];
+export type LearningHubSetup = components["schemas"]["LearningHubSetup"];
+export type LearningUpload = components["schemas"]["LearningUpload"];
+export type LearningSync = components["schemas"]["LearningSync"];
+export type SharedLearningFile = components["schemas"]["SharedLearningFile"];
 export type NoteSource = components["schemas"]["NoteSource"];
 export type TrackRecord = components["schemas"]["TrackRecord"];
 export type LearnMode = components["schemas"]["LearnMode"];
@@ -515,6 +520,14 @@ export const api = {
   knowledgeFeeds: () => request<KnowledgeFeed[]>("GET", "/api/v1/knowledge/feeds"),
   addKnowledgeFeed: (instrumentId: number, url: string) => request<KnowledgeFeed>("POST", "/api/v1/knowledge/feeds", { instrumentId, url }),
   deleteKnowledgeFeed: (id: string) => request<void>("DELETE", `/api/v1/knowledge/feeds/${encodeURIComponent(id)}`),
+  // R109: the learning hub on GitHub.
+  learningHub: () => request<LearningHubView>("GET", "/api/v1/knowledge/hub"),
+  setLearningHub: (repo: string, branch: string, token?: string) =>
+    request<LearningHubSetup>("PUT", "/api/v1/knowledge/hub", token === undefined ? { repo, branch } : { repo, branch, token }),
+  uploadLearnings: (accountId: string) =>
+    request<LearningUpload>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/hub/upload`),
+  syncLearnings: (accountId: string) =>
+    request<LearningSync>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/hub/sync`),
   watchlistCounts: () => request<WatchlistCount[]>("GET", "/api/v1/watchlist/counts"),
   // R27: the watchlist page's header, themes per share, auto-assign and the JSON file.
   watchlistOverview: () => request<WatchlistOverview>("GET", "/api/v1/watchlist/overview"),

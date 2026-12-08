@@ -1022,6 +1022,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/hub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The learning hub on GitHub, its uploads and imports, and other systems' learnings (viewer; R109)
+         * @description The hub is a GitHub repository where every cactusTrade system uploads its learnings as new files
+         *     (learnings/<system>/<time>-<hash>.json). Shows the repository, whether a token is set (never the
+         *     token), this system's uploads, the files imported from other systems and their track records added
+         *     up (each system's latest file). What other systems learnt is shown only: it never sizes, skips or
+         *     ranks an order (D77: only cactusTrade's own closed trades may).
+         */
+        get: operations["getLearningHub"];
+        /**
+         * Set the learning hub's GitHub repository, branch and token (admin, web session; R109)
+         * @description `repo` is owner/name ("" switches the hub off), `branch` defaults to main (no "/"). `token` is
+         *     write-only: left out keeps the stored one, "" removes it. It needs only the repository's
+         *     Contents permission (read and write); syncing a public repository works without one. Audited
+         *     (never the token).
+         */
+        put: operations["setLearningHub"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/hub/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload the account's learnings and watchlist to the learning hub (trade access, web session; R109)
+         * @description Creates a NEW file in the hub with the account's latest track records (closed trades, wins and
+         *     R-multiples; never money) and its watchlist shares (instrument, symbol, market; no account name or
+         *     id). No file is ever replaced: the path is new for every content, and GitHub refuses to replace a
+         *     file without its sha, which cactusTrade never sends (`already` true: the same file was uploaded).
+         *     Audited, with an event. Rate-limited like the exports.
+         */
+        post: operations["uploadLearnings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/hub/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the other systems' new learnings and watchlist shares from the learning hub (trade access, web session; R109)
+         * @description Reads every hub file not imported yet (at most 200 per sync, and at most 100 shares to check):
+         *     keeps it for the Knowledge page and adds its shares to this account's watchlist through the same
+         *     eToro check as adding by hand (refused ones are reported; nothing is removed; themes are not
+         *     touched). A file that is not a valid learning file is skipped and reported. Nothing in the hub is
+         *     changed and the account's own track records are not touched. Audited, with an event.
+         *     Rate-limited like the exports.
+         */
+        post: operations["syncLearnings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/sources": {
         parameters: {
             query?: never;
@@ -5535,6 +5619,87 @@ export interface components {
             /** @description the last read's error (empty = it worked) */
             lastError: string;
         };
+        /** @description The learning hub's settings (R109). The token is never shown. */
+        LearningHubSetup: {
+            /** @description this deployment has the GitHub client */
+            available: boolean;
+            /** @description owner/name on GitHub; empty = no hub */
+            repo: string;
+            branch: string;
+            /** @description this system's folder in the hub (made on the first upload or sync; empty before) */
+            system: string;
+            tokenSet: boolean;
+        };
+        LearningHubRequest: {
+            repo: string;
+            branch?: string;
+            /** @description write-only; left out keeps the stored token, empty removes it */
+            token?: string;
+        };
+        SharedLearningFile: {
+            path: string;
+            system: string;
+            /** @description uploaded by this system */
+            own: boolean;
+            /** @description the account an own upload came from */
+            accountId?: string;
+            /** Format: date-time */
+            uploadedAt: string;
+            /** Format: date-time */
+            importedAt: string;
+            records: number;
+            shares: number;
+        };
+        SharedRecord: {
+            /** @enum {string} */
+            scope: "instrument" | "playbook_regime" | "direction_market";
+            key: string;
+            symbol?: string;
+            /** Format: int64 */
+            trades: number;
+            /** Format: int64 */
+            wins: number;
+            /** @description the R-multiples added up */
+            sumR: number;
+            /** @description the shrunk mean R-multiple (as for the account's own records) */
+            scoreR: number;
+            /** @description how many systems' learnings are added up */
+            systems: number;
+        };
+        LearningHubView: {
+            setup: components["schemas"]["LearningHubSetup"];
+            uploads: components["schemas"]["SharedLearningFile"][];
+            imported: components["schemas"]["SharedLearningFile"][];
+            /** @description other systems whose files were imported */
+            systems: number;
+            /** @description other systems' latest records added up, most trades first (shown only; never used on an order) */
+            combined: components["schemas"]["SharedRecord"][];
+            /** Format: date-time */
+            lastSyncAt?: string;
+            /** @description the last sync's summary */
+            lastSync?: string;
+        };
+        LearningUpload: {
+            path: string;
+            records: number;
+            shares: number;
+            /** @description the same file was uploaded before; nothing was replaced */
+            already: boolean;
+        };
+        LearningSync: {
+            /** @description new files imported */
+            files: number;
+            /** @description files that are not valid learning files */
+            skipped: components["schemas"]["ImportSkip"][];
+            systems: number;
+            records: number;
+            shares: components["schemas"]["WatchlistImportResult"];
+            /** @description more files wait for the next sync */
+            more: boolean;
+            summary: string;
+            /** @description learning files in the hub */
+            upstream: number;
+        };
         KnowledgeSources: {
             sources: components["schemas"]["KnowledgeSource"][];
             /** @description the User-Agent contact (empty = none; EDGAR is not read) */
@@ -8284,6 +8449,109 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getLearningHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The learning hub */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningHubView"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    setLearningHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningHubRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningHubSetup"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    uploadLearnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningUpload"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    syncLearnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the sync did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningSync"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getKnowledgeSources: {

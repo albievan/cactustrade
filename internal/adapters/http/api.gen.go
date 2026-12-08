@@ -1377,6 +1377,27 @@ func (e ShareAccountRequestAccess) Valid() bool {
 	}
 }
 
+// Defines values for SharedRecordScope.
+const (
+	SharedRecordScopeDirectionMarket SharedRecordScope = "direction_market"
+	SharedRecordScopeInstrument      SharedRecordScope = "instrument"
+	SharedRecordScopePlaybookRegime  SharedRecordScope = "playbook_regime"
+)
+
+// Valid indicates whether the value is a known member of the SharedRecordScope enum.
+func (e SharedRecordScope) Valid() bool {
+	switch e {
+	case SharedRecordScopeDirectionMarket:
+		return true
+	case SharedRecordScopeInstrument:
+		return true
+	case SharedRecordScopePlaybookRegime:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatementPeriod.
 const (
 	StatementPeriodDaily   StatementPeriod = "daily"
@@ -3924,6 +3945,75 @@ type KnowledgeWhatIfRowDirection string
 // LearnMode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
 type LearnMode string
 
+// LearningHubRequest defines model for LearningHubRequest.
+type LearningHubRequest struct {
+	Branch *string `json:"branch,omitempty"`
+	Repo   string  `json:"repo"`
+
+	// Token write-only; left out keeps the stored token, empty removes it
+	Token *string `json:"token,omitempty"`
+}
+
+// LearningHubSetup The learning hub's settings (R109). The token is never shown.
+type LearningHubSetup struct {
+	// Available this deployment has the GitHub client
+	Available bool   `json:"available"`
+	Branch    string `json:"branch"`
+
+	// Repo owner/name on GitHub; empty = no hub
+	Repo string `json:"repo"`
+
+	// System this system's folder in the hub (made on the first upload or sync; empty before)
+	System   string `json:"system"`
+	TokenSet bool   `json:"tokenSet"`
+}
+
+// LearningHubView defines model for LearningHubView.
+type LearningHubView struct {
+	// Combined other systems' latest records added up, most trades first (shown only; never used on an order)
+	Combined []SharedRecord       `json:"combined"`
+	Imported []SharedLearningFile `json:"imported"`
+
+	// LastSync the last sync's summary
+	LastSync   *string    `json:"lastSync,omitempty"`
+	LastSyncAt *time.Time `json:"lastSyncAt,omitempty"`
+
+	// Setup The learning hub's settings (R109). The token is never shown.
+	Setup LearningHubSetup `json:"setup"`
+
+	// Systems other systems whose files were imported
+	Systems int                  `json:"systems"`
+	Uploads []SharedLearningFile `json:"uploads"`
+}
+
+// LearningSync defines model for LearningSync.
+type LearningSync struct {
+	// Files new files imported
+	Files int `json:"files"`
+
+	// More more files wait for the next sync
+	More    bool                  `json:"more"`
+	Records int                   `json:"records"`
+	Shares  WatchlistImportResult `json:"shares"`
+
+	// Skipped files that are not valid learning files
+	Skipped []ImportSkip `json:"skipped"`
+	Summary string       `json:"summary"`
+	Systems int          `json:"systems"`
+
+	// Upstream learning files in the hub
+	Upstream int `json:"upstream"`
+}
+
+// LearningUpload defines model for LearningUpload.
+type LearningUpload struct {
+	// Already the same file was uploaded before; nothing was replaced
+	Already bool   `json:"already"`
+	Path    string `json:"path"`
+	Records int    `json:"records"`
+	Shares  int    `json:"shares"`
+}
+
 // LiveDecision A decision of the agent with its outcome (the `decision` message)
 type LiveDecision struct {
 	AccountId string `json:"accountId"`
@@ -5500,6 +5590,42 @@ type ShareAccountRequest struct {
 // ShareAccountRequestAccess defines model for ShareAccountRequest.Access.
 type ShareAccountRequestAccess string
 
+// SharedLearningFile defines model for SharedLearningFile.
+type SharedLearningFile struct {
+	// AccountId the account an own upload came from
+	AccountId  *string   `json:"accountId,omitempty"`
+	ImportedAt time.Time `json:"importedAt"`
+
+	// Own uploaded by this system
+	Own        bool      `json:"own"`
+	Path       string    `json:"path"`
+	Records    int       `json:"records"`
+	Shares     int       `json:"shares"`
+	System     string    `json:"system"`
+	UploadedAt time.Time `json:"uploadedAt"`
+}
+
+// SharedRecord defines model for SharedRecord.
+type SharedRecord struct {
+	Key   string            `json:"key"`
+	Scope SharedRecordScope `json:"scope"`
+
+	// ScoreR the shrunk mean R-multiple (as for the account's own records)
+	ScoreR float32 `json:"scoreR"`
+
+	// SumR the R-multiples added up
+	SumR   float32 `json:"sumR"`
+	Symbol *string `json:"symbol,omitempty"`
+
+	// Systems how many systems' learnings are added up
+	Systems int   `json:"systems"`
+	Trades  int64 `json:"trades"`
+	Wins    int64 `json:"wins"`
+}
+
+// SharedRecordScope defines model for SharedRecord.Scope.
+type SharedRecordScope string
+
 // SmtpPreset defines model for SmtpPreset.
 type SmtpPreset struct {
 	Host  string `json:"host"`
@@ -6648,6 +6774,9 @@ type AskInstrumentsJSONRequestBody = AskRequest
 // AddKnowledgeFeedJSONRequestBody defines body for AddKnowledgeFeed for application/json ContentType.
 type AddKnowledgeFeedJSONRequestBody = KnowledgeFeedRequest
 
+// SetLearningHubJSONRequestBody defines body for SetLearningHub for application/json ContentType.
+type SetLearningHubJSONRequestBody = LearningHubRequest
+
 // SetKnowledgeSourcesJSONRequestBody defines body for SetKnowledgeSources for application/json ContentType.
 type SetKnowledgeSourcesJSONRequestBody = KnowledgeSourcesRequest
 
@@ -6773,6 +6902,12 @@ type ServerInterface interface {
 	// GetKnowledge What the account learnt after the close — its mode, latest version and track records (view access)
 	// (GET /api/v1/accounts/{accountId}/knowledge)
 	GetKnowledge(w http.ResponseWriter, r *http.Request, accountId string)
+	// SyncLearnings Import the other systems' new learnings and watchlist shares from the learning hub (trade access, web session; R109)
+	// (POST /api/v1/accounts/{accountId}/knowledge/hub/sync)
+	SyncLearnings(w http.ResponseWriter, r *http.Request, accountId string)
+	// UploadLearnings Upload the account's learnings and watchlist to the learning hub (trade access, web session; R109)
+	// (POST /api/v1/accounts/{accountId}/knowledge/hub/upload)
+	UploadLearnings(w http.ResponseWriter, r *http.Request, accountId string)
 	// LearnKnowledgeNow Learn from the account's closed trades now (the account's owner or an admin, web session)
 	// (POST /api/v1/accounts/{accountId}/knowledge/learn)
 	LearnKnowledgeNow(w http.ResponseWriter, r *http.Request, accountId string)
@@ -7034,6 +7169,12 @@ type ServerInterface interface {
 	// DeleteKnowledgeFeed Remove a company IR feed (admin, web session; its notes are kept until they expire)
 	// (DELETE /api/v1/knowledge/feeds/{feedId})
 	DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request, feedId string)
+	// GetLearningHub The learning hub on GitHub, its uploads and imports, and other systems' learnings (viewer; R109)
+	// (GET /api/v1/knowledge/hub)
+	GetLearningHub(w http.ResponseWriter, r *http.Request)
+	// SetLearningHub Set the learning hub's GitHub repository, branch and token (admin, web session; R109)
+	// (PUT /api/v1/knowledge/hub)
+	SetLearningHub(w http.ResponseWriter, r *http.Request)
 	// GetKnowledgeSources The public sources, their switches and the User-Agent contact (admin)
 	// (GET /api/v1/knowledge/sources)
 	GetKnowledgeSources(w http.ResponseWriter, r *http.Request)
@@ -7496,6 +7637,58 @@ func (siw *ServerInterfaceWrapper) GetKnowledge(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetKnowledge(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncLearnings operation middleware
+func (siw *ServerInterfaceWrapper) SyncLearnings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncLearnings(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadLearnings operation middleware
+func (siw *ServerInterfaceWrapper) UploadLearnings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadLearnings(w, r, accountId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10039,6 +10232,34 @@ func (siw *ServerInterfaceWrapper) DeleteKnowledgeFeed(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetLearningHub operation middleware
+func (siw *ServerInterfaceWrapper) GetLearningHub(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLearningHub(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetLearningHub operation middleware
+func (siw *ServerInterfaceWrapper) SetLearningHub(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetLearningHub(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetKnowledgeSources operation middleware
 func (siw *ServerInterfaceWrapper) GetKnowledgeSources(w http.ResponseWriter, r *http.Request) {
 
@@ -12206,6 +12427,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/outcomes", wrapper.ListKnowledgeOutcomes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/whatif", wrapper.GetKnowledgeWhatIf)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/notes", wrapper.ListKnowledgeNotes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/hub", wrapper.GetLearningHub)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/hub", wrapper.SetLearningHub)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/upload", wrapper.UploadLearnings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/sync", wrapper.SyncLearnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.GetKnowledgeSources)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.SetKnowledgeSources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/feeds", wrapper.ListKnowledgeFeeds)

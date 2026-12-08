@@ -65,6 +65,7 @@ var resetKept = []resetTable{
 	{"secrets", "SELECT COUNT(*) FROM secrets", ""},
 	{"sessions", "SELECT COUNT(*) FROM sessions", ""},
 	{"settings", "SELECT COUNT(*) FROM settings", ""},
+	{"shared_learnings", "SELECT COUNT(*) FROM shared_learnings", ""}, // the learning hub's files (R109): not of any account
 	{"statement_schedules", "SELECT COUNT(*) FROM statement_schedules", ""},
 	{"t212_instruments", "SELECT COUNT(*) FROM t212_instruments", ""}, // Trading 212's catalogue
 	{"t212_ledgers", "SELECT COUNT(*) FROM t212_ledgers", ""},         // D96: the holder's shares per Trading 212 ticker, kept with the holds

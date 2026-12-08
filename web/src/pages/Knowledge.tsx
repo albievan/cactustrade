@@ -6,6 +6,7 @@ import { useMode } from "../lib/mode";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
+import { LearningHubCard } from "./KnowledgeHub";
 import { Notes, SourcesAdmin } from "./KnowledgeSources";
 
 // Knowledge (PLAN 85.14, D76–D83): what an account learnt after the close from cactusTrade's
@@ -89,6 +90,7 @@ export function Knowledge() {
           {accountId && <AccountKnowledge key={accountId} accountId={accountId} currency={accounts.find((a) => a.id === accountId)?.currency} />}
         </>
       )}
+      <LearningHubCard accountId={accountId} accountName={accounts?.find((a) => a.id === accountId)?.name ?? ""} />
       <SourcesAdmin />
     </>
   );

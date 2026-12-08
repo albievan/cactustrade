@@ -109,7 +109,10 @@ func classify(method, path, pattern string) rateClass {
 		// R84: an upgrade downloads (or receives) a release and backs the database up.
 		pattern == "POST /api/v1/system/upgrade", pattern == "POST /api/v1/system/upgrade/upload",
 		// R85: learn now reads the account's trade history from eToro and folds it.
-		pattern == "POST /api/v1/accounts/{accountId}/knowledge/learn":
+		pattern == "POST /api/v1/accounts/{accountId}/knowledge/learn",
+		// R109: an upload or a sync talks to GitHub; a sync also checks new shares with eToro.
+		pattern == "POST /api/v1/accounts/{accountId}/knowledge/hub/upload",
+		pattern == "POST /api/v1/accounts/{accountId}/knowledge/hub/sync":
 		return classExport
 	case pattern == "PUT /api/v1/me/preferences":
 		// R50: saving the caller's own view preferences (a chart range, a tab) is a small

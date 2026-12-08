@@ -164,6 +164,7 @@ type Store struct {
 	trades   map[string]map[int64]domain.Trade // account → position id
 	know     knowledgeState
 	notes    notesState
+	shared   map[string]domain.SharedLearning // learning-hub files by path (R109)
 	stmts    map[string]domain.StatementSchedule
 	PingErr  error
 	// OrdersErr makes every Orders write (Create, Update) fail, e.g. to prove that nothing is

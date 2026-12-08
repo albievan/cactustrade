@@ -141,6 +141,21 @@ linters:
             - { pkg: "database/sql", desc: "the renderer does no I/O" }
             - { pkg: "net/http", desc: "the renderer does no I/O (no image or font fetch)" }
             - { pkg: "net$", desc: "the renderer does no I/O" }
+        # The learning hub (R109) only creates, lists and reads files of one GitHub repository:
+        # no broker, no LLM, no database, no secret store (the token is handed in per call).
+        github:
+          files: ["**/internal/adapters/github/**"]
+          list-mode: lax
+          deny:
+            - { pkg: "github.com/albievan/cactustrade/internal/app", desc: "adapters depend on ports, not use cases" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/etoro", desc: "the learning hub never reaches a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/trading212", desc: "the learning hub never reaches a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/saxo", desc: "the learning hub never reaches a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/tiger", desc: "the learning hub never reaches a broker" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/llm", desc: "the learning hub never talks to the LLM" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/secretstore", desc: "the token is handed in per call" }
+            - { pkg: "github.com/albievan/cactustrade/internal/adapters/sqlstore", desc: "the learning hub stores nothing" }
+            - { pkg: "database/sql", desc: "the learning hub stores nothing" }
         # The public sources (85.10, D80) only read public data: no broker, no LLM, no
         # credential, no database, no use case.
         sources:
@@ -200,6 +215,11 @@ linters:
       # Reviewed: the session cookie's Secure flag is CACTUSTRADE_COOKIE_SECURE (true by default).
       - path: internal/adapters/http/handlers\.go
         text: "G124"
+        linters: [gosec]
+      # Reviewed: git names a blob by its SHA-1; the learning hub checks a downloaded file
+      # against that name (an integrity check of GitHub's answer, not a security hash; R109).
+      - path: internal/adapters/github/client\.go
+        text: "G401|G505"
         linters: [gosec]
       # Reviewed: these are credential NAMES and environment variable names, not values.
       - path: internal/domain/credentials\.go

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.29.0
+  version: 0.30.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -1166,6 +1166,97 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/knowledge/hub:
+    get:
+      tags: [knowledge]
+      operationId: getLearningHub
+      summary: The learning hub on GitHub, its uploads and imports, and other systems' learnings (viewer; R109)
+      description: |
+        The hub is a GitHub repository where every cactusTrade system uploads its learnings as new files
+        (learnings/<system>/<time>-<hash>.json). Shows the repository, whether a token is set (never the
+        token), this system's uploads, the files imported from other systems and their track records added
+        up (each system's latest file). What other systems learnt is shown only: it never sizes, skips or
+        ranks an order (D77: only cactusTrade's own closed trades may).
+      responses:
+        "200":
+          description: The learning hub
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningHubView" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [knowledge]
+      operationId: setLearningHub
+      summary: Set the learning hub's GitHub repository, branch and token (admin, web session; R109)
+      description: |
+        `repo` is owner/name ("" switches the hub off), `branch` defaults to main (no "/"). `token` is
+        write-only: left out keeps the stored one, "" removes it. It needs only the repository's
+        Contents permission (read and write); syncing a public repository works without one. Audited
+        (never the token).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LearningHubRequest" }
+      responses:
+        "200":
+          description: The settings afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningHubSetup" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/hub/upload:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [knowledge]
+      operationId: uploadLearnings
+      summary: Upload the account's learnings and watchlist to the learning hub (trade access, web session; R109)
+      description: |
+        Creates a NEW file in the hub with the account's latest track records (closed trades, wins and
+        R-multiples; never money) and its watchlist shares (instrument, symbol, market; no account name or
+        id). No file is ever replaced: the path is new for every content, and GitHub refuses to replace a
+        file without its sha, which cactusTrade never sends (`already` true: the same file was uploaded).
+        Audited, with an event. Rate-limited like the exports.
+      responses:
+        "200":
+          description: The upload
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningUpload" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/hub/sync:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    post:
+      tags: [knowledge]
+      operationId: syncLearnings
+      summary: Import the other systems' new learnings and watchlist shares from the learning hub (trade access, web session; R109)
+      description: |
+        Reads every hub file not imported yet (at most 200 per sync, and at most 100 shares to check):
+        keeps it for the Knowledge page and adds its shares to this account's watchlist through the same
+        eToro check as adding by hand (refused ones are reported; nothing is removed; themes are not
+        touched). A file that is not a valid learning file is skipped and reported. Nothing in the hub is
+        changed and the account's own track records are not touched. Audited, with an event.
+        Rate-limited like the exports.
+      responses:
+        "200":
+          description: What the sync did
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningSync" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /api/v1/knowledge/sources:
     get:
       tags: [knowledge]
@@ -5950,6 +6041,79 @@ components:
         canEnable: { type: boolean }
         lastFetch: { type: string, format: date-time, description: "absent = never read" }
         lastError: { type: string, description: "the last read's error (empty = it worked)" }
+    LearningHubSetup:
+      type: object
+      description: The learning hub's settings (R109). The token is never shown.
+      required: [available, repo, branch, system, tokenSet]
+      properties:
+        available: { type: boolean, description: "this deployment has the GitHub client" }
+        repo: { type: string, description: "owner/name on GitHub; empty = no hub" }
+        branch: { type: string }
+        system: { type: string, description: "this system's folder in the hub (made on the first upload or sync; empty before)" }
+        tokenSet: { type: boolean }
+    LearningHubRequest:
+      type: object
+      additionalProperties: false
+      required: [repo]
+      properties:
+        repo: { type: string, maxLength: 141 }
+        branch: { type: string, maxLength: 100 }
+        token: { type: string, maxLength: 255, description: "write-only; left out keeps the stored token, empty removes it" }
+    SharedLearningFile:
+      type: object
+      required: [path, system, own, uploadedAt, importedAt, records, shares]
+      properties:
+        path: { type: string }
+        system: { type: string }
+        own: { type: boolean, description: "uploaded by this system" }
+        accountId: { type: string, description: "the account an own upload came from" }
+        uploadedAt: { type: string, format: date-time }
+        importedAt: { type: string, format: date-time }
+        records: { type: integer }
+        shares: { type: integer }
+    SharedRecord:
+      type: object
+      required: [scope, key, trades, wins, sumR, scoreR, systems]
+      properties:
+        scope: { type: string, enum: [instrument, playbook_regime, direction_market] }
+        key: { type: string }
+        symbol: { type: string }
+        trades: { type: integer, format: int64 }
+        wins: { type: integer, format: int64 }
+        sumR: { type: number, description: "the R-multiples added up" }
+        scoreR: { type: number, description: "the shrunk mean R-multiple (as for the account's own records)" }
+        systems: { type: integer, description: "how many systems' learnings are added up" }
+    LearningHubView:
+      type: object
+      required: [setup, uploads, imported, systems, combined]
+      properties:
+        setup: { $ref: "#/components/schemas/LearningHubSetup" }
+        uploads: { type: array, items: { $ref: "#/components/schemas/SharedLearningFile" } }
+        imported: { type: array, items: { $ref: "#/components/schemas/SharedLearningFile" } }
+        systems: { type: integer, description: "other systems whose files were imported" }
+        combined: { type: array, items: { $ref: "#/components/schemas/SharedRecord" }, description: "other systems' latest records added up, most trades first (shown only; never used on an order)" }
+        lastSyncAt: { type: string, format: date-time }
+        lastSync: { type: string, description: "the last sync's summary" }
+    LearningUpload:
+      type: object
+      required: [path, records, shares, already]
+      properties:
+        path: { type: string }
+        records: { type: integer }
+        shares: { type: integer }
+        already: { type: boolean, description: "the same file was uploaded before; nothing was replaced" }
+    LearningSync:
+      type: object
+      required: [files, skipped, systems, records, shares, more, summary, upstream]
+      properties:
+        files: { type: integer, description: "new files imported" }
+        skipped: { type: array, items: { $ref: "#/components/schemas/ImportSkip" }, description: "files that are not valid learning files" }
+        systems: { type: integer }
+        records: { type: integer }
+        shares: { $ref: "#/components/schemas/WatchlistImportResult" }
+        more: { type: boolean, description: "more files wait for the next sync" }
+        summary: { type: string }
+        upstream: { type: integer, description: "learning files in the hub" }
     KnowledgeSources:
       type: object
       required: [sources, contact, userAgent, updatedBy, summaries, summariesPerDay, summariesToday]

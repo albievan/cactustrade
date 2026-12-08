@@ -82,6 +82,9 @@ type Deps struct {
 	// Sources reads the public sources and the IR feeds after the close (85.10/85.11, D80):
 	// GET only, public data only, no broker. nil = not available (nothing is read).
 	Sources ports.PublicSources
+	// Hub is the GitHub repository of shared learnings (PLAN R109): create, list and read
+	// files only. nil = not available (upload and sync answer "unavailable").
+	Hub ports.LearningHub
 	// Logs is the server's newest log lines in memory, for the Logs page (R82; nil = not kept).
 	Logs ports.LogSource
 	// Reload re-reads settings that live outside the database (credentials from the

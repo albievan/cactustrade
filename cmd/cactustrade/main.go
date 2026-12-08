@@ -48,6 +48,7 @@ import (
 	"github.com/albievan/cactustrade/internal/adapters/calendar"
 	"github.com/albievan/cactustrade/internal/adapters/etoro"
 	"github.com/albievan/cactustrade/internal/adapters/eventbus"
+	"github.com/albievan/cactustrade/internal/adapters/github"
 	httpapi "github.com/albievan/cactustrade/internal/adapters/http"
 	"github.com/albievan/cactustrade/internal/adapters/llm"
 	"github.com/albievan/cactustrade/internal/adapters/logctx"
@@ -317,8 +318,11 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 		// its only tool; it returns data only and has no broker.
 		Researcher: reviewer,
 		// AI summaries of knowledge notes (85.12, D81): the same client, no tools at all.
-		Summarizer:   reviewer,
-		Sources:      publicSources,
+		Summarizer: reviewer,
+		Sources:    publicSources,
+		// The learning hub (R109): create, list and read files of one GitHub repository; no
+		// broker, no money. Its repository and token are set by an admin on the Knowledge page.
+		Hub:          github.New(version),
 		Logs:         logs,
 		Mailer:       mail.New(time.Now, host),
 		Statements:   pdf.New(),
