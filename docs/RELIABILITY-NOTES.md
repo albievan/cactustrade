@@ -32,6 +32,8 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-08 03:27 | 21:26–03:27: 0.28.0 healthy; live and demo agents during ASX, two real orders filled cleanly; one 1 s stream drop; no ERRORs; nothing fixed or deployed |
 | 2026-12-08 09:29 | 03:27–09:29: 0.28.0 healthy; live and demo agents traded ASX then LSE, orders filled cleanly, one `close_order_info` 404 (candidate 9); nothing fixed or deployed |
 
+| 2026-12-08 15:31 | 09:29–15:31: 0.28.0 healthy, live/demo/T212 agents traded LSE, real position count 2→7; one real open rejected by eToro min-pip (candidate 11); candidate 10 every ~5 min; nothing fixed or deployed |
+
 ## Log of observations
 
 ### 2026-12-05 02:00 UTC — start (Saturday, every market shut)
@@ -587,6 +589,19 @@ Rules for this work (CLAUDE.md applies in full):
   History sync, scanner and app backup 14:00 fine. Nothing changed (order flow). Next 6-hour summary
   due after 15:29.
 
+### 2026-12-08 15:31 UTC — hourly pass and 6-hour summary
+- 0.28.0 healthy for 43 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  with 7 open positions, eToro Test demo with 5, T212 Test agent running (LSE open until 16:30
+  UTC)**; no deploy needed (nothing waiting). Many real open orders 14:25–15:28, all filled except
+  the 14:30 min-pip rejection already noted (candidate 11). Candidate 10 recurred every ~5 min
+  (live 14:34, 14:59, 15:04, 15:09, 15:24, 15:29; demo 14:39, 14:44, 15:19): tick cancelled, treated
+  as stopped, fails closed. Demo `order_lookup` 404s 14:30, 14:42, 15:30 and real x3 at 15:00
+  (candidate 7); demo `close_order_info` 404 14:30 (candidate 9); candle rate limits handled.
+  Nothing changed (order flow).
+- Summary 09:29–15:31 (full text in `.watcher/summaries/20261208T153130Z.md`): agents traded LSE,
+  orders filled in 1–2 s apart from one min-pip rejection; nothing fixed or deployed. Waiting for the
+  owner: candidates 6 and 11 and the watcher's two tokens.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -609,6 +624,6 @@ Rules for this work (CLAUDE.md applies in full):
 | 7 | 2026-12-06 | `order_lookup` 404 (warn) right after an accepted open: check whether the lookup uses the wrong id or runs too early, and log it as expected while the order is still being registered | to look at |
 | 8 | 2026-12-07 | T212 buy 371b3399… returns 404 on every poll and on cancel (probably already filled, cancelled or expired at T212); the supervisor retries each pass for 10+ min. After a 404 on cancel, check order history and close the local record instead of repeating | to look at (touches order flow; owner's view wanted) |
 | 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
-| 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo) | to look at |
+| 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo; 12-08 14:34–15:29 every ~5 min on live and demo, so now frequent) | to look at |
 | 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
