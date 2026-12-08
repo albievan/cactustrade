@@ -656,6 +656,14 @@ Rules for this work (CLAUDE.md applies in full):
   session, orders filled in 1–2 s, nothing fixed or deployed; 0.28.0 still running. Waiting for the
   owner: candidates 6 and 11 and the watcher's two tokens.
 
+### 2026-12-08 22:3x UTC — hourly pass
+- The app was upgraded to 0.29.0 (build 318, R108) at 22:00 (owner's deploy); healthy, 3 accounts
+  reconciled, no ERROR lines, no orders. **Trading check exit 3: eToro Live Account agent running
+  with 1 open position**; no deploy needed (nothing waiting). New WARN: `research run refused ...
+  ran less than 10 minutes ago: conflict` on the live account at 22:05 and 22:10 (candidate 13).
+  Candidates 9, 10, 12 not seen this window. TLS noise at 22:30 (candidate 2). Nothing changed.
+  Next 6-hour summary due after 03:33.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -681,4 +689,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo; 12-08 14:34–15:29 every ~5 min on live and demo, so now frequent) | to look at |
 | 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 12 | 2026-12-08 | eToro `market_data` quota (candles, rates, search) is hit every few minutes on live and demo with 7 and 6 open positions (~45 warns/hour, retry 6–56 s, handled). Check whether live and demo scans share one quota, cache candles per instrument across accounts, and log handled limits at info/debug | to look at |
+| 13 | 2026-12-08 | New in 0.29.0: the research run is refused with a WARN ("ran less than 10 minutes ago: conflict") every 5 min on the live account; a rate-guard refusal is expected, so log it at info/debug or align the caller's interval with the 10 min guard | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
