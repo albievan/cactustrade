@@ -1128,6 +1128,24 @@ func (e Platform) Valid() bool {
 	}
 }
 
+// Defines values for PlaybookPlanDirection.
+const (
+	PlaybookPlanDirectionLong  PlaybookPlanDirection = "long"
+	PlaybookPlanDirectionShort PlaybookPlanDirection = "short"
+)
+
+// Valid indicates whether the value is a known member of the PlaybookPlanDirection enum.
+func (e PlaybookPlanDirection) Valid() bool {
+	switch e {
+	case PlaybookPlanDirectionLong:
+		return true
+	case PlaybookPlanDirectionShort:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RealGateState.
 const (
 	Armed  RealGateState = "armed"
@@ -4093,7 +4111,11 @@ type LivePosition struct {
 
 // LiveRegime defines model for LiveRegime.
 type LiveRegime struct {
-	At           *time.Time `json:"at,omitempty"`
+	At *time.Time `json:"at,omitempty"`
+
+	// Check the latest review of this share, in words (absent when never reviewed)
+	Check        *string    `json:"check,omitempty"`
+	CheckAt      *time.Time `json:"checkAt,omitempty"`
 	InstrumentId int64      `json:"instrumentId"`
 
 	// Known a review with regime probabilities exists
@@ -4104,6 +4126,9 @@ type LiveRegime struct {
 
 	// Mood A market mood (regime) for people
 	Mood *RegimeText `json:"mood,omitempty"`
+
+	// Playbooks R108: each playbook's rule on this share, with the account's numbers, and whether it may act now
+	Playbooks *[]PlaybookPlan `json:"playbooks,omitempty"`
 
 	// Probabilities the regime model's probabilities (regime → 0..1)
 	Probabilities *map[string]float64 `json:"probabilities,omitempty"`
@@ -4847,6 +4872,29 @@ type PlatformWatchlist struct {
 	// Type eToro's watchlist type: Static, Dynamic, RecentlyInvested or Default
 	Type string `json:"type"`
 }
+
+// PlaybookPlan One playbook's trading rule for a share (R108). It decides nothing; the engine applies the same gates on fresh bars before every entry.
+type PlaybookPlan struct {
+	// Active the regime gates pass on the latest probabilities: the agent looks for the price rule now
+	Active    bool                  `json:"active"`
+	Direction PlaybookPlanDirection `json:"direction"`
+
+	// Name as in the decision log (trend_breakout, mean_reversion, trend_breakdown_short, spike_reversion_short)
+	Name string `json:"name"`
+
+	// Regime the mood it trades in (trending or choppy)
+	Regime string `json:"regime"`
+
+	// Rule the entry, stop and target rule in plain words
+	Rule  string `json:"rule"`
+	Title string `json:"title"`
+
+	// Why why it is not active
+	Why *string `json:"why,omitempty"`
+}
+
+// PlaybookPlanDirection defines model for PlaybookPlan.Direction.
+type PlaybookPlanDirection string
 
 // Portfolio defines model for Portfolio.
 type Portfolio struct {
@@ -6069,6 +6117,22 @@ type WatchlistOverview struct {
 	Holdings WatchlistHoldings `json:"holdings"`
 }
 
+// WatchlistStrategies The trading strategy of every share on the current account's watchlist (R108)
+type WatchlistStrategies struct {
+	AccountId string `json:"accountId"`
+
+	// EntryProbability the P(regime) a playbook needs to act (0..1)
+	EntryProbability float64 `json:"entryProbability"`
+
+	// HighVolatilityStop the P(high volatility) from which nothing is entered (0..1)
+	HighVolatilityStop float64      `json:"highVolatilityStop"`
+	Legend             []RegimeText `json:"legend"`
+	Shares             []LiveRegime `json:"shares"`
+
+	// Sizing how every playbook sizes an entry, in plain words
+	Sizing string `json:"sizing"`
+}
+
 // AccountIdQuery defines model for AccountIdQuery.
 type AccountIdQuery = string
 
@@ -7237,6 +7301,9 @@ type ServerInterface interface {
 	// ListWatchlistQuotes Current bid/ask of the watchlist (viewer)
 	// (GET /api/v1/watchlist/quotes)
 	ListWatchlistQuotes(w http.ResponseWriter, r *http.Request)
+	// GetWatchlistStrategies The trading strategy of every share on the watchlist (viewer; R108)
+	// (GET /api/v1/watchlist/strategies)
+	GetWatchlistStrategies(w http.ResponseWriter, r *http.Request)
 	// AssignWatchlistThemes Put watchlist shares into themes (trade access)
 	// (POST /api/v1/watchlist/theme-assignments)
 	AssignWatchlistThemes(w http.ResponseWriter, r *http.Request)
@@ -11839,6 +11906,20 @@ func (siw *ServerInterfaceWrapper) ListWatchlistQuotes(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWatchlistStrategies operation middleware
+func (siw *ServerInterfaceWrapper) GetWatchlistStrategies(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWatchlistStrategies(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AssignWatchlistThemes operation middleware
 func (siw *ServerInterfaceWrapper) AssignWatchlistThemes(w http.ResponseWriter, r *http.Request) {
 
@@ -12145,6 +12226,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist", wrapper.AddToWatchlist)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/counts", wrapper.ListWatchlistCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/quotes", wrapper.ListWatchlistQuotes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/strategies", wrapper.GetWatchlistStrategies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/overview", wrapper.GetWatchlistOverview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/watchlist/theme-assignments", wrapper.AssignWatchlistThemes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/watchlist/theme-proposals", wrapper.ProposeWatchlistThemes)

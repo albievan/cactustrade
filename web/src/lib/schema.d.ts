@@ -1344,6 +1344,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The trading strategy of every share on the watchlist (viewer; R108)
+         * @description The hidden Markov regime model's latest probabilities for each share (from the stored
+         *     reviews), its mood, what the agent may do at the account's thresholds and each
+         *     playbook's rule. Reads stored data only; no broker call.
+         */
+        get: operations["getWatchlistStrategies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist/overview": {
         parameters: {
             query?: never;
@@ -6184,6 +6206,46 @@ export interface components {
             stance?: "stay_out" | "trend" | "reversion" | "both" | "wait" | "unknown";
             /** @description what the agent may do, in plain words */
             mayDo?: string;
+            /** @description R108: each playbook's rule on this share, with the account's numbers, and whether it may act now */
+            playbooks?: components["schemas"]["PlaybookPlan"][];
+            /** @description the latest review of this share, in words (absent when never reviewed) */
+            check?: string;
+            /** Format: date-time */
+            checkAt?: string;
+        };
+        /** @description One playbook's trading rule for a share (R108). It decides nothing; the engine applies the same gates on fresh bars before every entry. */
+        PlaybookPlan: {
+            /** @description as in the decision log (trend_breakout, mean_reversion, trend_breakdown_short, spike_reversion_short) */
+            name: string;
+            title: string;
+            /** @enum {string} */
+            direction: "long" | "short";
+            /** @description the mood it trades in (trending or choppy) */
+            regime: string;
+            /** @description the regime gates pass on the latest probabilities: the agent looks for the price rule now */
+            active: boolean;
+            /** @description why it is not active */
+            why?: string;
+            /** @description the entry, stop and target rule in plain words */
+            rule: string;
+        };
+        /** @description The trading strategy of every share on the current account's watchlist (R108) */
+        WatchlistStrategies: {
+            accountId: string;
+            shares: components["schemas"]["LiveRegime"][];
+            /** @description how every playbook sizes an entry, in plain words */
+            sizing: string;
+            /**
+             * Format: double
+             * @description the P(regime) a playbook needs to act (0..1)
+             */
+            entryProbability: number;
+            /**
+             * Format: double
+             * @description the P(high volatility) from which nothing is entered (0..1)
+             */
+            highVolatilityStop: number;
+            legend: components["schemas"]["RegimeText"][];
         };
         /** @description A market mood (regime) for people */
         RegimeText: {
@@ -8697,6 +8759,29 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getWatchlistStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Strategies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistStrategies"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getWatchlistOverview: {

@@ -7,6 +7,7 @@ import { useSession } from "../lib/session";
 import { useMode, useRefreshMode } from "../lib/mode";
 import { usePref } from "../lib/prefs";
 import { NeedAccount } from "../components/NeedAccount";
+import { StrategyCard } from "../components/StrategyCard";
 import { ProblemAlert } from "../components/ProblemAlert";
 import { ResearchCard } from "../components/ResearchCard";
 import { indent, themeDescendants, themeTree } from "../lib/themeTree";
@@ -174,6 +175,7 @@ export function Watchlist() {
           onTheme={(id, themeId) => void assign([{ instrumentId: id, themeId }])} onNewTheme={(id, name) => void assignNamed(id, name)} />
       )}
       {accountId && <ResearchCard accountId={accountId} onChanged={load} />}
+      {accountId && <StrategyCard key={accountId + ":" + items.length} />}
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         {items.length > 0 && <ThemeFilter themes={themes} filter={filter} onChange={setFilter} />}
         {canEdit && (

@@ -652,3 +652,46 @@ func TestLiveRegimesSayWhatTheAgentMayDo(t *testing.T) {
 		t.Fatalf("at low aggressiveness = %+v", rg)
 	}
 }
+
+// TestWatchlistStrategies (R108): every watched share shows its regime, each playbook's rule
+// at the account's thresholds, and the latest review; a share never reviewed has nothing
+// active.
+func TestWatchlistStrategies(t *testing.T) {
+	ae := newAgentEnv(t)
+	r := domain.Review{
+		AccountID: ae.a.ID, Instrument: instNYSE, Symbol: "AAPL", At: ae.clock.Now(), Outcome: domain.ReviewNoSignal,
+		Probs:   map[domain.Regime]float64{domain.RegimeTrending: 0.65, domain.RegimeChoppy: 0.25, domain.RegimeHighVol: 0.10},
+		Summary: "no breakout above the recent high",
+	}
+	if err := ae.store.Reviews().Upsert(ae.ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := ae.svc.WatchlistStrategies(ae.ctx, ae.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.Account.ID != ae.a.ID || ws.EntryProb != 0.6 || ws.HighVolStop != 0.4 || ws.Sizing == "" || len(ws.Legend) != 3 {
+		t.Fatalf("strategies = %+v", ws)
+	}
+	var aapl *LiveRegime
+	for i := range ws.Shares {
+		if len(ws.Shares[i].Plans) != len(strategy.Playbooks) {
+			t.Fatalf("%s plans = %+v", ws.Shares[i].Symbol, ws.Shares[i].Plans)
+		}
+		if ws.Shares[i].Instrument == instNYSE {
+			aapl = &ws.Shares[i]
+			continue
+		}
+		for _, p := range ws.Shares[i].Plans {
+			if p.Active {
+				t.Fatalf("%s never reviewed but %s active", ws.Shares[i].Symbol, p.Name)
+			}
+		}
+	}
+	if aapl == nil || aapl.Check != "no breakout above the recent high" || !aapl.CheckAt.Equal(r.At) {
+		t.Fatalf("AAPL = %+v", aapl)
+	}
+	if !aapl.Plans[0].Active || aapl.Plans[1].Active {
+		t.Fatalf("AAPL plans = %+v", aapl.Plans)
+	}
+}

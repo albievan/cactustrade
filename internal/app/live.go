@@ -61,6 +61,11 @@ type LiveRegime struct {
 	// (its effective aggressiveness and whether shorts are allowed).
 	Stance strategy.Stance
 	MayDo  string
+	// Plans is each playbook's rule on this share and whether it may act now (R108); Check
+	// and CheckAt the latest review's summary and time ("" when never reviewed).
+	Plans   []strategy.PlaybookPlan
+	Check   string
+	CheckAt time.Time
 }
 
 // LiveSnapshot is an account's live view.
@@ -321,6 +326,12 @@ func (s *Service) liveRegimes(ctx context.Context, a domain.Account) ([]LiveRegi
 	out := make([]LiveRegime, 0, len(wl))
 	for _, w := range wl {
 		r := LiveRegime{Instrument: w.Instrument.ID, Symbol: w.Instrument.Symbol, Market: w.Instrument.Market}
+		for _, x := range rv { // newest first
+			if x.Instrument == w.Instrument.ID {
+				r.Check, r.CheckAt = x.Summary, x.At
+				break
+			}
+		}
 		for _, x := range rv { // newest first: the first with probabilities is the latest
 			if x.Instrument == w.Instrument.ID && len(x.Probs) > 0 {
 				r.Known, r.Regime, r.Probs, r.At = true, mostLikely(x.Probs), x.Probs, x.At
@@ -329,9 +340,41 @@ func (s *Service) liveRegimes(ctx context.Context, a domain.Account) ([]LiveRegi
 			}
 		}
 		r.Stance, r.MayDo = strategy.MayDo(r.Probs, cfg)
+		r.Plans = strategy.Plans(r.Probs, cfg)
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// WatchlistStrategies is the trading strategy of every share on the caller's current
+// account's watchlist (R108; owner, 2026-12-08: "show the trading strategy for each of the
+// stock items in the watch list"): the regime model's latest probabilities and mood, what
+// the agent may do, each playbook's rule with the account's numbers and whether it may act
+// now, and the latest review. It reads only stored reviews and settings: no broker call.
+type WatchlistStrategies struct {
+	Account     domain.AccountView
+	Shares      []LiveRegime
+	Sizing      string
+	EntryProb   float64
+	HighVolStop float64
+	Legend      []domain.RegimeText
+}
+
+// WatchlistStrategies reads them (viewer of the current account).
+func (s *Service) WatchlistStrategies(ctx context.Context, p Principal) (WatchlistStrategies, error) {
+	v, err := s.agentAccount(ctx, p, "", domain.AccessView)
+	if err != nil {
+		return WatchlistStrategies{}, err
+	}
+	shares, err := s.liveRegimes(ctx, v.Account)
+	if err != nil {
+		return WatchlistStrategies{}, err
+	}
+	cfg := strategy.EffectiveConfig(s.strategyConfig(ctx, v.Account, s.riskLimits(ctx, v.ID)))
+	return WatchlistStrategies{
+		Account: v, Shares: shares, Sizing: strategy.SizingRule(cfg),
+		EntryProb: cfg.EntryProb, HighVolStop: cfg.HighVolStop, Legend: slices.Clone(domain.RegimeLegend),
+	}, nil
 }
 
 // mostLikely is the regime with the highest probability (ties: the first by name).

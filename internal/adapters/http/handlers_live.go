@@ -538,19 +538,7 @@ func toLiveSnapshot(v app.LiveSnapshot) LiveSnapshot {
 		}
 	}
 	for _, rg := range v.Regimes {
-		x := LiveRegime{InstrumentId: int64(rg.Instrument), Symbol: rg.Symbol, Known: rg.Known}
-		if rg.Known {
-			probs := make(map[string]float64, len(rg.Probs))
-			for k, p := range rg.Probs {
-				probs[string(k)] = p
-			}
-			x.Regime, x.Probabilities, x.At = ptr(string(rg.Regime)), &probs, ptr(rg.At)
-			x.Mood = ptr(toRegimeText(rg.Mood))
-		}
-		if rg.Stance != "" {
-			x.Stance, x.MayDo = ptr(LiveRegimeStance(rg.Stance)), ptr(rg.MayDo)
-		}
-		out.Regimes = append(out.Regimes, x)
+		out.Regimes = append(out.Regimes, toLiveRegime(rg))
 	}
 	legend := make([]RegimeText, 0, len(v.RegimeLegend))
 	for _, t := range v.RegimeLegend {
@@ -606,4 +594,58 @@ func toLiveFigures(f domain.LiveFigures) LiveFigures {
 		out.Markets = append(out.Markets, x)
 	}
 	return out
+}
+
+// toLiveRegime is one share's regime, mood, stance and playbooks for the contract.
+func toLiveRegime(rg app.LiveRegime) LiveRegime {
+	x := LiveRegime{InstrumentId: int64(rg.Instrument), Symbol: rg.Symbol, Known: rg.Known}
+	if rg.Known {
+		probs := make(map[string]float64, len(rg.Probs))
+		for k, p := range rg.Probs {
+			probs[string(k)] = p
+		}
+		x.Regime, x.Probabilities, x.At = ptr(string(rg.Regime)), &probs, ptr(rg.At)
+		x.Mood = ptr(toRegimeText(rg.Mood))
+	}
+	if rg.Stance != "" {
+		x.Stance, x.MayDo = ptr(LiveRegimeStance(rg.Stance)), ptr(rg.MayDo)
+	}
+	if rg.Plans != nil {
+		ps := make([]PlaybookPlan, 0, len(rg.Plans))
+		for _, p := range rg.Plans {
+			pp := PlaybookPlan{
+				Name: p.Name, Title: p.Title, Direction: PlaybookPlanDirection(p.Direction), Regime: string(p.Regime),
+				Active: p.Active, Rule: p.Rule,
+			}
+			if p.Why != "" {
+				pp.Why = ptr(p.Why)
+			}
+			ps = append(ps, pp)
+		}
+		x.Playbooks = &ps
+	}
+	if rg.Check != "" {
+		x.Check, x.CheckAt = ptr(rg.Check), ptr(rg.CheckAt.UTC())
+	}
+	return x
+}
+
+// GetWatchlistStrategies answers the trading strategy of every watched share (R108).
+func (s *Server) GetWatchlistStrategies(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.WatchlistStrategies(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := WatchlistStrategies{
+		AccountId: v.Account.ID, Shares: make([]LiveRegime, 0, len(v.Shares)), Sizing: v.Sizing,
+		EntryProbability: v.EntryProb, HighVolatilityStop: v.HighVolStop, Legend: make([]RegimeText, 0, len(v.Legend)),
+	}
+	for _, rg := range v.Shares {
+		out.Shares = append(out.Shares, toLiveRegime(rg))
+	}
+	for _, t := range v.Legend {
+		out.Legend = append(out.Legend, toRegimeText(t))
+	}
+	writeJSON(w, http.StatusOK, out)
 }

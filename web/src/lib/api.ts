@@ -118,6 +118,9 @@ export type GateCheck = components["schemas"]["GateCheck"];
 export type RealArmedAccount = components["schemas"]["RealArmedAccount"];
 export type WatchHolding = components["schemas"]["WatchHolding"];
 export type WatchlistOverview = components["schemas"]["WatchlistOverview"];
+export type WatchlistStrategies = components["schemas"]["WatchlistStrategies"];
+export type LiveRegime = components["schemas"]["LiveRegime"];
+export type PlaybookPlan = components["schemas"]["PlaybookPlan"];
 export type ThemeAssignment = components["schemas"]["ThemeAssignment"];
 export type ThemeProposal = components["schemas"]["ThemeProposal"];
 export type ThemeProposals = components["schemas"]["ThemeProposals"];
@@ -515,6 +518,8 @@ export const api = {
   watchlistCounts: () => request<WatchlistCount[]>("GET", "/api/v1/watchlist/counts"),
   // R27: the watchlist page's header, themes per share, auto-assign and the JSON file.
   watchlistOverview: () => request<WatchlistOverview>("GET", "/api/v1/watchlist/overview"),
+  // R108: the regime model's mood and each playbook's rule per watched share (stored data only).
+  watchlistStrategies: () => request<WatchlistStrategies>("GET", "/api/v1/watchlist/strategies"),
   assignThemes: (assignments: ThemeAssignment[]) =>
     request<{ changedThemes: number }>("POST", "/api/v1/watchlist/theme-assignments", { assignments }),
   themeProposals: () => request<ThemeProposals>("GET", "/api/v1/watchlist/theme-proposals"),

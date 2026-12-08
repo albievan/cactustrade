@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.28.0
+  version: 0.29.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -1518,6 +1518,24 @@ paths:
                 items: { $ref: "#/components/schemas/Quote" }
         "401": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/watchlist/strategies:
+    get:
+      tags: [market]
+      operationId: getWatchlistStrategies
+      summary: The trading strategy of every share on the watchlist (viewer; R108)
+      description: |
+        The hidden Markov regime model's latest probabilities for each share (from the stored
+        reviews), its mood, what the agent may do at the account's thresholds and each
+        playbook's rule. Reads stored data only; no broker call.
+      responses:
+        "200":
+          description: Strategies
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WatchlistStrategies" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/watchlist/overview:
     get:
       tags: [market]
@@ -6468,6 +6486,39 @@ components:
           description: which playbooks may act at the account's current thresholds
           enum: [stay_out, trend, reversion, both, wait, unknown]
         mayDo: { type: string, description: "what the agent may do, in plain words" }
+        playbooks:
+          type: array
+          description: "R108: each playbook's rule on this share, with the account's numbers, and whether it may act now"
+          items: { $ref: "#/components/schemas/PlaybookPlan" }
+        check: { type: string, description: "the latest review of this share, in words (absent when never reviewed)" }
+        checkAt: { type: string, format: date-time }
+    PlaybookPlan:
+      type: object
+      description: One playbook's trading rule for a share (R108). It decides nothing; the engine applies the same gates on fresh bars before every entry.
+      required: [name, title, direction, regime, active, rule]
+      properties:
+        name: { type: string, description: "as in the decision log (trend_breakout, mean_reversion, trend_breakdown_short, spike_reversion_short)" }
+        title: { type: string }
+        direction: { type: string, enum: [long, short] }
+        regime: { type: string, description: "the mood it trades in (trending or choppy)" }
+        active: { type: boolean, description: "the regime gates pass on the latest probabilities: the agent looks for the price rule now" }
+        why: { type: string, description: "why it is not active" }
+        rule: { type: string, description: "the entry, stop and target rule in plain words" }
+    WatchlistStrategies:
+      type: object
+      description: The trading strategy of every share on the current account's watchlist (R108)
+      required: [accountId, shares, sizing, entryProbability, highVolatilityStop, legend]
+      properties:
+        accountId: { type: string }
+        shares:
+          type: array
+          items: { $ref: "#/components/schemas/LiveRegime" }
+        sizing: { type: string, description: "how every playbook sizes an entry, in plain words" }
+        entryProbability: { type: number, format: double, description: "the P(regime) a playbook needs to act (0..1)" }
+        highVolatilityStop: { type: number, format: double, description: "the P(high volatility) from which nothing is entered (0..1)" }
+        legend:
+          type: array
+          items: { $ref: "#/components/schemas/RegimeText" }
     RegimeText:
       type: object
       description: A market mood (regime) for people

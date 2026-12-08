@@ -540,11 +540,11 @@ function foldRepeats(orders: Order[]): { order: Order; times: number; since: str
 }
 
 // The market moods' icons and bar colours (presentation only; the words come from the server).
-const moodIcon: Record<string, string> = {
+export const moodIcon: Record<string, string> = {
   trending: "bi-graph-up-arrow", choppy: "bi-arrow-left-right", high_volatility: "bi-lightning-charge",
 };
-const moodBar: Record<string, string> = { trending: "t", choppy: "c", high_volatility: "h" };
-const stanceBadge: Record<string, string> = {
+export const moodBar: Record<string, string> = { trending: "t", choppy: "c", high_volatility: "h" };
+export const stanceBadge: Record<string, string> = {
   trend: "text-bg-success", reversion: "text-bg-success", both: "text-bg-success",
   stay_out: "text-bg-danger", wait: "text-bg-secondary", unknown: "text-bg-light",
 };

@@ -28,6 +28,18 @@ func TestWatchlistThemesExportImport(t *testing.T) {
 		t.Fatalf("overview %d %v", code, m)
 	}
 
+	// R108: the trading strategy of every watched share (never reviewed: nothing active)
+	code, m, _ = x.do("GET", "/api/v1/watchlist/strategies", "")
+	shares, _ := m["shares"].([]any)
+	if code != 200 || len(shares) != 1 || m["sizing"] == "" || m["entryProbability"] != 0.6 || len(m["legend"].([]any)) != 3 {
+		t.Fatalf("strategies %d %v", code, m)
+	}
+	sh := shares[0].(map[string]any)
+	pbs, _ := sh["playbooks"].([]any)
+	if sh["known"] != false || len(pbs) != 4 || pbs[0].(map[string]any)["active"] != false || pbs[0].(map[string]any)["rule"] == "" {
+		t.Fatalf("share %v", sh)
+	}
+
 	// proposals, then accept
 	code, m, _ = x.do("GET", "/api/v1/watchlist/theme-proposals", "")
 	ps, _ := m["proposals"].([]any)
