@@ -629,6 +629,14 @@ Rules for this work (CLAUDE.md applies in full):
   every 5 min, plus live again a minute later; the scanner runs, history sync and app backup 18:00
   are fine. Nothing changed (order flow / request volume). Next 6-hour summary due after 21:31.
 
+### 2026-12-08 19:3x UTC — hourly pass
+- Quiet: 0.28.0 healthy for 47 h, no ERROR lines, no orders, no 404s, no candidate 10. **Trading check
+  exit 3: eToro Live Account agent running with 3 open positions, eToro Test demo with 4, T212 Test
+  agent running (NYSE open until 21:00 UTC)**; no deploy needed (nothing waiting). Only WARNs are
+  candidate 12 (candles rate limits, live and demo at the same second every 5 min, retry 46–57 s).
+  Scanner, history sync, mail and app backup 19:00 fine. Nothing changed. Next 6-hour summary due
+  after 21:31.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
