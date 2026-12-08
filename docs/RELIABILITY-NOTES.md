@@ -612,6 +612,15 @@ Rules for this work (CLAUDE.md applies in full):
   this hour** (candidate 12). Nothing changed (order flow / needs a look at request volume). Next
   6-hour summary due after 21:31.
 
+### 2026-12-08 17:3x UTC — hourly pass
+- 0.28.0 healthy for 45 h, no ERROR lines, no orders this window. **Trading check exit 3: eToro Live
+  Account agent running with 4 open positions, eToro Test demo with 5, T212 Test agent running (NYSE
+  open until 21:00 UTC)**; no deploy needed (nothing waiting). Candidate 12 is steady: candles
+  rate limits (retry 10–56 s) on live and demo at the same second every 5 min (16:45, 16:50 … 17:30)
+  plus live again a minute later, so the two accounts look to share one quota. Candidate 10 at 16:24
+  (demo) and 16:39 (live); candidate 9 `close_order_info` 404 demo 16:25. Nothing changed (order flow
+  / needs a look at request volume). Next 6-hour summary due after 21:31.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
