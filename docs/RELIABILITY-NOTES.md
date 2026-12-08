@@ -576,6 +576,17 @@ Rules for this work (CLAUDE.md applies in full):
   12:25 (accepted, filled in 1.2 s; the expected REAL-MONEY audit warn, the only WARN). Scanner, history sync, mail and app backup 13:00 fine.
   Nothing changed. Next 6-hour summary due after 15:29.
 
+### 2026-12-08 14:3x UTC — hourly pass
+- 0.28.0 healthy for 41 h, no ERROR lines. **Trading check exit 3: eToro Live Account agent running
+  with 3 open positions, eToro Test demo with 2, T212 Test agent running (LSE open until 16:30
+  UTC)**; no deploy needed (nothing waiting). Real open order 14:25 filled in 1.5 s. **New: a real
+  open order at 14:30 was accepted, then rejected by eToro: "Min pip validation failure - stop loss
+  less than a min pip away" (StopRate 316.2279, ValidRate 315.7999)**: nothing opened, no money moved
+  (candidate 11). Demo recovered-close at 14:30 filled (P&L +$133.66) with a `close_order_info` 404
+  (candidate 9); demo `order_lookup` 404 at 14:30 (candidate 7); one T212 rate limit (handled).
+  History sync, scanner and app backup 14:00 fine. Nothing changed (order flow). Next 6-hour summary
+  due after 15:29.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -599,4 +610,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 8 | 2026-12-07 | T212 buy 371b3399… returns 404 on every poll and on cancel (probably already filled, cancelled or expired at T212); the supervisor retries each pass for 10+ min. After a 404 on cancel, check order history and close the local record instead of repeating | to look at (touches order flow; owner's view wanted) |
 | 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
 | 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo) | to look at |
+| 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
