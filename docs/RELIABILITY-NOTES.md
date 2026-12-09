@@ -791,6 +791,14 @@ Rules for this work (CLAUDE.md applies in full):
   handshake pairs at 18:30 and 18:36 (candidate 2). Backups 18:00 and 18:28 fine. Nothing changed.
   Next 6-hour summary due after 21:39.
 
+### 2026-12-09 19:4x UTC — hourly pass
+- Quiet: 0.31.0 healthy for 1 h, no ERROR lines, no orders seen as WARN, no 404s. Trading check exit 3
+  (eToro Live Account, eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); no
+  deploy needed (nothing waiting). Only WARNs: candle rate limits on live and demo every 5 min (retry
+  39–55 s, handled; candidate 12), `costs` quota hits (retry 1 s, handled, 19:16–19:32), and TLS
+  handshake pairs (candidate 2). App backup 19:00 fine. Nothing changed. Next 6-hour summary due after
+  21:39.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
