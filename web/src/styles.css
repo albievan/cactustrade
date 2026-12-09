@@ -3,8 +3,9 @@
    money, a cactus-green header and frame for real money, on every page (R89). --real stays
    the red of warnings (kill switch, failed rules); the mode chrome uses --mode-real/--mode-demo. */
 :root {
-  --paper: #f3ece0; --panel: #fbf7ef; --text: #1d2420; --muted: #66706a; --border: #ddd3c0;
-  --accent: #2f7d4f; --accent-2: #24643f; --brand-ink: #2f5d46; --side: #ece3d2;
+  --paper: #f3ece0; --panel: #fbf7ef; --text: #1d2420; --muted: #545d58; --border: #ddd3c0;
+  --accent: #27683f; --accent-2: #1f5533; --accent-rgb: 39, 104, 63; --brand-ink: #2f5d46; --side: #ece3d2;
+  --ok: #24643f; --bad: #b3261e; --warn: #7d5200; --code: #a01a58;
   --demo: #0f7c86; --demo-soft: #d8eef0; --real: #b3261e; --real-soft: #f8dcd9;
   --mode-real: #2f6f4a; --mode-demo: #1f5fa8;
   --side-w: 232px; --head-h: 56px;
@@ -12,8 +13,9 @@
   --act-line: #e8dfcd;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #1b201d; --panel: #222824; --text: #e3e8e4; --muted: #95a099; --border: #2f3732;
-    --accent: #4fb57a; --accent-2: #63c78c; --brand-ink: #8fcbb0; --side: #171b19;
+  :root { --paper: #1b201d; --panel: #222824; --text: #e3e8e4; --muted: #a9b3ac; --border: #2f3732;
+    --accent: #5cc286; --accent-2: #7ad39f; --accent-rgb: 92, 194, 134; --brand-ink: #8fcbb0; --side: #171b19;
+    --ok: #6fd39a; --bad: #ff978d; --warn: #f3c05f; --code: #f29cc5;
     --demo: #4fc3cc; --demo-soft: #163a3d; --real: #f2867c; --real-soft: #4a1f1c;
     --mode-real: #2f6f4a; --mode-demo: #1f5fa8;
     --act-info: #7cb4f0; --act-success: #63c78c; --act-warning: #f0b44c; --act-danger: #f2867c; --act-muted: #8d978f;
@@ -23,9 +25,37 @@
   --bs-body-bg: var(--paper); --bs-body-color: var(--text); --bs-secondary-color: var(--muted);
   --bs-border-color: var(--border); --bs-body-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --bs-body-font-size: 15px; --bs-link-color: var(--accent); --bs-link-hover-color: var(--accent-2);
-  --bs-link-color-rgb: 47, 125, 79; --bs-primary-rgb: 47, 125, 79; --bs-card-bg: var(--panel);
-  --bs-focus-ring-color: rgba(47, 125, 79, .25);
+  --bs-link-color-rgb: var(--accent-rgb); --bs-link-hover-color-rgb: var(--accent-rgb); --bs-primary-rgb: var(--accent-rgb);
+  --bs-card-bg: var(--panel); --bs-focus-ring-color: rgba(var(--accent-rgb), .25); --bs-code-color: var(--code);
+  --bs-tertiary-color: var(--muted);
 }
+/* Readable in both themes (owner, 2026-12-09: "make sure that every part of the system is
+   readable by a human"): every muted, status and link colour comes from the palette above, which
+   has a light and a dark value with at least 4.5:1 contrast on the page and the cards, instead
+   of Bootstrap's fixed light-theme greys, blues, reds and greens. */
+.text-secondary, .text-body-secondary, .text-muted { color: var(--muted) !important; }
+.text-success { color: var(--ok) !important; }
+.text-danger { color: var(--bad) !important; }
+.text-warning { color: var(--warn) !important; }
+.btn-outline-secondary { --bs-btn-color: var(--muted); --bs-btn-border-color: var(--muted); --bs-btn-hover-color: var(--paper);
+  --bs-btn-hover-bg: var(--muted); --bs-btn-hover-border-color: var(--muted); --bs-btn-active-color: var(--paper);
+  --bs-btn-active-bg: var(--muted); --bs-btn-active-border-color: var(--muted); --bs-btn-disabled-color: var(--muted);
+  --bs-btn-disabled-border-color: var(--muted); }
+.btn-outline-primary { --bs-btn-color: var(--accent); --bs-btn-border-color: var(--accent); --bs-btn-hover-color: var(--paper);
+  --bs-btn-hover-bg: var(--accent); --bs-btn-hover-border-color: var(--accent); --bs-btn-active-color: var(--paper);
+  --bs-btn-active-bg: var(--accent); --bs-btn-active-border-color: var(--accent); --bs-btn-disabled-color: var(--accent);
+  --bs-btn-disabled-border-color: var(--accent); }
+.btn-outline-danger { --bs-btn-color: var(--bad); --bs-btn-border-color: var(--bad); --bs-btn-hover-color: var(--paper);
+  --bs-btn-hover-bg: var(--bad); --bs-btn-hover-border-color: var(--bad); --bs-btn-active-color: var(--paper);
+  --bs-btn-active-bg: var(--bad); --bs-btn-active-border-color: var(--bad); }
+.btn-outline-success { --bs-btn-disabled-color: var(--accent); --bs-btn-disabled-border-color: var(--accent);
+  --bs-btn-hover-color: var(--paper); --bs-btn-active-color: var(--paper); --bs-btn-active-bg: var(--accent); }
+/* A button that cannot be used now is still read: dimmed a little, not faded out. */
+.btn { --bs-btn-disabled-opacity: .9; }
+body[data-mode] .app-head .btn.active, body[data-mode] .app-head .btn:active, body[data-mode] .app-head .btn.show {
+  background: rgba(0, 0, 0, .25); border-color: #fff; color: #fff; }
+/* A switched-off option's label stays readable (the input shows that it is off). */
+.form-check-input:disabled ~ .form-check-label, .form-check-input[disabled] ~ .form-check-label { opacity: 1; }
 .card { --bs-card-bg: var(--panel); --bs-card-border-color: var(--border); border-radius: 12px; }
 .btn-success, .btn-primary { --bs-btn-bg: #3b6b52; --bs-btn-border-color: #3b6b52; --bs-btn-hover-bg: #2f5d46;
   --bs-btn-hover-border-color: #2f5d46; --bs-btn-active-bg: #244a38; --bs-btn-disabled-bg: #3b6b52;
@@ -99,6 +129,11 @@ body[data-mode=real] .shell { outline: 4px solid var(--mode-real); outline-offse
 .bell .count { position: absolute; top: -4px; right: -6px; font-size: .65rem; min-width: 1.15rem; padding: .1rem .3rem; border-radius: 999px; background: var(--real); color: #fff; }
 .events-panel { position: fixed; top: var(--head-h); right: 0; bottom: 0; width: min(420px, 100vw); z-index: 1040; background: var(--panel);
   border-left: 1px solid var(--border); box-shadow: -10px 0 40px rgba(0,0,0,.18); display: flex; flex-direction: column; }
+/* The panels open from the header but are not part of its coloured bar: they keep the page's
+   ink and buttons (owner, 2026-12-09: white text on the light "Trading now" panel). */
+.events-panel { color: var(--text); }
+body[data-mode] .app-head .events-panel .btn { color: var(--bs-btn-color); border-color: var(--bs-btn-border-color); }
+body[data-mode] .app-head .events-panel .btn:hover { color: var(--bs-btn-hover-color); border-color: var(--bs-btn-hover-border-color); }
 .events-panel .list { overflow-y: auto; padding: .5rem; }
 .events-panel .ev { border-left: 3px solid var(--border); padding: .45rem .7rem; margin-bottom: .4rem; border-radius: 6px; background: var(--paper); }
 .ev.info { border-left-color: var(--accent); } .ev.success { border-left-color: #2f9e5a; }
@@ -125,14 +160,14 @@ body[data-mode=real] .shell { outline: 4px solid var(--mode-real); outline-offse
 .head-status { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: nowrap; min-width: 0; }
 .app-head .btn, .app-head .brand-version { white-space: nowrap; }
 .head-shortcuts .btn { padding-inline: .45rem; }
-body[data-mode] .app-head .head-shortcuts .btn.active { background: rgba(255,255,255,.25); }
+body[data-mode] .app-head .head-shortcuts .btn.active { background: rgba(0, 0, 0, .25); }
 .account-switch { max-width: 15rem; }
 /* a crowded desktop header drops "· until 16:30" (the tooltip keeps it; a phone has its own row) */
 @media (min-width: 701px) and (max-width: 1250px) { .exchange-label .until { display: none; } }
 .exchange-labels { display: inline-flex; gap: .3rem; flex-wrap: wrap; }
 .exchange-label { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 700; border-radius: 999px; padding: .2rem .6rem;
   white-space: nowrap; text-decoration: none; border: 1px solid var(--border); }
-.exchange-label.open { background: var(--act-success); border-color: var(--act-success); color: #fff; }
+.exchange-label.open { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
 .exchange-label.open .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: #fff; margin-right: .35rem; }
 .exchange-label.closed { color: var(--muted); background: transparent; }
 body[data-mode] .app-head .exchange-label.closed { color: #fff; border-color: rgba(255,255,255,.6); }
@@ -182,7 +217,8 @@ body[data-mode] .account-switch { border-color: #fff; }
 .legend-dot { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .35rem; vertical-align: -.05rem; }
 .brand-text { display: flex; flex-direction: column; line-height: 1; }
 .brand-version { font-size: .68rem; color: var(--muted); font-weight: 500; margin-top: .2rem; white-space: nowrap; }
-body[data-mode] .app-head .brand-version { color: rgba(255, 255, 255, .8); }
+body[data-mode] .app-head .brand-version { color: rgba(255, 255, 255, .9); }
+body[data-mode] .app-head .opacity-75 { opacity: .9 !important; }
 .provider-logo {
   width: 2.75rem; height: 2.75rem; border-radius: .6rem;
   display: flex; align-items: center; justify-content: center;
