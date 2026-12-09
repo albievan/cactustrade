@@ -704,6 +704,12 @@ Rules for this work (CLAUDE.md applies in full):
   05:33, history sync and app backup 05:00 fine. Nothing to fix or deploy. Next 6-hour summary due
   after 09:35.
 
+### 2026-12-09 07:1x UTC — hourly pass
+- Quiet: 0.30.0 healthy for 2 h, trading check exit 0 (not trading, 3 accounts), no ERROR lines, no
+  orders, no 404s. Only WARNs: TLS handshake pairs at 06:36 and 07:06 (candidate 2) and one 1 s eToro
+  stream drop at 06:37 (reconnected). App backup 07:00 fine. Nothing to fix or deploy. Next 6-hour
+  summary due after 09:35.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
