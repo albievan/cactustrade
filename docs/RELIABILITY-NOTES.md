@@ -34,6 +34,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 | 2026-12-08 15:31 | 09:29–15:31: 0.28.0 healthy, live/demo/T212 agents traded LSE, real position count 2→7; one real open rejected by eToro min-pip (candidate 11); candidate 10 every ~5 min; nothing fixed or deployed |
 | 2026-12-08 21:33 | 15:31–21:33: 0.28.0 healthy, agents traded NYSE, orders filled 1–2 s, candidate 12 rate limits handled; nothing fixed or deployed |
+| 2026-12-09 03:35 | 21:33–03:35: 0.29.0 healthy, live and demo agents in the ASX session, one real close with a `close_order_info` 404 (candidate 9), TLS noise only; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -677,6 +678,16 @@ Rules for this work (CLAUDE.md applies in full):
   Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00
   UTC); no deploy needed (nothing waiting). Only WARNs: four TLS handshake lines (candidate 2).
   Scanner and app backup 02:00 fine. Nothing changed. Next 6-hour summary due after 03:33.
+
+### 2026-12-09 03:35 UTC — hourly pass and 6-hour summary
+- Quiet: 0.29.0 healthy for 5.5 h, no ERROR lines, no orders, no 404s. Trading check exit 3 (eToro
+  Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); no deploy needed
+  (nothing waiting). Only WARNs: two TLS handshake pairs at 02:36 and 03:06 (candidate 2). Scanner
+  and app backup 03:00 fine. Nothing changed.
+- Summary 21:33–03:35 (full text in `.watcher/summaries/20261209T033516Z.md`): ASX session traded by
+  live and demo agents, one real close with a `close_order_info` 404 (candidate 9); nothing fixed or
+  deployed; 0.29.0 still running. Waiting for the owner: candidates 6 and 11 and the watcher's two
+  tokens.
 
 ## Waiting for the owner
 
