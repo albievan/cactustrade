@@ -38,6 +38,8 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-09 09:37 | 03:35–09:37: 0.30.0 healthy, no orders, no ERRORs, demo and T212 agents running in LSE; nothing fixed or deployed |
 | 2026-12-09 15:39 | 09:37–15:39: 0.30.0 healthy, live/demo/T212 agents in LSE, no orders, no ERRORs; candle rate limits (candidate 12) from the US open; nothing fixed or deployed |
 
+| 2026-12-09 21:41 | 15:39–21:41: 0.31.0 healthy (owner's deploy 18:29), live/demo/T212 agents in NYSE, no orders, no ERRORs; rate limits handled; nothing fixed or deployed |
+
 ## Log of observations
 
 ### 2026-12-05 02:00 UTC — start (Saturday, every market shut)
@@ -804,6 +806,16 @@ Rules for this work (CLAUDE.md applies in full):
   Account, eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); no deploy needed
   (nothing waiting). 60 WARNs, all rate limits (`costs` quota, retry 1 s; candles, candidate 12),
   handled. App backup 20:00 fine. Nothing changed. Next 6-hour summary due after 21:39.
+
+### 2026-12-09 21:41 UTC — hourly pass and 6-hour summary
+- Quiet: 0.31.0 healthy for 3 h, no ERROR lines, no orders, no 404s. **Trading check exit 3: the eToro
+  Test (demo) crypto agent is running, crypto session open until 22:00 UTC**; no deploy needed (nothing
+  waiting). WARNs: candle rate limits on demo at 20:35, 20:40, 20:45 (retry 39–40 s, candidate 12), one
+  1 s stream drop at 21:05, TLS handshake pairs at 20:36, 21:06, 21:36 (candidate 2). History sync and
+  app backup 21:00 fine. Nothing changed.
+- Summary 15:39–21:41 (full text in `.watcher/summaries/20261209T214111Z.md`): 0.31.0 healthy, agents
+  in the NYSE session, no orders or ERRORs in the last hour, rate limits handled; nothing fixed or
+  deployed. Waiting for the owner: candidates 6 and 11 and the watcher's two tokens.
 
 ## Waiting for the owner
 
