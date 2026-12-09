@@ -35,6 +35,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-08 15:31 | 09:29–15:31: 0.28.0 healthy, live/demo/T212 agents traded LSE, real position count 2→7; one real open rejected by eToro min-pip (candidate 11); candidate 10 every ~5 min; nothing fixed or deployed |
 | 2026-12-08 21:33 | 15:31–21:33: 0.28.0 healthy, agents traded NYSE, orders filled 1–2 s, candidate 12 rate limits handled; nothing fixed or deployed |
 | 2026-12-09 03:35 | 21:33–03:35: 0.29.0 healthy, live and demo agents in the ASX session, one real close with a `close_order_info` 404 (candidate 9), TLS noise only; nothing fixed or deployed |
+| 2026-12-09 09:37 | 03:35–09:37: 0.30.0 healthy, no orders, no ERRORs, demo and T212 agents running in LSE; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -715,6 +716,16 @@ Rules for this work (CLAUDE.md applies in full):
   demo and T212 Test agents running, LSE open until 16:30 UTC); no deploy needed (nothing waiting).
   Only WARNs: TLS handshake pairs at 07:36, 08:06, 08:31, 08:36 (candidate 2). App backup 08:00 fine.
   Nothing changed. Next 6-hour summary due after 09:35.
+
+### 2026-12-09 09:37 UTC — hourly pass and 6-hour summary
+- Quiet: 0.30.0 healthy for 4 h 20 min, no ERROR lines, no orders, no 404s. Trading check exit 3 (eToro
+  Test demo and T212 Test agents running, LSE open until 16:30 UTC); no deploy needed (nothing
+  waiting). Only WARNs: TLS handshake pairs at 08:31, 08:36, 09:06, 09:36 (candidate 2) and one
+  stream drop at 08:37 with real and demo portfolio reads "unexpected EOF" at the same moment (same
+  dropped connection). Scanner and app backup 09:00 fine. Nothing changed.
+- Summary 03:35–09:37 (full text in `.watcher/summaries/20261209T093656Z.md`): 0.30.0 healthy, no
+  orders, nothing fixed or deployed. Waiting for the owner: candidates 6 and 11 and the watcher's two
+  tokens.
 
 ## Waiting for the owner
 
