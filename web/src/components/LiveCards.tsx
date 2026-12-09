@@ -6,9 +6,8 @@ import type { RegimeText } from "../lib/api";
 import { FixButton } from "./FixButton";
 import { InfoCard } from "./InfoCard";
 import { DirectionBadge } from "./DirectionBadge";
-import { oneOf, usePref } from "../lib/prefs";
-
-const isSide = oneOf(["", "long", "short"]);
+import { usePref } from "../lib/prefs";
+import { ExportMenu, SideFilterButtons, isSideFilter, type SideFilter } from "./TableExport";
 
 // The live dashboard's cards (PLAN 6.11). Every figure comes from the server's snapshot
 // (GET /api/v1/live); these components only format it. The only arithmetic here is the
@@ -344,53 +343,87 @@ export function LivePositions({ snapshot }: { snapshot: LiveSnapshot | null }) {
   );
 }
 
-// OrderFeed is the orders and fills feed (the events are in the activity log, R26): each line
-// shows its direction (long or short), the feed can show long or short orders only, and
-// identical requests in a row (e.g. a cancel repeated every minute) are folded into one line.
+// OrderFeed is the orders and fills table (the events are in the activity log, R26): each row
+// shows its direction (long or short) and whether it is a coin; the table can show long,
+// short or crypto orders only (R113), and identical requests in a row (e.g. a cancel repeated
+// every minute) are folded into one row. Export turns the rows shown into a file.
 export function OrderFeed({ orders, account, currency, figures }: { orders: Order[]; account?: Account; currency?: string; figures?: LiveFigures }) {
   const cur = currency ?? account?.currency;
-  const [only, setOnly] = usePref<"" | "long" | "short">("dashboard.orders.side", "", isSide); // R50
-  const count = (d: string) => orders.filter((o) => o.direction === d).length;
-  const lines = foldRepeats(only ? orders.filter((o) => o.direction === only) : orders);
-  const pick = (v: "" | "long" | "short", label: string, n: number) => (
-    <button type="button" className={"btn " + (only === v ? "btn-secondary" : "btn-outline-secondary")} aria-pressed={only === v}
-      onClick={() => setOnly(v)}>{label} <span className="badge text-bg-light ms-1">{n}</span></button>
-  );
+  const [only, setOnly] = usePref<SideFilter>("dashboard.orders.side", "", isSideFilter); // R50
+  const counts: Record<SideFilter, number> = {
+    "": orders.length,
+    long: orders.filter((o) => orderShows(o, "long")).length,
+    short: orders.filter((o) => orderShows(o, "short")).length,
+    crypto: orders.filter((o) => orderShows(o, "crypto")).length,
+  };
+  const lines = foldRepeats(orders.filter((o) => orderShows(o, only)));
+  const when = (o: Order, times: number, since: string) =>
+    times > 1 ? `${dateTime(since)}–${sameDay(since, o.updatedAt) ? hourMinute(o.updatedAt) : dateTime(o.updatedAt)}` : dateTime(o.updatedAt);
+  const exportRows = () => lines.map(({ order: o, times, since }) => [
+    when(o, times, since), account?.name ?? "", platformLabel[o.platform] ?? o.platform, o.direction, o.asset ?? "share",
+    o.exchange, o.kindLabel, o.quantity ?? "", o.stateLabel, times > 1 ? String(times) : "1",
+    o.investedCents !== undefined ? amount(o.investedCents, cur) : "",
+    o.kind === "open" ? amount(o.amountCents, cur) : "", o.requestId,
+  ]);
   return (
     <div className="card h-100"><div className="card-body">
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
         <h2 className="h5 mb-0 flex-grow-1">Orders and fills</h2>
         {account && <AccountTag account={account} />}
-        {orders.length > 0 && (
-          <div className="btn-group btn-group-sm" role="group" aria-label="Show orders by direction">
-            {pick("", "All", orders.length)}{pick("long", "Long", count("long"))}{pick("short", "Short", count("short"))}
-          </div>
-        )}
+        {orders.length > 0 && <SideFilterButtons value={only} onChange={setOnly} counts={counts} label="Show orders by direction" />}
+        <ExportMenu title="Orders and fills" columns={ORDER_COLUMNS} rows={exportRows} disabled={lines.length === 0} />
       </div>
       <Invested figures={figures} cur={cur} />
       {orders.length === 0 && <p className="text-secondary mb-0">No orders yet.</p>}
       {orders.length > 0 && lines.length === 0 && <p className="text-secondary mb-0">No {only} orders.</p>}
       {lines.length > 0 && (
-        <ul className="list-unstyled small mb-0" aria-label="Orders feed">
-          {lines.map(({ order: o, times, since }) => (
-            <li key={o.requestId} className="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
-              <span className="text-secondary text-nowrap">{times > 1 ? `${dateTime(since)}–${sameDay(since, o.updatedAt) ? hourMinute(o.updatedAt) : dateTime(o.updatedAt)}` : dateTime(o.updatedAt)}</span>
-              {account && <AccountTag account={account} small />}
-              <DirectionBadge direction={o.direction} />
-              {o.exchange && <span className="badge text-bg-light border" title={`Exchange: ${o.exchange}`}>{o.exchange}</span>}
-              {o.platform === "trading212" && <span className={"badge " + platformBadge.trading212}>{platformLabel.trading212}</span>}
-              <span className="fw-semibold">{o.kindLabel}</span>
-              {o.asset === "crypto" && <span className="badge text-bg-warning" title="a crypto order (R96)">crypto</span>}
-              {o.quantity && <span title="Share quantity">{o.quantity} {o.quantity === "1" ? "share" : "shares"}</span>}
-              <span className={"badge " + (orderBadge[o.state] ?? "text-bg-secondary")}>{o.stateLabel}</span>
-              {times > 1 && <span className="badge text-bg-light" title={`${times} identical requests in a row`}>×{times}</span>}
-              <OrderValue order={o} cur={cur} />
-            </li>
-          ))}
-        </ul>
+        <div className="table-responsive feed-table">
+          <table className="table table-sm table-hover align-middle small mb-0" aria-label="Orders feed">
+            <thead>
+              <tr>
+                <th scope="col">Time</th>{account && <th scope="col">Account</th>}<th scope="col">Side</th><th scope="col">Exchange</th><th scope="col">Order</th>
+                <th scope="col">State</th><th scope="col" className="text-end">Money</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map(({ order: o, times, since }) => (
+                <tr key={o.requestId}>
+                  <td className="text-secondary text-nowrap">{when(o, times, since)}</td>
+                  {account && <td className="text-nowrap"><AccountTag account={account} small /></td>}
+                  <td className="text-nowrap">
+                    <DirectionBadge direction={o.direction} />
+                    {o.asset === "crypto" && <span className="badge text-bg-warning ms-1" title="a crypto order (R96)">crypto</span>}
+                  </td>
+                  <td>
+                    {o.exchange && <span className="badge text-bg-light border" title={`Exchange: ${o.exchange}`}>{o.exchange}</span>}
+                    {o.platform === "trading212" && <span className={"badge ms-1 " + platformBadge.trading212}>{platformLabel.trading212}</span>}
+                  </td>
+                  <td>
+                    <span className="fw-semibold">{o.kindLabel}</span>
+                    {o.quantity && <span className="ms-1" title="Share quantity">{o.quantity} {o.quantity === "1" ? "share" : "shares"}</span>}
+                  </td>
+                  <td className="text-nowrap">
+                    <span className={"badge " + (orderBadge[o.state] ?? "text-bg-secondary")}>{o.stateLabel}</span>
+                    {times > 1 && <span className="badge text-bg-light ms-1" title={`${times} identical requests in a row`}>×{times}</span>}
+                  </td>
+                  <td className="text-end text-nowrap"><OrderValue order={o} cur={cur} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div></div>
   );
+}
+
+const ORDER_COLUMNS = ["Time", "Account", "Platform", "Side", "Asset", "Exchange", "Order", "Quantity", "State", "Times", "Invested", "Ordered", "Request id"];
+
+// orderShows: the order passes the filter (crypto = a coin; long and short = the direction).
+export function orderShows(o: Order, f: SideFilter): boolean {
+  if (f === "") return true;
+  if (f === "crypto") return o.asset === "crypto";
+  return o.direction === f;
 }
 
 // HeldStat lists the trades held past a close (D84: a long at a loss is kept with its stop
@@ -471,14 +504,14 @@ export function tradeDay(day: string | undefined, at: string | undefined): strin
 function OrderValue({ order: o, cur }: { order: Order; cur?: string }) {
   if (o.investedCents !== undefined) {
     return (
-      <span className="order-value ms-auto" title={o.kind === "open" ? "Invested by this entry" : "Invested by the entry of this position"}>
+      <span className="order-value" title={o.kind === "open" ? "Invested by this entry" : "Invested by the entry of this position"}>
         <span className="text-secondary">Invested </span><span className="fw-bold fs-6">{amount(o.investedCents, cur)}</span>
       </span>
     );
   }
   if (o.kind !== "open") return null;
   return (
-    <span className="order-value ms-auto" title="The amount ordered; nothing invested">
+    <span className="order-value" title="The amount ordered; nothing invested">
       <span className="text-secondary">Ordered </span><span className="fw-semibold">{amount(o.amountCents, cur)}</span>
       <span className="text-secondary"> · not invested</span>
     </span>

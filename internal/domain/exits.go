@@ -133,6 +133,7 @@ type LongHeld struct {
 	PositionID int64
 	Instrument InstrumentID
 	Why        string
+	Asset      AssetClass // the position's asset class (the activity log's crypto filter, R114)
 }
 
 // LongsHeld returns the positions ExitsDue keeps open under D84 that the session rule
@@ -155,7 +156,7 @@ func LongsHeld(positions []Position, sessions map[InstrumentID]MarketSession, no
 			continue
 		}
 		if why, ok := HeldWhy(p, s, now, l); ok {
-			out = append(out, LongHeld{p.ID, p.Instrument, why})
+			out = append(out, LongHeld{p.ID, p.Instrument, why, p.Asset})
 		}
 	}
 	return out

@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Account } from "../lib/api";
 import {
-  ACTIVITY, FILTERS, clockSeconds, fromDecision, fromEvent, mergeActivity, shareLine, shows, showsSide,
-  type ActivityEntry, type ActivityFilter, type Sides,
+  ACTIVITY, FILTERS, clockSeconds, fromDecision, fromEvent, mergeActivity, shareLine, shows, showsOnly,
+  type ActivityEntry, type ActivityFilter,
 } from "../lib/activity";
+import { dateTime } from "../lib/format";
+import { ExportMenu, SideFilterButtons, isSideFilter, type SideFilter } from "./TableExport";
 import type { Live } from "../lib/live";
 import { ProblemAlert } from "./ProblemAlert";
 import { oneOf, usePref } from "../lib/prefs";
 
 const isFilter = oneOf(FILTERS.map((f) => f.id));
-// a stored pair of sides is used only when it shows at least one
-const isSides = (v: unknown) => {
-  const s = v as Sides | null;
-  return !!s && typeof s === "object" && typeof s.long === "boolean" && typeof s.short === "boolean" && (s.long || s.short);
-};
+const ACTIVITY_COLUMNS = ["Time", "Account", "Kind", "Side", "Asset", "What", "Detail"];
 
 // ActivityLog is the dashboard's live log of what the agent does (R26), newest first. On load
 // it reads the latest stored events and decisions of the account; the stream's events, ticks
@@ -26,7 +24,8 @@ export function ActivityLog({ account, live }: { account: Account; live: Live })
   // R50: the filter and the sides shown are the user's preferences
   const [filter, setFilter] = usePref<ActivityFilter>("dashboard.activity.filter", "all", isFilter);
   const [frozen, setFrozen] = useState<ActivityEntry[] | null>(null);
-  const [sides, setSides] = usePref<Sides>("dashboard.activity.sides", { long: true, short: true }, isSides);
+  // R114: All | Long | Short | Crypto, as on the orders and fills
+  const [only, setOnly] = usePref<SideFilter>("dashboard.activity.side", "", isSideFilter);
 
   // The history, again after a resync or every poll while the stream is down.
   useEffect(() => {
@@ -48,12 +47,14 @@ export function ActivityLog({ account, live }: { account: Account; live: Live })
 
   const all = useMemo(() => mergeActivity(history, live.activity), [history, live.activity]);
   const paused = frozen !== null;
-  const shown = (frozen ?? all).filter((e) => shows(e, filter) && showsSide(e, sides));
-  // A side can be switched off only while the other is on: at least one is always shown.
-  const toggleSide = (k: keyof Sides) => setSides((s) => (s[k] && !s[k === "long" ? "short" : "long"] ? s : { ...s, [k]: !s[k] }));
+  const shown = (frozen ?? all).filter((e) => shows(e, filter) && showsOnly(e, only));
   const seen = useMemo(() => new Set((frozen ?? []).map((e) => e.key)), [frozen]);
   const waiting = paused ? all.filter((e) => !seen.has(e.key)).length : 0;
   const name = (id: string) => (id === "" ? "System" : id === account.id ? account.name : id);
+  const exportRows = () => shown.map((e) => [
+    dateTime(e.at), name(e.accountId), e.groups.join(", "), e.direction ?? "", e.asset ?? (e.direction ? "share" : ""),
+    e.text, [e.detail, ...(e.shares ?? []).map(shareLine)].filter(Boolean).join("; "),
+  ]);
 
   return (
     <div className="card mb-4 activity-log">
@@ -68,15 +69,7 @@ export function ActivityLog({ account, live }: { account: Account; live: Live })
               </button>
             ))}
           </div>
-          <div className="btn-group btn-group-sm" role="group" aria-label="Show long and/or short">
-            {(["long", "short"] as const).map((k) => (
-              <button key={k} type="button" className={"btn " + (sides[k] ? "btn-secondary" : "btn-outline-secondary")}
-                aria-pressed={sides[k]} title={sides[k] ? `Hide ${k} ideas, orders and positions` : `Show ${k} ideas, orders and positions`}
-                onClick={() => toggleSide(k)}>
-                <i className={"bi me-1 " + (k === "long" ? "bi-arrow-up-right" : "bi-arrow-down-right")} aria-hidden="true" />{k === "long" ? "Long" : "Short"}
-              </button>
-            ))}
-          </div>
+          <SideFilterButtons value={only} onChange={setOnly} label="Show by direction or crypto" />
           <button type="button" className={"btn btn-sm " + (paused ? "btn-warning" : "btn-outline-secondary")}
             title={paused ? `Resume: show the newest entries${waiting ? ` (${waiting} new)` : ""}` : "Pause: keep the list still while you read"}
             aria-label={paused ? "Resume the activity log" : "Pause the activity log"} aria-pressed={paused}
@@ -84,6 +77,7 @@ export function ActivityLog({ account, live }: { account: Account; live: Live })
             <i className={"bi " + (paused ? "bi-play-fill" : "bi-pause-fill")} aria-hidden="true" />
             {paused && waiting > 0 && <span className="badge text-bg-light ms-1">{waiting} new</span>}
           </button>
+          <ExportMenu title="Agent activity" columns={ACTIVITY_COLUMNS} rows={exportRows} disabled={shown.length === 0} />
         </div>
         <ProblemAlert error={error} variant="warning" className="py-2 small" />
         {shown.length === 0 ? (
@@ -94,27 +88,34 @@ export function ActivityLog({ account, live }: { account: Account; live: Live })
                 : "No entries match this filter."}
           </p>
         ) : (
-          <ol className="list-unstyled small mb-0 activity-list" role="log" aria-label="Agent activity" aria-live={paused ? "off" : "polite"}>
-            {shown.map((e) => (
-              <li key={e.key} className={"activity-line tone-" + e.tone}>
-                <span className="when text-nowrap">{clockSeconds(e.at)}</span>
-                <i className={"bi icon " + e.icon} aria-hidden="true" />
-                <span className="acct text-nowrap" title="account">{name(e.accountId)}</span>
-                <span className="what">
-                  {e.text}
-                  {e.detail && <span className="text-secondary" title={e.detail}> · {e.detail}</span>}
-                  {e.shares && (
-                    <details className="shares">
-                      <summary>shares</summary>
-                      <ul className="list-unstyled mb-0">
-                        {e.shares.map((s) => <li key={s.instrumentId}>{shareLine(s)}</li>)}
-                      </ul>
-                    </details>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <div className="activity-list table-responsive" role="log" aria-label="Agent activity" aria-live={paused ? "off" : "polite"}>
+            <table className="table table-sm table-hover small mb-0 activity-table">
+              <thead>
+                <tr><th scope="col">Time</th><th scope="col" className="acct">Account</th><th scope="col">What</th></tr>
+              </thead>
+              <tbody>
+                {shown.map((e) => (
+                  <tr key={e.key} className={"activity-row tone-" + e.tone}>
+                    <td className="when text-nowrap"><i className={"bi icon me-2 " + e.icon} aria-hidden="true" />{clockSeconds(e.at)}</td>
+                    <td className="acct text-nowrap" title="account">{name(e.accountId)}</td>
+                    <td className="what">
+                      {e.asset === "crypto" && <span className="badge text-bg-warning me-1" title="about a coin (R96)">crypto</span>}
+                      {e.text}
+                      {e.detail && <span className="text-secondary" title={e.detail}> · {e.detail}</span>}
+                      {e.shares && (
+                        <details className="shares">
+                          <summary>shares</summary>
+                          <ul className="list-unstyled mb-0">
+                            {e.shares.map((s) => <li key={s.instrumentId}>{shareLine(s)}</li>)}
+                          </ul>
+                        </details>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

@@ -106,7 +106,7 @@ func (s *Service) t212Find(ctx context.Context, a domain.Account, o domain.Order
 	label := s.t212Label(ctx, o.Instrument, o.Ticker)
 	s.t212Hold(a.ID, fmt.Sprintf("%s (Trading 212 order %d, request %s) is not listed by Trading 212", t212Verb(o)+" "+label, o.EtoroOrderID, o.RequestID))
 	if s.d.Clock.Now().Sub(since) >= t212UnlistedAlertAfter && s.rt.firstWarning("order.unlisted", o.RequestID) {
-		s.orderEvent(ctx, a, domain.Long, "order.unlisted", domain.SeverityDanger, t212Verb(o)+" "+label+" is not listed by Trading 212",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.unlisted", domain.SeverityDanger, t212Verb(o)+" "+label+" is not listed by Trading 212",
 			fmt.Sprintf("Trading 212 order %d has been in neither its active orders nor its history for %s. cactusTrade does not take it for gone: "+
 				"nothing more of the position is sold and the account takes no new entries until Trading 212 lists it, or the owner settles the position "+
 				"(Orders → settle) after checking it in Trading 212. Request %s", o.EtoroOrderID, t212UnlistedAlertAfter, o.RequestID))
@@ -123,7 +123,7 @@ func (s *Service) t212PositionUnlisted(ctx context.Context, a domain.Account, ap
 	label := s.t212Label(ctx, ap.Instrument, ap.Ticker)
 	s.t212Hold(a.ID, fmt.Sprintf("the position in %s (bought %s, sold %s) is not listed by Trading 212", label, ap.Quantity, ap.Sold))
 	if s.rt.firstWarning("position.unlisted", t212PositionKey(a.ID, ap.PositionID)) {
-		s.orderEvent(ctx, a, domain.Long, "position.unlisted", domain.SeverityDanger, "Position in "+label+" is not listed by Trading 212",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "position.unlisted", domain.SeverityDanger, "Position in "+label+" is not listed by Trading 212",
 			fmt.Sprintf("cactusTrade bought %s and recorded %s sold, but Trading 212 does not list the position %s after the fill. It is not taken for closed: "+
 				"no stop or sale of ours explains it. The account takes no new entries until Trading 212 lists it, or the owner settles it (Orders → settle) "+
 				"after checking it in Trading 212. Trading 212 order %d", ap.Quantity, ap.Sold, fillVisibleAfter, ap.PositionID))

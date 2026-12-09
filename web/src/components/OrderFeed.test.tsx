@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { Order } from "../lib/api";
 import type { LiveFigures } from "../lib/live";
 import { OrderFeed } from "./LiveCards";
@@ -26,8 +26,8 @@ describe("OrderFeed", () => {
 
   it("shows each order's direction and folds identical requests in a row", () => {
     render(<OrderFeed orders={orders} />);
-    const feed = screen.getByRole("list", { name: "Orders feed" });
-    const lines = within(feed).getAllByRole("listitem");
+    const feed = screen.getByRole("table", { name: "Orders feed" });
+    const lines = within(feed).getAllByRole("row").slice(1);
     expect(lines).toHaveLength(3); // the 3 cancels are one line
     expect(within(lines[0]).getByText("Short")).toBeInTheDocument();
     expect(within(lines[1]).getByText("×3")).toBeInTheDocument();
@@ -40,11 +40,11 @@ describe("OrderFeed", () => {
     const pick = screen.getByRole("group", { name: "Show orders by direction" });
     expect(within(pick).getByRole("button", { name: /All/ })).toHaveTextContent("5");
     fireEvent.click(within(pick).getByRole("button", { name: /Short/ }));
-    const feed = screen.getByRole("list", { name: "Orders feed" });
-    expect(within(feed).getAllByRole("listitem")).toHaveLength(1);
+    const feed = screen.getByRole("table", { name: "Orders feed" });
+    expect(within(feed).getAllByRole("row").slice(1)).toHaveLength(1);
     expect(within(feed).getByText("Short TSLA")).toBeInTheDocument();
     fireEvent.click(within(pick).getByRole("button", { name: /Long/ }));
-    expect(within(screen.getByRole("list", { name: "Orders feed" })).queryByText("Short TSLA")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "Orders feed" })).queryByText("Short TSLA")).not.toBeInTheDocument();
   });
 
   it("keeps the chosen direction as the user's preference (R50)", () => {
@@ -55,7 +55,7 @@ describe("OrderFeed", () => {
     first.unmount();
     render(<PrefsStoreProvider store={new PrefsStore("u1", { "dashboard.orders.side": "short" })}><OrderFeed orders={orders} /></PrefsStoreProvider>);
     expect(within(screen.getByRole("group", { name: "Show orders by direction" })).getByRole("button", { name: /Short/ })).toHaveAttribute("aria-pressed", "true");
-    expect(within(screen.getByRole("list", { name: "Orders feed" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row").slice(1)).toHaveLength(1);
     store.dispose();
   });
 
@@ -67,7 +67,7 @@ describe("OrderFeed", () => {
   it("shows the full date and time and the exchange of each order", () => {
     const at = new Date(2026, 10, 26, 20, 50).toISOString();
     render(<OrderFeed orders={[order({ requestId: "x", kindLabel: "Buy CBA", symbol: "CBA.ASX", market: "ASX", exchange: "Sydney (ASX)", updatedAt: at, createdAt: at })]} />);
-    const line = within(screen.getByRole("list", { name: "Orders feed" })).getByRole("listitem");
+    const line = within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row")[1];
     expect(within(line).getByText("26/11/2026 20:50")).toBeInTheDocument();
     expect(within(line).getByText("Sydney (ASX)")).toBeInTheDocument();
   });
@@ -76,7 +76,7 @@ describe("OrderFeed", () => {
     const account = { id: "r1", name: "Real Money Maker", ownerId: "1", ownerName: "admin", mode: "real", platform: "etoro", envKeys: false, access: "owner", createdAt: "" } as never;
     render(<OrderFeed orders={[order({ requestId: "x" })]} account={account} />);
     expect(screen.getAllByLabelText("eToro account Real Money Maker")).toHaveLength(2); // the header and the line
-    const line = within(screen.getByRole("list", { name: "Orders feed" })).getByRole("listitem");
+    const line = within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row")[1];
     expect(within(line).getByText("eToro")).toBeInTheDocument();
     expect(within(line).getByText("Real Money Maker")).toBeInTheDocument();
     expect(within(line).getByText("REAL")).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("OrderFeed", () => {
         state: "pending", stateLabel: "resting at Trading 212", amountCents: 0 }),
     ];
     render(<OrderFeed orders={t212} currency="GBP" />);
-    const lines = within(screen.getByRole("list", { name: "Orders feed" })).getAllByRole("listitem");
+    const lines = within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row").slice(1);
     expect(within(lines[0]).getByText("Trading 212")).toBeInTheDocument();
     expect(within(lines[0]).getByText("3 shares")).toBeInTheDocument();
     expect(within(lines[0]).getByText("£612.00")).toBeInTheDocument();
@@ -126,11 +126,59 @@ describe("OrderFeed", () => {
       order({ requestId: "x3", kindLabel: "Buy DDT", state: "rejected", stateLabel: "rejected", amountCents: 1914 }),
       order({ requestId: "x4", kind: "cancel", kindLabel: "Cancel request for GOOG (buy order 1)", amountCents: 0 }),
     ]} />);
-    const lines = within(screen.getByRole("list", { name: "Orders feed" })).getAllByRole("listitem");
+    const lines = within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row").slice(1);
     expect(lines[0]).toHaveTextContent("Invested $16.09");
     expect(lines[1]).toHaveTextContent("Invested $26.41");
     expect(lines[2]).toHaveTextContent("Ordered $19.14 · not invested");
     expect(lines[2]).not.toHaveTextContent("Invested");
     expect(lines[3]).not.toHaveTextContent("$");
+  });
+
+  it("shows crypto orders only (R113)", () => {
+    render(<OrderFeed orders={[
+      order({ requestId: "btc", kindLabel: "Buy BTC", symbol: "BTC", asset: "crypto", exchange: "Crypto" }),
+      order({ requestId: "aapl", kindLabel: "Buy AAPL" }),
+      order({ requestId: "tsla", kindLabel: "Short TSLA", direction: "short" }),
+    ]} />);
+    const pick = screen.getByRole("group", { name: "Show orders by direction" });
+    expect(within(pick).getByRole("button", { name: /Crypto/ })).toHaveTextContent("1");
+    expect(within(pick).getByRole("button", { name: /Long/ })).toHaveTextContent("2");
+    fireEvent.click(within(pick).getByRole("button", { name: /Crypto/ }));
+    const rows = within(screen.getByRole("table", { name: "Orders feed" })).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Buy BTC");
+    expect(within(rows[0]).getByText("crypto")).toBeInTheDocument();
+  });
+
+  it("exports the rows shown in the chosen format (R113)", async () => {
+    const calls: { url: string; body: { title: string; format: string; columns: string[]; rows: string[][] } }[] = [];
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(new Blob(["x"]), { status: 200, headers: { "Content-Disposition": 'attachment; filename="cactustrade-orders.csv"' } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<OrderFeed orders={[
+      order({ requestId: "btc", kindLabel: "Buy BTC", symbol: "BTC", asset: "crypto", exchange: "Crypto", investedCents: 12345 }),
+      order({ requestId: "aapl", kindLabel: "=Buy AAPL" }),
+    ]} />);
+    fireEvent.click(within(screen.getByRole("group", { name: "Show orders by direction" })).getByRole("button", { name: /Crypto/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    const menu = screen.getByRole("menu", { name: "Export Orders and fills" });
+    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Excel (.xlsx)", "CSV", "JSON", "XML", "HTML", "SQLite database"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "CSV" }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("/api/v1/tables/export");
+    expect(calls[0].body.format).toBe("csv");
+    expect(calls[0].body.rows).toHaveLength(1); // only what is shown
+    const row = calls[0].body.rows[0];
+    expect(row[calls[0].body.columns.indexOf("Asset")]).toBe("crypto");
+    expect(row[calls[0].body.columns.indexOf("Invested")]).toBe("$123.45");
+    expect(row).toHaveLength(calls[0].body.columns.length);
+    click.mockRestore();
+    vi.unstubAllGlobals();
   });
 });

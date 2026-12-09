@@ -219,7 +219,7 @@ func (s *Service) considerCrypto(ctx context.Context, a domain.Account, l domain
 	}
 	dl := &decisionLog{d: domain.Decision{
 		ID: s.d.Random.ID(), AccountID: a.ID, At: now.UTC(), Signal: domain.SignalFromCandidate(c, in.Symbol),
-	}}
+	}, asset: domain.AssetCrypto}
 	dl.d.Signal.Reason = "crypto: " + c.Reason
 	killWhy := s.cryptoStopThenDecide(ctx, a, l, ep, in, el, c, sizing, bars, pf, dl, it)
 	s.finishDecision(ctx, dl, it)

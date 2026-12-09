@@ -1466,16 +1466,46 @@ func (e StyleLevel) Valid() bool {
 
 // Defines values for SystemStatusDatabase.
 const (
-	Mariadb SystemStatusDatabase = "mariadb"
-	Sqlite  SystemStatusDatabase = "sqlite"
+	SystemStatusDatabaseMariadb SystemStatusDatabase = "mariadb"
+	SystemStatusDatabaseSqlite  SystemStatusDatabase = "sqlite"
 )
 
 // Valid indicates whether the value is a known member of the SystemStatusDatabase enum.
 func (e SystemStatusDatabase) Valid() bool {
 	switch e {
-	case Mariadb:
+	case SystemStatusDatabaseMariadb:
 		return true
-	case Sqlite:
+	case SystemStatusDatabaseSqlite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TableExportFormat.
+const (
+	TableExportFormatCsv    TableExportFormat = "csv"
+	TableExportFormatHtml   TableExportFormat = "html"
+	TableExportFormatJson   TableExportFormat = "json"
+	TableExportFormatSqlite TableExportFormat = "sqlite"
+	TableExportFormatXlsx   TableExportFormat = "xlsx"
+	TableExportFormatXml    TableExportFormat = "xml"
+)
+
+// Valid indicates whether the value is a known member of the TableExportFormat enum.
+func (e TableExportFormat) Valid() bool {
+	switch e {
+	case TableExportFormatCsv:
+		return true
+	case TableExportFormatHtml:
+		return true
+	case TableExportFormatJson:
+		return true
+	case TableExportFormatSqlite:
+		return true
+	case TableExportFormatXlsx:
+		return true
+	case TableExportFormatXml:
 		return true
 	default:
 		return false
@@ -2975,8 +3005,11 @@ type Decimal = string
 
 // Decision One candidate the agent handled (PLAN 5.5)
 type Decision struct {
-	AccountId string    `json:"accountId"`
-	At        time.Time `json:"at"`
+	AccountId string `json:"accountId"`
+
+	// Asset what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+	Asset *AssetClass `json:"asset,omitempty"`
+	At    time.Time   `json:"at"`
 
 	// Direction long or short
 	Direction string `json:"direction"`
@@ -3112,6 +3145,9 @@ type EquityPoint struct {
 	// Equity An amount in minor units of the currency given next to it: hundredths for most (USD
 	// cents, GBP pence…), whole units for JPY and KRW.
 	Equity MinorUnits `json:"equity"`
+
+	// Markets what the open positions were worth per exchange (R115): LSE, NYSE, ASX, CRYPTO or OTHER (exchange not known), minor units; absent on snapshots before R115
+	Markets *map[string]MinorUnits `json:"markets,omitempty"`
 }
 
 // EquitySeries defines model for EquitySeries.
@@ -3126,13 +3162,16 @@ type EquitySeries struct {
 	Points   []EquityPoint `json:"points"`
 }
 
-// Event defines model for Event.
+// Event One event. `asset` is crypto when the order or position it is about is a coin (R114); absent = a share or none.
 type Event struct {
 	// AccountId the account the event is about (absent = system-wide)
-	AccountId *string   `json:"accountId,omitempty"`
-	Actor     string    `json:"actor"`
-	At        time.Time `json:"at"`
-	Detail    *string   `json:"detail,omitempty"`
+	AccountId *string `json:"accountId,omitempty"`
+	Actor     string  `json:"actor"`
+
+	// Asset what an order or position is: a share, or a crypto coin (R96; the coin itself, long, leverage 1)
+	Asset  *AssetClass `json:"asset,omitempty"`
+	At     time.Time   `json:"at"`
+	Detail *string     `json:"detail,omitempty"`
 
 	// Direction the direction of the order or position the event is about (absent = none)
 	Direction *EventDirection `json:"direction,omitempty"`
@@ -4046,7 +4085,9 @@ type LiveDecision struct {
 type LiveEvent struct {
 	// AccountId the account it is about (empty = system-wide)
 	AccountId string `json:"accountId"`
-	Event     Event  `json:"event"`
+
+	// Event One event. `asset` is crypto when the order or position it is about is a coin (R114); absent = a share or none.
+	Event Event `json:"event"`
 }
 
 // LiveFigures The account's figures and its distance to every limit the risk engine applies, from
@@ -5850,6 +5891,19 @@ type T212TickerShares struct {
 // TableCounts rows per table, by table name
 type TableCounts map[string]int64
 
+// TableExport defines model for TableExport.
+type TableExport struct {
+	Columns []string          `json:"columns"`
+	Format  TableExportFormat `json:"format"`
+	Rows    [][]string        `json:"rows"`
+
+	// Title what the table is, e.g. Orders and fills; also names the file
+	Title string `json:"title"`
+}
+
+// TableExportFormat defines model for TableExport.Format.
+type TableExportFormat string
+
 // TestEmailRequest defines model for TestEmailRequest.
 type TestEmailRequest struct {
 	To string `json:"to"`
@@ -6875,6 +6929,9 @@ type StartUpgradeJSONRequestBody = StartUpgradeRequest
 // UploadUpgradeMultipartRequestBody defines body for UploadUpgrade for multipart/form-data ContentType.
 type UploadUpgradeMultipartRequestBody UploadUpgradeMultipartBody
 
+// ExportTableJSONRequestBody defines body for ExportTable for application/json ContentType.
+type ExportTableJSONRequestBody = TableExport
+
 // CreateThemeJSONRequestBody defines body for CreateTheme for application/json ContentType.
 type CreateThemeJSONRequestBody = ThemeInput
 
@@ -7405,6 +7462,9 @@ type ServerInterface interface {
 	// UploadUpgrade Install a release sent from the browser (admin, web session only; a server without internet access)
 	// (POST /api/v1/system/upgrade/upload)
 	UploadUpgrade(w http.ResponseWriter, r *http.Request)
+	// ExportTable Turn a table the web app shows into a file (viewer; R113)
+	// (POST /api/v1/tables/export)
+	ExportTable(w http.ResponseWriter, r *http.Request)
 	// ListThemes The current account's themes (view)
 	// (GET /api/v1/themes)
 	ListThemes(w http.ResponseWriter, r *http.Request)
@@ -11813,6 +11873,20 @@ func (siw *ServerInterfaceWrapper) UploadUpgrade(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ExportTable operation middleware
+func (siw *ServerInterfaceWrapper) ExportTable(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTable(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListThemes operation middleware
 func (siw *ServerInterfaceWrapper) ListThemes(w http.ResponseWriter, r *http.Request) {
 
@@ -12573,6 +12647,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/history/summary", wrapper.GetHistorySummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/history/trades", wrapper.ListHistoryTrades)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/history/daily", wrapper.GetHistoryDaily)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/tables/export", wrapper.ExportTable)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/history/export/{file}", wrapper.ExportHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/live", wrapper.GetLiveStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/themes", wrapper.ListThemes)

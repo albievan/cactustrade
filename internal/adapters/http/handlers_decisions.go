@@ -50,6 +50,9 @@ func toDecision(v app.DecisionView) Decision {
 		RiskAllowed: d.Risk.Allowed, RiskSizeCents: Cents(d.Risk.Size), RiskReason: d.Risk.Reason,
 		Outcome: string(d.Outcome), OrderRequestId: d.OrderRequestID, OrderState: string(v.OrderState),
 	}
+	if v.Asset != "" {
+		out.Asset = ptr(AssetClass(v.Asset))
+	}
 	if d.Signal.TakeProfit > 0 {
 		out.TakeProfit = ptr(dec(d.Signal.TakeProfit))
 	}

@@ -112,7 +112,9 @@ func classify(method, path, pattern string) rateClass {
 		pattern == "POST /api/v1/accounts/{accountId}/knowledge/learn",
 		// R109: an upload or a sync talks to GitHub; a sync also checks new shares with eToro.
 		pattern == "POST /api/v1/accounts/{accountId}/knowledge/hub/upload",
-		pattern == "POST /api/v1/accounts/{accountId}/knowledge/hub/sync":
+		pattern == "POST /api/v1/accounts/{accountId}/knowledge/hub/sync",
+		// R113: a table export formats up to 1 MiB of cells (a SQLite file is built on disk).
+		pattern == "POST /api/v1/tables/export":
 		return classExport
 	case pattern == "PUT /api/v1/me/preferences":
 		// R50: saving the caller's own view preferences (a chart range, a tab) is a small

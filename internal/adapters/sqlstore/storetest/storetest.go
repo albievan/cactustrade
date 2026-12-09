@@ -480,7 +480,7 @@ func Run(t *testing.T, s ports.Store) {
 		long := strings.Repeat("é", 2000) // 4000 bytes: clipped on a rune boundary
 		for i, e := range []domain.Event{
 			{ID: "e1", At: t0, Kind: "watchlist.added", Severity: domain.SeverityInfo, Title: "AAPL added", Actor: "admin"},
-			{ID: "e2", At: t0.Add(time.Minute), Kind: "order.filled", Severity: domain.SeveritySuccess, Title: "Bought", Detail: long, Direction: domain.Short},
+			{ID: "e2", At: t0.Add(time.Minute), Kind: "order.filled", Severity: domain.SeveritySuccess, Title: "Bought", Detail: long, Direction: domain.Short, Asset: domain.AssetCrypto},
 			{ID: "e3", At: t0.Add(2 * time.Minute), Kind: "killswitch", Severity: domain.SeverityDanger, Title: "Kill", AccountID: "acc-1"},
 			{ID: "e4", At: t0.Add(3 * time.Minute), Kind: "order.filled", Severity: domain.SeverityInfo, Title: "Other account", AccountID: "acc-9"},
 		} {
@@ -497,6 +497,9 @@ func Run(t *testing.T, s ports.Store) {
 		}
 		if list[1].Direction != domain.Short || list[0].Direction != "" {
 			t.Fatalf("directions = %q %q", list[0].Direction, list[1].Direction)
+		}
+		if list[1].Asset != domain.AssetCrypto || list[0].Asset != "" { // R114
+			t.Fatalf("assets = %q %q", list[0].Asset, list[1].Asset)
 		}
 		if !utf8.ValidString(list[1].Detail) || len(list[1].Detail) > 2000 || len(list[1].Detail) < 1990 {
 			t.Fatalf("detail not clipped on a rune boundary: %d bytes", len(list[1].Detail))
@@ -992,7 +995,11 @@ func Run(t *testing.T, s ports.Store) {
 		}
 		for _, e := range []domain.EquitySnapshot{
 			snap(t212.ID, t0, 100_00, 1_000_00, "GBP"),
-			snap(t212.ID, t0.Add(15*time.Minute), 100_00, 1_010_50, "GBP"),
+			func() domain.EquitySnapshot { // R115: the per-exchange values come back
+				e := snap(t212.ID, t0.Add(15*time.Minute), 100_00, 1_010_50, "GBP")
+				e.Markets = map[domain.Market]domain.Cents{domain.MarketLSE: 900_00, domain.MarketOther: -5}
+				return e
+			}(),
 			snap(plain.ID, t0.Add(15*time.Minute), -5, 9_000_000_000_00, "USD"),
 			snap(plain.ID, t0.Add(-time.Hour), 1, 2, "USD"),
 		} {
@@ -1010,6 +1017,9 @@ func Run(t *testing.T, s ports.Store) {
 		if err != nil || len(got) != 3 || got[0].AccountID != plain.ID || got[0].Equity != 9_000_000_000_00 || got[0].Cash != -5 ||
 			got[1].AccountID != t212.ID || !got[1].At.Equal(t0) || got[1].Currency != "GBP" || got[2].Equity != 1_010_50 {
 			t.Fatalf("List = %+v %v", got, err)
+		}
+		if got[1].Markets != nil || len(got[2].Markets) != 2 || got[2].Markets[domain.MarketLSE] != 900_00 || got[2].Markets[domain.MarketOther] != -5 {
+			t.Fatalf("markets = %v / %v", got[1].Markets, got[2].Markets)
 		}
 		if got, _ := es.List(ctx, []string{t212.ID}, t0.Add(time.Minute)); len(got) != 1 {
 			t.Fatalf("List since = %+v", got)

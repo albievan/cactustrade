@@ -75,6 +75,9 @@ type Event struct {
 	AccountID string
 	// Direction is the long or short of the order or position an event is about ("" = none).
 	Direction Direction
+	// Asset is the asset class of the order or position an event is about ("" = a share or
+	// none; crypto for a coin, R114).
+	Asset AssetClass
 }
 
 // AuditEntry records who did what. Details never hold secrets.

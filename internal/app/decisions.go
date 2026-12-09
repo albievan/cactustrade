@@ -56,6 +56,10 @@ type DecisionQuery struct {
 type DecisionView struct {
 	domain.Decision
 	OrderState domain.OrderState
+	// Asset is the asset class of the decision's instrument (R114: the activity log's crypto
+	// filter): its order's when there is one, else the cached instrument's; a share when
+	// neither is known.
+	Asset domain.AssetClass
 }
 
 // DecisionDetail is a decision with the LLM call that reviewed it (nil = none or purged).
@@ -89,23 +93,34 @@ func (s *Service) Decisions(ctx context.Context, p Principal, accountID string, 
 		return nil, fmt.Errorf("app.Decisions: %w", err)
 	}
 	out := make([]DecisionView, 0, len(ds))
+	assets := map[domain.InstrumentID]domain.AssetClass{}
 	for _, d := range ds {
-		out = append(out, DecisionView{Decision: d, OrderState: s.decisionOrderState(ctx, d)})
+		out = append(out, s.decisionView(ctx, d, assets))
 	}
 	return out, nil
 }
 
-// decisionOrderState is the state of the decision's order, when it has one of the same
-// account.
-func (s *Service) decisionOrderState(ctx context.Context, d domain.Decision) domain.OrderState {
-	if d.OrderRequestID == "" {
-		return ""
+// decisionView is a decision with the state of its order, when it has one of the same
+// account, and its asset class (assets caches the instruments' classes for one listing).
+func (s *Service) decisionView(ctx context.Context, d domain.Decision, assets map[domain.InstrumentID]domain.AssetClass) DecisionView {
+	v := DecisionView{Decision: d}
+	if d.OrderRequestID != "" {
+		if o, err := s.d.Store.Orders().Get(ctx, d.OrderRequestID); err == nil && o.AccountID == d.AccountID {
+			v.OrderState, v.Asset = o.State, o.Asset
+		}
 	}
-	o, err := s.d.Store.Orders().Get(ctx, d.OrderRequestID)
-	if err != nil || o.AccountID != d.AccountID {
-		return ""
+	if v.Asset == "" {
+		a, ok := assets[d.Signal.Instrument]
+		if !ok {
+			a = domain.AssetShare
+			if in, _, err := s.d.Store.Instruments().Get(ctx, d.Signal.Instrument); err == nil {
+				a = domain.AssetClassOf(in.Type, in.ExchangeID)
+			}
+			assets[d.Signal.Instrument] = a
+		}
+		v.Asset = a
 	}
-	return o.State
+	return v
 }
 
 // Decision returns one decision of an account the caller can view, with its LLM call
@@ -122,7 +137,7 @@ func (s *Service) Decision(ctx context.Context, p Principal, accountID, id strin
 	if err != nil {
 		return DecisionDetail{}, fmt.Errorf("decision: %w", err)
 	}
-	out := DecisionDetail{DecisionView: DecisionView{Decision: d, OrderState: s.decisionOrderState(ctx, d)}}
+	out := DecisionDetail{DecisionView: s.decisionView(ctx, d, map[domain.InstrumentID]domain.AssetClass{})}
 	if d.Verdict.LLMCallID != "" {
 		c, err := s.d.Store.LLMCalls().Get(ctx, d.Verdict.LLMCallID)
 		switch {

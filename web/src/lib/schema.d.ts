@@ -2790,6 +2790,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tables/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a table the web app shows into a file (viewer; R113)
+         * @description The web app sends the rows it shows (e.g. the dashboard's orders and fills or the agent
+         *     activity, filtered as on screen) and gets them back as a file: `xlsx` (Excel), `csv`,
+         *     `json`, `xml`, `html` or `sqlite` (a SQLite database with a `rows` table, every column
+         *     TEXT, and a `meta` table with the title). Nothing is read from or written to the
+         *     database: the server only formats the cells it is sent. Every cell is text; a cell a
+         *     spreadsheet could take for a formula (starting with `=`, `+`, `-`, `@`, a tab or a
+         *     carriage return) is prefixed with `'` in the CSV and stored as text in the workbook
+         *     (OD17). At most 40 columns, 5 000 rows and 4 000 bytes a cell, within the 1 MiB request
+         *     limit.
+         */
+        post: operations["exportTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/history/export/{file}": {
         parameters: {
             query?: never;
@@ -4465,6 +4493,7 @@ export interface components {
             at: string;
             delayed: boolean;
         };
+        /** @description One event. `asset` is crypto when the order or position it is about is a coin (R114); absent = a share or none. */
         Event: {
             id: string;
             /** Format: date-time */
@@ -4482,6 +4511,15 @@ export interface components {
              * @enum {string}
              */
             direction?: "long" | "short";
+            asset?: components["schemas"]["AssetClass"];
+        };
+        TableExport: {
+            /** @description what the table is, e.g. Orders and fills; also names the file */
+            title: string;
+            /** @enum {string} */
+            format: "xlsx" | "csv" | "json" | "xml" | "html" | "sqlite";
+            columns: string[];
+            rows: string[][];
         };
         EventFeed: {
             events: components["schemas"]["Event"][];
@@ -5108,6 +5146,10 @@ export interface components {
             at: string;
             cash: components["schemas"]["MinorUnits"];
             equity: components["schemas"]["MinorUnits"];
+            /** @description what the open positions were worth per exchange (R115): LSE, NYSE, ASX, CRYPTO or OTHER (exchange not known), minor units; absent on snapshots before R115 */
+            markets?: {
+                [key: string]: components["schemas"]["MinorUnits"];
+            };
         };
         EquitySeries: {
             accountId: string;
@@ -6076,6 +6118,7 @@ export interface components {
             orderRequestId: string;
             /** @description the order's state now (empty = no order) */
             orderState: string;
+            asset?: components["schemas"]["AssetClass"];
         };
         /** @description One call to an LLM reviewer as sent and received (never a key or a header) */
         LlmCall: {
@@ -10927,6 +10970,37 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    exportTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableExport"];
+            };
+        };
+        responses: {
+            /** @description The file (sent as an attachment) */
+            200: {
+                headers: {
+                    /** @description attachment with the file name */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

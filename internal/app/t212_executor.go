@@ -192,7 +192,7 @@ func (s *Service) sendT212(ctx context.Context, a domain.Account, o domain.Order
 	na, isNA := errors.AsType[*domain.NotAcceptedError](err)
 	switch {
 	case err == nil:
-		s.orderEvent(wctx, a, domain.Long, "order.sent", domain.SeverityInfo, fmt.Sprintf("%s %s %s sent to Trading 212", t212Verb(o), o.Quantity, label),
+		s.orderEvent(wctx, a, domain.Long, domain.AssetShare, "order.sent", domain.SeverityInfo, fmt.Sprintf("%s %s %s sent to Trading 212", t212Verb(o), o.Quantity, label),
 			fmt.Sprintf("Trading 212 order %d, request %s", bo.ID, o.RequestID))
 		if bo.ID <= 0 {
 			o, _ = s.move(wctx, o, domain.OrderUnknown, "Trading 212 answered without an order id", nil)
@@ -207,7 +207,7 @@ func (s *Service) sendT212(ctx context.Context, a domain.Account, o domain.Order
 		return follow(ctx, a, o)
 	case isNA:
 		o, _ = s.move(wctx, o, domain.OrderRejected, "Trading 212 refused the order: "+na.Reason, nil)
-		s.orderEvent(wctx, a, domain.Long, "order.rejected", domain.SeverityWarning, t212Verb(o)+" "+label+" refused by Trading 212", na.Reason)
+		s.orderEvent(wctx, a, domain.Long, domain.AssetShare, "order.rejected", domain.SeverityWarning, t212Verb(o)+" "+label+" refused by Trading 212", na.Reason)
 		return o, fmt.Errorf("t212.send: %w", err)
 	case errors.Is(err, domain.ErrRealModeGated):
 		o, _ = s.move(wctx, o, domain.OrderAbandoned, "refused before sending: Trading 212 trades practice accounts only", nil)
@@ -215,7 +215,7 @@ func (s *Service) sendT212(ctx context.Context, a domain.Account, o domain.Order
 	default:
 		// Sent, or maybe sent: only Trading 212's order lists can tell. Never resent (T14).
 		o, _ = s.move(wctx, o, domain.OrderUnknown, "the answer was lost: "+err.Error(), nil)
-		s.orderEvent(wctx, a, domain.Long, "order.unknown", domain.SeverityWarning, t212Verb(o)+" "+label+": outcome unknown",
+		s.orderEvent(wctx, a, domain.Long, domain.AssetShare, "order.unknown", domain.SeverityWarning, t212Verb(o)+" "+label+": outcome unknown",
 			"it is matched in Trading 212's order lists (never sent again); entries on the account wait. Request "+o.RequestID)
 		return o, fmt.Errorf("t212.send: %w", err)
 	}
@@ -425,7 +425,7 @@ func (s *Service) applyT212Buy(ctx context.Context, a domain.Account, o domain.O
 			if to == domain.OrderRejected {
 				kind, title = "order.rejected", "Buy "+s.t212Label(ctx, o.Instrument, o.Ticker)+" rejected by Trading 212"
 			}
-			s.orderEvent(ctx, a, domain.Long, kind, domain.SeverityWarning, title, "Trading 212 status "+bo.Status+". Request "+o.RequestID)
+			s.orderEvent(ctx, a, domain.Long, domain.AssetShare, kind, domain.SeverityWarning, title, "Trading 212 status "+bo.Status+". Request "+o.RequestID)
 		}
 		return n, nil
 	}
@@ -460,13 +460,13 @@ func (s *Service) t212AfterFill(ctx context.Context, a domain.Account, o domain.
 	label := s.t212Label(ctx, o.Instrument, o.Ticker)
 	if ok, why := domain.T212FillConforms(o.Quantity, bo.FilledQuantity, bo.FillPrice, o.Entry); !ok {
 		s.blockT212(ctx, a, o.Instrument, "non-conforming Trading 212 fill: "+why)
-		s.orderEvent(ctx, a, domain.Long, "order.nonconforming", domain.SeverityDanger, "Non-conforming fill of "+label+": selling it and blocking the instrument", why)
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.nonconforming", domain.SeverityDanger, "Non-conforming fill of "+label+": selling it and blocking the instrument", why)
 		if _, err := s.closeT212Position(ctx, a, ap, "non-conforming fill: "+why, t212ClosePolls); err != nil {
 			s.d.Log.ErrorContext(ctx, "selling a non-conforming Trading 212 fill failed", "account", a.ID, "position", ap.PositionID, "err", err)
 		}
 		return
 	}
-	s.orderEvent(ctx, a, domain.Long, "order.filled", domain.SeverityInfo, fmt.Sprintf("Buy %s %s filled", bo.FilledQuantity, label),
+	s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.filled", domain.SeverityInfo, fmt.Sprintf("Buy %s %s filled", bo.FilledQuantity, label),
 		fmt.Sprintf("at %s (eToro quote %s); Trading 212 order %d", bo.FillPrice, o.Entry, bo.ID))
 	if ok, _ := s.t212InSession(ctx, o.Instrument, s.d.Clock.Now()); ok && t212Flattening(ctx) {
 		return // the kill or the force close sells it next: no stop to cancel first (review g)
@@ -775,11 +775,11 @@ func (s *Service) t212StopHit(ctx context.Context, a domain.Account, stop domain
 		return // the rest was taken by the holder's hand sales (R97-c)
 	}
 	if ap.Unsold() > 0 {
-		s.orderEvent(ctx, a, domain.Long, "position.stop_partial", domain.SeverityWarning, "Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" sold only part of it",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "position.stop_partial", domain.SeverityWarning, "Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" sold only part of it",
 			fmt.Sprintf("%s sold at %s by the stop at %s; %s of the %s cactusTrade bought is left and is sold", bo.FilledQuantity, bo.FillPrice, stop.StopLoss, ap.Unsold(), ap.Quantity))
 		return
 	}
-	s.orderEvent(ctx, a, domain.Long, "position.stop_hit", domain.SeverityWarning, "Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" fired",
+	s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "position.stop_hit", domain.SeverityWarning, "Stop of "+s.t212Label(ctx, ap.Instrument, ap.Ticker)+" fired",
 		fmt.Sprintf("%s sold at %s by the stop at %s", bo.FilledQuantity, bo.FillPrice, stop.StopLoss))
 	s.markClosed(ctx, a, ap, fmt.Sprintf("closed by its stop (Trading 212 order %d)", bo.ID))
 }
@@ -790,7 +790,7 @@ func (s *Service) t212StopHit(ctx context.Context, a domain.Account, stop domain
 func (s *Service) t212StopFailed(ctx context.Context, a domain.Account, ap domain.AgentPosition, why string) {
 	label := s.t212Label(ctx, ap.Instrument, ap.Ticker)
 	s.blockT212(ctx, a, ap.Instrument, "no confirmed Trading 212 stop: "+why)
-	s.orderEvent(ctx, a, domain.Long, "order.stop_failed", domain.SeverityDanger, "No confirmed stop for "+label+": selling it and blocking the instrument", why)
+	s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.stop_failed", domain.SeverityDanger, "No confirmed stop for "+label+": selling it and blocking the instrument", why)
 	if _, err := s.closeT212Position(ctx, a, ap, "no confirmed stop: "+why, t212ClosePolls); err != nil {
 		s.d.Log.ErrorContext(ctx, "selling a Trading 212 position without a stop failed", "account", a.ID, "position", ap.PositionID, "err", err)
 	}
@@ -909,7 +909,7 @@ func (s *Service) closeT212Position(ctx context.Context, a domain.Account, ap do
 						// No cancel left: the sale keeps working at Trading 212 and nothing more is
 						// sent for it. Never silent: a person must look before the close.
 						if s.rt.firstWarning("order.sale_stuck", prev.RequestID) {
-							s.orderEvent(ctx, a, domain.Long, "order.sale_stuck", domain.SeverityDanger, "Sale of "+label+" is stuck at Trading 212",
+							s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.sale_stuck", domain.SeverityDanger, "Sale of "+label+" is stuck at Trading 212",
 								fmt.Sprintf("Trading 212 order %d is still working after %d cancels; cactusTrade sends nothing more for it. Sell it or cancel it in Trading 212 before the close. Request %s",
 									prev.EtoroOrderID, maxCancels, prev.RequestID))
 						}
@@ -1103,7 +1103,7 @@ func (s *Service) applyT212Sell(ctx context.Context, a domain.Account, o domain.
 		if s.t212ReleaseIfTaken(ctx, a, ap.Ticker) {
 			return n, nil // the rest was taken by the holder's hand sales (R97-c)
 		}
-		s.orderEvent(ctx, a, domain.Long, "order.partial_close", domain.SeverityWarning, "Sale of "+label+" only partly filled",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.partial_close", domain.SeverityWarning, "Sale of "+label+" only partly filled",
 			fmt.Sprintf("%s sold; %s of the %s cactusTrade bought is sold again (never more). Request %s", bo.FilledQuantity, ap.Unsold(), ap.Quantity, o.RequestID))
 		return n, nil
 	case bo.Final:
@@ -1118,7 +1118,7 @@ func (s *Service) applyT212Sell(ctx context.Context, a domain.Account, o domain.
 		if err != nil && !errors.Is(err, errMovedElsewhere) {
 			return n, fmt.Errorf("t212.applySell: %w", err)
 		}
-		s.orderEvent(ctx, a, domain.Long, "order.rejected", domain.SeverityWarning, "Sale of "+label+" not executed", "Trading 212 status "+bo.Status+"; it is sold again")
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.rejected", domain.SeverityWarning, "Sale of "+label+" not executed", "Trading 212 status "+bo.Status+"; it is sold again")
 		return n, nil
 	}
 	if to, ok := pendingState(bo.State); ok {
@@ -1190,7 +1190,7 @@ func (s *Service) cancelT212(ctx context.Context, a domain.Account, target domai
 	case err == nil && ((bo.InitiatedFrom != "" && bo.InitiatedFrom != domain.T212InitiatedFromAPI) || (bo.Ticker != "" && bo.Ticker != target.Ticker)):
 		s.d.Log.ErrorContext(ctx, "cancel refused: the Trading 212 order is not ours", "account", a.ID, "request", target.RequestID, "order", target.EtoroOrderID, "initiatedFrom", bo.InitiatedFrom)
 		if s.rt.firstWarning("order.foreign", target.RequestID) {
-			s.orderEvent(ctx, a, domain.Long, "order.foreign", domain.SeverityDanger, "Cancel refused: Trading 212 order "+strconv.FormatInt(target.EtoroOrderID, 10)+" is not cactusTrade's",
+			s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.foreign", domain.SeverityDanger, "Cancel refused: Trading 212 order "+strconv.FormatInt(target.EtoroOrderID, 10)+" is not cactusTrade's",
 				fmt.Sprintf("it was placed from %q in %s, not through the API in %s: cactusTrade never cancels an order of the account holder's. Request %s", bo.InitiatedFrom, bo.Ticker, target.Ticker, target.RequestID))
 		}
 		return domain.Order{}, fmt.Errorf("t212.cancel: Trading 212 order %d is not one of ours: %w", target.EtoroOrderID, domain.ErrConflict)
@@ -1336,7 +1336,7 @@ func (s *Service) resolveT212(ctx context.Context, a domain.Account, o domain.Or
 			}
 		}
 		if s.rt.firstWarning("order.unmatched", o.RequestID) {
-			s.orderEvent(ctx, a, domain.Long, "order.unmatched", domain.SeverityDanger, t212Verb(o)+" "+label+": not found at Trading 212",
+			s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.unmatched", domain.SeverityDanger, t212Verb(o)+" "+label+": not found at Trading 212",
 				fmt.Sprintf("its answer was lost and Trading 212 lists no such order %s after it was sent. cactusTrade does not take it for unplaced: "+
 					"nothing more of the position is sold and the account takes no new entries until it is matched, or the owner resolves it "+
 					"(Orders → resolve) after checking it in Trading 212. Request %s", domain.T212MatchAfter, o.RequestID))
@@ -1360,7 +1360,7 @@ func (s *Service) adoptT212(ctx context.Context, a domain.Account, o domain.Orde
 	if err != nil {
 		return o, fmt.Errorf("t212.adopt: %w", err)
 	}
-	s.orderEvent(ctx, a, domain.Long, "order.adopted", domain.SeverityWarning, t212Verb(n)+" "+s.t212Label(ctx, n.Instrument, n.Ticker)+" found at Trading 212",
+	s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.adopted", domain.SeverityWarning, t212Verb(n)+" "+s.t212Label(ctx, n.Instrument, n.Ticker)+" found at Trading 212",
 		fmt.Sprintf("%s: Trading 212 order %d (%s). Request %s", why, bo.ID, bo.Status, n.RequestID))
 	return s.applyT212(ctx, a, n, bo)
 }

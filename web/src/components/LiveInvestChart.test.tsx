@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LiveInvestChart, addPoint, pointOf, thin } from "./LiveInvestChart";
 import type { LiveSnapshot } from "../lib/live";
 import { PrefsProvider } from "../lib/prefs";
 
-const pos = (long: boolean, amountCents: number, unrealisedPnlCents: number) => ({ long, amountCents, unrealisedPnlCents });
+const pos = (long: boolean, amountCents: number, unrealisedPnlCents: number, market = "NYSE") => ({ long, amountCents, unrealisedPnlCents, market });
 const snap = (at: string, positions: ReturnType<typeof pos>[], equityCents = 10_000_000) =>
   ({ figures: { asOf: at, equityCents }, positions } as unknown as LiveSnapshot);
 
@@ -12,8 +12,8 @@ afterEach(() => { vi.restoreAllMocks(); sessionStorage.clear(); });
 
 describe("LiveInvestChart", () => {
   it("adds up long and short worth and open P&L from a snapshot", () => {
-    expect(pointOf(snap("2026-11-27T16:00:00Z", [pos(true, 40000, 120), pos(true, 80000, -500), pos(false, 20000, 300)])))
-      .toEqual({ at: "2026-11-27T16:00:00Z", long: 119620, short: 20300, pnl: -80, equity: 10_000_000 });
+    expect(pointOf(snap("2026-11-27T16:00:00Z", [pos(true, 40000, 120), pos(true, 80000, -500, "CRYPTO"), pos(false, 20000, 300), pos(true, 100, 0, "XETRA")])))
+      .toEqual({ at: "2026-11-27T16:00:00Z", long: 119720, short: 20300, pnl: -80, equity: 10_000_000, markets: { NYSE: 60420, CRYPTO: 79500, OTHER: 100 } });
     expect(pointOf(null)).toBeNull();
   });
 
@@ -31,7 +31,7 @@ describe("LiveInvestChart", () => {
     const { rerender } = render(<LiveInvestChart accountId="a1" snapshot={snap("2026-11-27T16:00:00Z", [pos(true, 40000, 0)])} />);
     expect(screen.getByText("The graph fills in as the live figures arrive.")).toBeInTheDocument();
     rerender(<LiveInvestChart accountId="a1" snapshot={snap("2026-11-27T16:00:05Z", [pos(true, 40000, 250), pos(false, 10000, 0)])} />);
-    expect(await screen.findByRole("img", { name: "Live graph: Long, Short" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Live graph: New York, Total" })).toBeInTheDocument();
     expect(screen.getByText(/Long \$402\.50/)).toBeInTheDocument();
   });
 
@@ -57,7 +57,7 @@ describe("LiveInvestChart", () => {
     render(<LiveInvestChart accountId="a1" snapshot={null} />);
     for (const label of ["Day", "Week", "Month", "Year", "Max"]) expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Week" }));
-    expect(await screen.findByRole("img", { name: "Graph: Invested" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Graph: Total" })).toBeInTheDocument(); // no per-exchange figures before R115
     expect(urls.some((u) => u.endsWith("/api/v1/overview/history?days=7"))).toBe(true);
     expect(screen.getByRole("button", { name: "Open P&L" })).toBeDisabled();
     expect(screen.getByText("20/11/2026 " + new Date("2026-11-20T16:00:00Z").toTimeString().slice(0, 5))).toBeInTheDocument();
@@ -99,5 +99,28 @@ describe("LiveInvestChart", () => {
     expect(await screen.findByRole("img", { name: "Graph: Equity" })).toBeInTheDocument();
     expect(urls.some((u) => u.endsWith("/api/v1/overview/history?days=400"))).toBe(true);
     expect(urls.some((u) => u.endsWith("/api/v1/overview/history?days=7"))).toBe(false);
+  });
+
+  it("draws every exchange and filters each one, all shown by default (R115)", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const days = Number(new URL(String(input), "https://x").searchParams.get("days"));
+      const points = days === 1 ? [] : [
+        { at: "2026-12-08T16:00:00Z", cash: 9_000_000, equity: 10_000_000, markets: { NYSE: 600_000, LSE: 300_000, CRYPTO: 100_000 } },
+        { at: "2026-12-09T16:00:00Z", cash: 9_500_000, equity: 10_050_000, markets: { NYSE: 400_000, CRYPTO: 150_000 } },
+      ];
+      return new Response(JSON.stringify([{ accountId: "a1", name: "A", platform: "etoro", mode: "demo", currency: "USD", points }]), { status: 200 });
+    });
+    render(<LiveInvestChart accountId="a1" snapshot={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    expect(await screen.findByRole("img", { name: "Graph: New York, London, Crypto, Total" })).toBeInTheDocument();
+    const group = screen.getByRole("group", { name: "Exchanges on the graph" });
+    expect(within(group).getByRole("button", { name: "All exchanges" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(group).getByRole("button", { name: /^London/ }));
+    fireEvent.click(within(group).getByRole("button", { name: /^Sydney/ }));
+    fireEvent.click(within(group).getByRole("button", { name: /^Other/ }));
+    expect(screen.getByRole("img", { name: "Graph: New York, Crypto" })).toBeInTheDocument(); // no total while filtered
+    expect(within(group).getByRole("button", { name: "All exchanges" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(within(group).getByRole("button", { name: "All exchanges" }));
+    expect(screen.getByRole("img", { name: "Graph: New York, London, Crypto, Total" })).toBeInTheDocument();
   });
 });

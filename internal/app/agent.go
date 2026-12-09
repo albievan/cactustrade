@@ -468,6 +468,8 @@ type decisionLog struct {
 	// learn is what the track record did or would have done (R85; "" = learning is off). It
 	// follows the stored risk reason, so the decision log shows it.
 	learn string
+	// asset is the asset class of the candidate (R114: the live activity log's crypto filter).
+	asset domain.AssetClass
 }
 
 // end sets the outcome; why is added to the risk reason when the risk engine said nothing
@@ -524,7 +526,7 @@ func (s *Service) finishDecision(ctx context.Context, dl *decisionLog, it *Instr
 	}
 	// After the write (attempted), like an event: a live viewer sees the decision even when
 	// the database refused it; the decision log has it once stored (R26).
-	s.publishDecision(dl.d, it.OrderState)
+	s.publishDecision(dl.d, it.OrderState, dl.asset)
 }
 
 // decide runs steps (4)–(9) for a candidate and records each answer in dl. It returns why

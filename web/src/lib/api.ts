@@ -288,6 +288,34 @@ export async function request<T>(method: string, path: string, body?: unknown, o
   return data as T;
 }
 
+export type TableExport = components["schemas"]["TableExport"];
+export type TableFormat = TableExport["format"];
+
+// downloadTable sends the rows a tile shows to the server, which turns them into a file
+// (R113: Excel, CSV, JSON, XML, HTML or a SQLite database), and saves that file. The server
+// only formats the cells; the rows are what the user sees.
+export async function downloadTable(t: TableExport): Promise<void> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  const res = await fetch("/api/v1/tables/export", { method: "POST", headers, credentials: "same-origin", body: JSON.stringify(t) });
+  if (res.status === 401) signedOutListeners.forEach((f) => f());
+  if (!res.ok) {
+    let p: Problem | undefined;
+    try { p = (await res.json()) as Problem; } catch { /* not JSON */ }
+    throw new ApiError(res.status, p);
+  }
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `cactustrade-table.${t.format}`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export const api = {
   publicStatus: () => request<PublicStatus>("GET", "/api/v1/public/status"),
   login: async (username: string, password: string) => {

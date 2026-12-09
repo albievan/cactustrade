@@ -232,7 +232,7 @@ func (s *Service) t212ObserveTicker(ctx context.Context, a domain.Account, r t21
 		if res.Change == domain.T212LedgerHandSale {
 			what = fmt.Sprintf("%s were sold by hand, %s of them counted as cactusTrade's (a hand sale takes cactusTrade's shares first)", res.Sold, res.FromOurs)
 		}
-		s.orderEvent(ctx, a, domain.Long, "position.hand_trade", domain.SeverityWarning, "Hand trade in "+ticker,
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "position.hand_trade", domain.SeverityWarning, "Hand trade in "+ticker,
 			fmt.Sprintf("%s. Trading 212 holds %s: the holder keeps %s (cactusTrade never sells them), cactusTrade has %s left and sells or stops only those.",
 				what, pos.Quantity, n.Holder, n.Ours(recorded)))
 	}
@@ -312,7 +312,7 @@ func (s *Service) t212HoldTicker(ctx context.Context, a domain.Account, ticker, 
 		return
 	}
 	s.d.Log.WarnContext(ctx, "Trading 212 ticker held: its shares cannot be told apart", "account", a.ID, "ticker", ticker)
-	s.orderEvent(ctx, a, domain.Long, "position.unproven", domain.SeverityWarning, "Ticker "+ticker+" held: cactusTrade cannot tell its shares from yours",
+	s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "position.unproven", domain.SeverityWarning, "Ticker "+ticker+" held: cactusTrade cannot tell its shares from yours",
 		why+". cactusTrade buys nothing in it until a person says whose the shares are (Ownership holds); its sells there stay capped at what is surely its own.")
 }
 
@@ -448,7 +448,7 @@ func (s *Service) t212FitStops(ctx context.Context, a domain.Account, r t212Read
 				return fmt.Sprintf("holder ledger: the stop %s is not confirmed gone yet", st.RequestID)
 			}
 		}
-		s.orderEvent(ctx, a, domain.Long, "order.stop_resized", domain.SeverityWarning, "Stop in "+ticker+" placed again at cactusTrade's shares",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.stop_resized", domain.SeverityWarning, "Stop in "+ticker+" placed again at cactusTrade's shares",
 			fmt.Sprintf("a hand sale left cactusTrade %s of %s (the holder keeps %s): its stop of %s could have sold the holder's shares", l.Ours(recorded), ticker, l.Holder, resting))
 	}
 	if fits && len(short) > 0 {

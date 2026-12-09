@@ -225,7 +225,7 @@ func (s *Service) adoptResolved(ctx context.Context, a domain.Account, p domain.
 	case err != nil:
 		return fmt.Sprintf("adopting position %d (resolved as cactusTrade's) failed: %v", p.ID, err)
 	}
-	s.orderEvent(ctx, a, p.Direction(), "position.adopted", domain.SeverityWarning,
+	s.orderEvent(ctx, a, p.Direction(), p.Asset, "position.adopted", domain.SeverityWarning,
 		"Position in "+s.instrumentLabel(ctx, p.Instrument)+" adopted as cactusTrade's",
 		fmt.Sprintf("eToro holds position %d ($%s); %s said cactusTrade opened it, so it is now closed like any position of cactusTrade", p.ID, p.Amount, h.ResolvedBy))
 	return ""
@@ -366,7 +366,7 @@ func (s *Service) closeSuspectShorts(ctx context.Context, a domain.Account, pf d
 			continue
 		}
 		n++
-		s.orderEvent(ctx, a, domain.Short, "position.suspect_short_closed", domain.SeverityDanger,
+		s.orderEvent(ctx, a, domain.Short, domain.AssetShare, "position.suspect_short_closed", domain.SeverityDanger,
 			"Held short in "+s.instrumentLabel(ctx, shorts[i].Instrument)+" closed before the session ends",
 			fmt.Sprintf("position %d is under an open ownership hold (one of cactusTrade's orders may have opened it, but nothing proves it). No short is held overnight, so it was closed (%s; owner's decision D99). A short resolved as the account holder's is never closed.", ex.PositionID, ex.Detail))
 	}

@@ -655,7 +655,7 @@ func (s *Service) announceHeld(ctx context.Context, a domain.Account, held []dom
 			continue
 		}
 		sym := s.instrumentLabel(ctx, h.Instrument)
-		s.orderEvent(ctx, a, domain.Long, "position.held", domain.SeverityInfo,
+		s.orderEvent(ctx, a, domain.Long, h.Asset, "position.held", domain.SeverityInfo,
 			"Long "+sym+" kept open", fmt.Sprintf("Position %d (%s): %s (owner's decision D84: a long is closed by the session rule only at no loss)", h.PositionID, sym, h.Why))
 	}
 }

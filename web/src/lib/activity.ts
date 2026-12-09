@@ -31,11 +31,20 @@ export interface ActivityEntry {
   groups: ActivityFilter[]; // the filters that show it besides "all"
   shares?: LiveTickShare[]; // a tick: what it did with each share
   direction?: "long" | "short"; // an idea, order or position: its side (R39)
+  asset?: "crypto"; // an idea, order or position about a coin (R114)
 }
 
 // Sides is which directions the log shows (R39): both = every entry; one = only the entries
 // of that direction (ideas, orders and positions).
 export type Sides = { long: boolean; short: boolean };
+
+// showsOnly: the line passes the All | Long | Short | Crypto filter (R114): crypto = about a
+// coin; long and short = the direction of the idea, order or position.
+export function showsOnly(e: ActivityEntry, f: "" | "long" | "short" | "crypto"): boolean {
+  if (f === "") return true;
+  if (f === "crypto") return e.asset === "crypto";
+  return e.direction === f;
+}
 
 // showsSide: the line passes the long/short filter.
 export function showsSide(e: ActivityEntry, s: Sides): boolean {
@@ -114,7 +123,7 @@ export function fromEvent(e: AppEvent, accountId = e.accountId ?? ""): ActivityE
   else groups.push("agent");
   if (alerting(tone)) groups.push("alerts");
   const by = machines.has(e.actor) ? "" : ` by ${e.actor}`;
-  return { key: "e:" + e.id, at: e.at, accountId, tone, icon, text: e.title + by, detail: e.detail, groups, direction: side(e.direction) };
+  return { key: "e:" + e.id, at: e.at, accountId, tone, icon, text: e.title + by, detail: e.detail, groups, direction: side(e.direction), asset: e.asset === "crypto" ? "crypto" : undefined };
 }
 
 // fromDecision turns a decision into one line: the idea, the reviewer, the risk engine, the
@@ -142,6 +151,7 @@ export function fromDecision(d: Decision): ActivityEntry {
   return {
     key: "d:" + d.id, at: d.at, accountId: d.accountId, tone, icon: "bi-lightbulb", text: parts.join(" — "),
     detail: d.riskReason || d.verdictReason || undefined, groups, direction: side(d.direction),
+    asset: d.asset === "crypto" ? "crypto" : undefined,
   };
 }
 

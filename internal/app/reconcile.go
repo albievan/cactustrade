@@ -444,7 +444,7 @@ func (s *Service) releaseUnproved(ctx context.Context, a domain.Account, ap doma
 	}
 	if err == nil {
 		s.d.Log.WarnContext(ctx, "position released: ownership not proved", "account", a.ID, "position", ap.PositionID, "request", ap.OpenRequestID)
-		s.orderEvent(ctx, a, ap.Direction, "position.unproven", domain.SeverityWarning,
+		s.orderEvent(ctx, a, ap.Direction, ap.Asset, "position.unproven", domain.SeverityWarning,
 			"Position in "+s.instrumentLabel(ctx, ap.Instrument)+" held: cactusTrade cannot prove it opened it",
 			fmt.Sprintf("position %d was %s. cactusTrade will not close or change it, and opens nothing new on this account until a person says whose it is (Ownership holds)", ap.PositionID, why))
 	}
@@ -566,7 +566,7 @@ func (s *Service) holdSuspects(ctx context.Context, a domain.Account, suspects [
 		}
 		created = append(created, h)
 		s.d.Log.WarnContext(ctx, "position held: ownership not proved", "account", a.ID, "position", p.ID, "orders", strings.Join(sp.Orders, ","))
-		s.orderEvent(ctx, a, p.Direction(), "position.unproven", domain.SeverityWarning,
+		s.orderEvent(ctx, a, p.Direction(), p.Asset, "position.unproven", domain.SeverityWarning,
 			"Position in "+s.instrumentLabel(ctx, p.Instrument)+" held: cactusTrade cannot prove it opened it",
 			fmt.Sprintf("eToro holds position %d ($%s); %s. cactusTrade will not close or change it, and opens nothing new on this account until a person says whose it is (Ownership holds)", p.ID, p.Amount, h.Reason))
 	}
@@ -618,7 +618,7 @@ func (s *Service) adopt(ctx context.Context, a domain.Account, unrecorded []doma
 			continue
 		}
 		adopted[p.ID] = true
-		s.orderEvent(ctx, a, o.Direction, "position.adopted", domain.SeverityWarning,
+		s.orderEvent(ctx, a, o.Direction, o.Asset, "position.adopted", domain.SeverityWarning,
 			"Position in "+s.instrumentLabel(ctx, p.Instrument)+" adopted as cactusTrade's",
 			fmt.Sprintf("eToro holds position %d ($%s) that order %s (%s) provably opened (eToro lists it as that order's own execution) but that was never recorded; it is now closed like any position of cactusTrade", p.ID, p.Amount, o.RequestID, o.State))
 	}

@@ -151,8 +151,8 @@ func (r equitySnapshots) Add(ctx context.Context, e domain.EquitySnapshot) error
 	if n == 0 {
 		return domain.ErrNotFound
 	}
-	_, err := r.db.ExecContext(ctx, "INSERT INTO equity_snapshots (account_id, at, currency, cash, equity) VALUES (?, ?, ?, ?, ?)",
-		e.AccountID, us(e.At), clip(e.Currency, 8), int64(e.Cash), int64(e.Equity))
+	_, err := r.db.ExecContext(ctx, "INSERT INTO equity_snapshots (account_id, at, currency, cash, equity, markets) VALUES (?, ?, ?, ?, ?, ?)",
+		e.AccountID, us(e.At), clip(e.Currency, 8), int64(e.Cash), int64(e.Equity), marketsColumn(e.Markets))
 	if isDuplicate(err) {
 		return domain.ErrConflict
 	}
@@ -177,7 +177,7 @@ func (r equitySnapshots) List(ctx context.Context, accountIDs []string, since ti
 }
 
 func (r equitySnapshots) list(ctx context.Context, accountID string, since time.Time) ([]domain.EquitySnapshot, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT account_id, at, currency, cash, equity FROM equity_snapshots WHERE account_id = ? AND at >= ? ORDER BY at",
+	rows, err := r.db.QueryContext(ctx, "SELECT account_id, at, currency, cash, equity, markets FROM equity_snapshots WHERE account_id = ? AND at >= ? ORDER BY at",
 		accountID, us(since))
 	if err != nil {
 		return nil, fmt.Errorf("equitySnapshots.List: %w", err)
@@ -187,10 +187,11 @@ func (r equitySnapshots) list(ctx context.Context, accountID string, since time.
 	for rows.Next() {
 		var e domain.EquitySnapshot
 		var at, cash, equity int64
-		if err := rows.Scan(&e.AccountID, &at, &e.Currency, &cash, &equity); err != nil {
+		var markets string
+		if err := rows.Scan(&e.AccountID, &at, &e.Currency, &cash, &equity, &markets); err != nil {
 			return nil, fmt.Errorf("equitySnapshots.List: %w", err)
 		}
-		e.At, e.Cash, e.Equity = fromUS(at), domain.Cents(cash), domain.Cents(equity)
+		e.At, e.Cash, e.Equity, e.Markets = fromUS(at), domain.Cents(cash), domain.Cents(equity), domain.DecodeMarkets(markets)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -202,4 +203,13 @@ func (r equitySnapshots) DeleteBefore(ctx context.Context, before time.Time) (in
 		return 0, fmt.Errorf("equitySnapshots.DeleteBefore: %w", err)
 	}
 	return res.RowsAffected()
+}
+
+// marketsColumn is a snapshot's per-exchange values for its column (R115), at most 255
+// bytes: should it ever be longer (many unknown markets) it is left empty rather than cut.
+func marketsColumn(m map[domain.Market]domain.Cents) string {
+	if s := domain.EncodeMarkets(m); len(s) <= 255 {
+		return s
+	}
+	return ""
 }

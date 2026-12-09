@@ -3113,6 +3113,41 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/tables/export:
+    post:
+      tags: [history]
+      operationId: exportTable
+      summary: Turn a table the web app shows into a file (viewer; R113)
+      description: |
+        The web app sends the rows it shows (e.g. the dashboard's orders and fills or the agent
+        activity, filtered as on screen) and gets them back as a file: `xlsx` (Excel), `csv`,
+        `json`, `xml`, `html` or `sqlite` (a SQLite database with a `rows` table, every column
+        TEXT, and a `meta` table with the title). Nothing is read from or written to the
+        database: the server only formats the cells it is sent. Every cell is text; a cell a
+        spreadsheet could take for a formula (starting with `=`, `+`, `-`, `@`, a tab or a
+        carriage return) is prefixed with `'` in the CSV and stored as text in the workbook
+        (OD17). At most 40 columns, 5 000 rows and 4 000 bytes a cell, within the 1 MiB request
+        limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TableExport" }
+      responses:
+        "200":
+          description: The file (sent as an attachment)
+          headers:
+            Content-Disposition:
+              description: attachment with the file name
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/history/export/{file}:
     get:
       tags: [history]
@@ -4970,6 +5005,7 @@ components:
         delayed: { type: boolean }
     Event:
       type: object
+      description: "One event. `asset` is crypto when the order or position it is about is a coin (R114); absent = a share or none."
       required: [id, at, kind, severity, title, actor]
       properties:
         id: { type: string }
@@ -4981,6 +5017,18 @@ components:
         actor: { type: string }
         accountId: { type: string, description: "the account the event is about (absent = system-wide)" }
         direction: { type: string, enum: [long, short], description: "the direction of the order or position the event is about (absent = none)" }
+        asset: { $ref: "#/components/schemas/AssetClass" }
+    TableExport:
+      type: object
+      required: [title, format, columns, rows]
+      properties:
+        title: { type: string, maxLength: 100, description: "what the table is, e.g. Orders and fills; also names the file" }
+        format: { type: string, enum: [xlsx, csv, json, xml, html, sqlite] }
+        columns: { type: array, minItems: 1, maxItems: 40, items: { type: string } }
+        rows:
+          type: array
+          maxItems: 5000
+          items: { type: array, items: { type: string } }
     EventFeed:
       type: object
       required: [events, unread]
@@ -5629,6 +5677,10 @@ components:
         at: { type: string, format: date-time }
         cash: { $ref: "#/components/schemas/MinorUnits" }
         equity: { $ref: "#/components/schemas/MinorUnits" }
+        markets:
+          type: object
+          description: "what the open positions were worth per exchange (R115): LSE, NYSE, ASX, CRYPTO or OTHER (exchange not known), minor units; absent on snapshots before R115"
+          additionalProperties: { $ref: "#/components/schemas/MinorUnits" }
     EquitySeries:
       type: object
       required: [accountId, name, platform, mode, currency, points]
@@ -6421,6 +6473,7 @@ components:
         outcome: { type: string, description: "pending, rejected_reviewer, rejected_cost, rejected_risk, rejected_record (in apply mode the account's track record skipped it, R85), ordered or order_failed" }
         orderRequestId: { type: string, description: "the order's x-request-id (empty = no order)" }
         orderState: { type: string, description: "the order's state now (empty = no order)" }
+        asset: { $ref: "#/components/schemas/AssetClass" }
     LlmCall:
       type: object
       description: One call to an LLM reviewer as sent and received (never a key or a header)

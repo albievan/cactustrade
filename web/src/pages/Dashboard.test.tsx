@@ -156,7 +156,7 @@ describe("Dashboard", () => {
     // regimes per share and the orders feed
     expect(screen.getByRole("heading", { name: "Market mood" })).toBeInTheDocument();
     expect(screen.getByText("May buy a breakout or short a breakdown")).toBeInTheDocument();
-    const feed = screen.getByRole("list", { name: "Orders feed" });
+    const feed = screen.getByRole("table", { name: "Orders feed" });
     expect(within(feed).getByText("sent")).toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe("Dashboard", () => {
     mount();
     const es = await stream();
     act(() => es.send("snapshot", snapshot()));
-    const feed = await screen.findByRole("list", { name: "Orders feed" });
+    const feed = await screen.findByRole("table", { name: "Orders feed" });
     expect(within(feed).getByText("sent")).toBeInTheDocument();
     act(() => es.send("order", { accountId: "a1", order: order({ state: "filled", stateLabel: "filled", updatedAt: "2026-11-24T15:00:09Z" }) }));
     expect(within(feed).getByText("filled")).toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("Dashboard", () => {
       verdictReason: "", llmCallId: "", riskAllowed: false, riskSizeCents: 0, riskReason: "the daily loss limit is reached",
       outcome: "rejected_risk", orderRequestId: "", orderState: "",
     } }));
-    const items = within(log).getAllByRole("listitem");
+    const items = within(log).getAllByRole("row").filter((r) => r.classList.contains("activity-row"));
     expect(items[0]).toHaveTextContent("AAPL long idea (trend breakout) — reviewer approved — risk refused");
     expect(items[1]).toHaveTextContent("Tick: checked 12 shares, 1 idea · 11 no signal, 1 risk refused");
     expect(items[2]).toHaveTextContent("Agent started");

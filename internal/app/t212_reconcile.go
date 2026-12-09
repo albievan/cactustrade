@@ -122,7 +122,7 @@ func (s *Service) t212OneAccount(ctx context.Context, a domain.Account, number i
 		}
 		why := fmt.Sprintf("this Trading 212 account (%d) is also linked to the cactusTrade account %q: one cactusTrade account per Trading 212 account, so neither trades until one is removed or gets other keys", number, name)
 		if s.rt.firstWarning("t212.duplicate", a.ID+"|"+id) {
-			s.orderEvent(ctx, a, domain.Long, "account.duplicate", domain.SeverityDanger, "Trading 212 account linked twice", why)
+			s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "account.duplicate", domain.SeverityDanger, "Trading 212 account linked twice", why)
 		}
 		return why
 	}
@@ -185,7 +185,7 @@ func (s *Service) t212CancelOrphanStops(ctx context.Context, a domain.Account, o
 			problems = append(problems, fmt.Sprintf("cancelling the orphan stop %d failed: %v", b.ID, err))
 			continue
 		}
-		s.orderEvent(ctx, a, domain.Long, "order.orphan_cancelled", domain.SeverityWarning, "Orphan stop of "+s.t212Label(ctx, st.Instrument, st.Ticker)+" cancelled",
+		s.orderEvent(ctx, a, domain.Long, domain.AssetShare, "order.orphan_cancelled", domain.SeverityWarning, "Orphan stop of "+s.t212Label(ctx, st.Instrument, st.Ticker)+" cancelled",
 			fmt.Sprintf("Trading 212 order %d protected a position that is closed. Request %s", b.ID, st.RequestID))
 	}
 	return problems

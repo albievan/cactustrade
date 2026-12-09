@@ -86,7 +86,15 @@ func toSeries(series []app.EquitySeries) []EquitySeries {
 			Currency: sr.Currency, Points: make([]EquityPoint, 0, len(sr.Points)),
 		}
 		for _, p := range sr.Points {
-			x.Points = append(x.Points, EquityPoint{At: p.At, Cash: MinorUnits(p.Cash), Equity: MinorUnits(p.Equity)})
+			pt := EquityPoint{At: p.At, Cash: MinorUnits(p.Cash), Equity: MinorUnits(p.Equity)}
+			if len(p.Markets) > 0 {
+				m := make(map[string]MinorUnits, len(p.Markets))
+				for k, v := range p.Markets {
+					m[string(k)] = MinorUnits(v)
+				}
+				pt.Markets = &m
+			}
+			x.Points = append(x.Points, pt)
 		}
 		out = append(out, x)
 	}

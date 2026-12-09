@@ -49,7 +49,7 @@ function serve(events: AppEvent[], decisions: Decision[]) {
   });
 }
 
-const lines = () => within(screen.getByRole("log", { name: "Agent activity" })).getAllByRole("listitem").filter((li) => li.classList.contains("activity-line"));
+const lines = () => within(screen.getByRole("log", { name: "Agent activity" })).getAllByRole("row").filter((r) => r.classList.contains("activity-row"));
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -101,26 +101,26 @@ describe("activity lines", () => {
 });
 
 describe("ActivityLog", () => {
-  it("shows long and/or short ideas and orders (R39)", async () => {
+  it("shows long, short or crypto ideas and orders only (R39, R114)", async () => {
     serve([
       ev(),
       ev({ id: "o1", at: "2026-11-24T15:00:05Z", kind: "order.filled", title: "Short $50.00 of TSLA filled", direction: "short" }),
+      ev({ id: "o2", at: "2026-11-24T15:00:06Z", kind: "order.filled", title: "Buy $20.00 of BTC filled", direction: "long", asset: "crypto" }),
     ], [decision(), decision({ id: "d2", at: "2026-11-24T15:00:04Z", symbol: "TSLA", direction: "short" })]);
     render(<ActivityLog account={account} live={live()} />);
-    await waitFor(() => expect(lines()).toHaveLength(4));
-    const sides = screen.getByRole("group", { name: "Show long and/or short" });
-    const long = within(sides).getByRole("button", { name: /Long/ });
-    const short = within(sides).getByRole("button", { name: /Short/ });
-    fireEvent.click(long); // short only
-    expect(long).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(lines()).toHaveLength(5));
+    const pick = screen.getByRole("group", { name: "Show by direction or crypto" });
+    fireEvent.click(within(pick).getByRole("button", { name: /Short/ }));
     expect(lines().map((l) => l.textContent)).toEqual([expect.stringContaining("Short $50.00 of TSLA"), expect.stringContaining("TSLA short idea")]);
-    fireEvent.click(short); // the last side on stays on
-    expect(short).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(long); fireEvent.click(short); // long only
+    fireEvent.click(within(pick).getByRole("button", { name: /Long/ }));
+    expect(lines().map((l) => l.textContent)).toEqual([expect.stringContaining("BTC"), expect.stringContaining("AAPL long idea")]);
+    fireEvent.click(within(pick).getByRole("button", { name: /Crypto/ }));
     expect(lines()).toHaveLength(1);
-    expect(lines()[0]).toHaveTextContent("AAPL long idea");
-    fireEvent.click(short); // both: everything again
-    expect(lines()).toHaveLength(4);
+    expect(lines()[0]).toHaveTextContent("crypto");
+    expect(lines()[0]).toHaveTextContent("Buy $20.00 of BTC filled");
+    fireEvent.click(within(pick).getByRole("button", { name: /All/ }));
+    expect(lines()).toHaveLength(5);
+    expect(screen.getByRole("button", { name: /Export/ })).toBeEnabled();
   });
 
   it("shows the stored history newest first, this account's and system-wide only", async () => {

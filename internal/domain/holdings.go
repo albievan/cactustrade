@@ -39,6 +39,9 @@ type Holding struct {
 	OpenedAt     time.Time
 	Long         bool
 	CFD          bool
+	// Market is the exchange the position trades on (R115; "" = not known): set for eToro
+	// from the instrument; MarketOfHolding works it out for the others.
+	Market Market
 	// Unknown: the platform did not report this position's value and P&L in the account
 	// currency (or not in a field cactusTrade could verify), so Value, Cost and PnL are 0 and
 	// shown as unknown — never a guessed number. Such a position is left out of Invested and
@@ -54,6 +57,10 @@ type EquitySnapshot struct {
 	Currency  string
 	Cash      Cents
 	Equity    Cents
+	// Markets is what the open positions were worth per exchange (R115: the live graph by
+	// exchange); positions whose exchange is not known are under MarketOther. Nil for
+	// snapshots taken before R115.
+	Markets map[Market]Cents
 }
 
 // Equity history bounds: snapshots are kept EquityRetentionDays; a chart asks for 1 to that
@@ -76,7 +83,72 @@ func EquityHistoryDays(n int) (int, error) {
 
 // Snapshot is the holdings' equity as a snapshot of account id at at.
 func (h Holdings) Snapshot(accountID string, at time.Time) EquitySnapshot {
-	return EquitySnapshot{AccountID: accountID, At: at, Currency: h.Currency, Cash: h.Cash, Equity: h.Equity}
+	return EquitySnapshot{AccountID: accountID, At: at, Currency: h.Currency, Cash: h.Cash, Equity: h.Equity, Markets: h.ByMarket()}
+}
+
+// MarketOther groups positions whose exchange is not known (R115).
+const MarketOther Market = "OTHER"
+
+// MarketOfHolding is the exchange a holding trades on: its Market when set (eToro), from a
+// Trading 212 ticker's suffix (D42: "_US_EQ" New York, "l_EQ" London), else MarketOther.
+func MarketOfHolding(p Platform, x Holding) Market {
+	switch {
+	case x.Market != "":
+		return x.Market
+	case p == PlatformTrading212 && strings.HasSuffix(x.Symbol, "_US_EQ"):
+		return MarketNYSE
+	case p == PlatformTrading212 && strings.HasSuffix(x.Symbol, "l_EQ"):
+		return MarketLSE
+	}
+	return MarketOther
+}
+
+// ByMarket is what the open positions are worth per exchange (value = cost + P&L); a
+// position of unknown value is left out, as from Invested. Nil without positions.
+func (h Holdings) ByMarket() map[Market]Cents {
+	var out map[Market]Cents
+	for _, x := range h.Positions {
+		if x.Unknown {
+			continue
+		}
+		if out == nil {
+			out = map[Market]Cents{}
+		}
+		out[MarketOfHolding(h.Platform, x)] += x.Value
+	}
+	return out
+}
+
+// EncodeMarkets writes a snapshot's per-exchange values as "CRYPTO=120;NYSE=4500" (sorted;
+// "" for none) for one column; DecodeMarkets reads it back, skipping anything malformed.
+func EncodeMarkets(m map[Market]Cents) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, string(k))
+	}
+	slices.Sort(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+strconv.FormatInt(int64(m[Market(k)]), 10))
+	}
+	return strings.Join(parts, ";")
+}
+
+// DecodeMarkets is EncodeMarkets' inverse (nil for "").
+func DecodeMarkets(s string) map[Market]Cents {
+	var out map[Market]Cents
+	for _, part := range strings.Split(s, ";") {
+		k, v, ok := strings.Cut(part, "=")
+		n, err := strconv.ParseInt(v, 10, 64)
+		if !ok || k == "" || err != nil {
+			continue
+		}
+		if out == nil {
+			out = map[Market]Cents{}
+		}
+		out[Market(k)] = Cents(n)
+	}
+	return out
 }
 
 // HoldingsFromPortfolio turns an eToro portfolio (USD) into holdings. ins names the
@@ -96,6 +168,9 @@ func HoldingsFromPortfolio(pf Portfolio, ins map[InstrumentID]Instrument, quotes
 			Symbol: in.Symbol, Name: in.Name, Currency: in.Currency, Quantity: p.Units, AvgPrice: p.OpenRate,
 			Value: p.Amount + p.UnrealisedPnL, Cost: p.Amount, PnL: p.UnrealisedPnL, OpenedAt: p.OpenedAt,
 			Long: p.Long, CFD: p.CFD,
+		}
+		if m, ok := MarketFor(in.Type, in.ExchangeID, in.Symbol, in.Name); ok {
+			x.Market = m
 		}
 		if q, ok := quotes[p.Instrument]; ok {
 			x.CurrentPrice = q.Bid

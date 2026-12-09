@@ -56,6 +56,9 @@ func toEvent(e domain.Event) Event {
 	if e.Direction == domain.Long || e.Direction == domain.Short {
 		ev.Direction = ptr(EventDirection(e.Direction))
 	}
+	if e.Asset == domain.AssetCrypto {
+		ev.Asset = ptr(AssetClass(e.Asset))
+	}
 	return ev
 }
 

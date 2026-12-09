@@ -193,8 +193,11 @@ func (s *Service) publishTick(tr AgentTrace) {
 
 // publishDecision announces a decision with its outcome after its write was attempted (bus
 // only). The order state is the trace's: no read is made for it.
-func (s *Service) publishDecision(d domain.Decision, st domain.OrderState) {
-	s.publish(BusDecision, s.d.Clock.Now().UTC(), DecisionView{Decision: d, OrderState: st})
+func (s *Service) publishDecision(d domain.Decision, st domain.OrderState, asset domain.AssetClass) {
+	if asset == "" {
+		asset = domain.AssetShare
+	}
+	s.publish(BusDecision, s.d.Clock.Now().UTC(), DecisionView{Decision: d, OrderState: st, Asset: asset})
 }
 
 // EventFeed is the newest events and how many the caller has not seen.

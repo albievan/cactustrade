@@ -14,7 +14,18 @@ import { oneOf, usePref } from "../lib/prefs";
 // R50: the chosen range and view are the user's preferences (they come back at the next
 // sign-in, in any browser).
 
-export interface InvestPoint { at: string; long: number; short: number; pnl: number; equity: number }
+export interface InvestPoint { at: string; long: number; short: number; pnl: number; equity: number; markets?: Record<string, number> }
+
+// R115: every exchange on the graph, each its own line and its own switch (all shown by
+// default). OTHER holds positions whose exchange is not known.
+export const EXCHANGES: { id: string; label: string; cls: string }[] = [
+  { id: "NYSE", label: "New York", cls: "1" },
+  { id: "LSE", label: "London", cls: "2" },
+  { id: "ASX", label: "Sydney", cls: "3" },
+  { id: "CRYPTO", label: "Crypto", cls: "4" },
+  { id: "OTHER", label: "Other", cls: "6" },
+];
+const isHidden = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");
 
 type View = "invested" | "pnl" | "equity";
 const VIEWS: { id: View; label: string; title: string }[] = [
@@ -40,12 +51,15 @@ const CAP = 2000; // points kept (about 2.8 hours at one every 5 seconds, plus t
 export function pointOf(s: LiveSnapshot | null): InvestPoint | null {
   if (!s?.figures) return null;
   let long = 0, short = 0, pnl = 0;
+  const markets: Record<string, number> = {};
   for (const p of s.positions) {
     const worth = p.amountCents + p.unrealisedPnlCents;
     if (p.long) long += worth; else short += worth;
     pnl += p.unrealisedPnlCents;
+    const m = EXCHANGES.some((x) => x.id === p.market) ? p.market : "OTHER";
+    markets[m] = (markets[m] ?? 0) + worth;
   }
-  return { at: s.figures.asOf, long, short, pnl, equity: s.figures.equityCents };
+  return { at: s.figures.asOf, long, short, pnl, equity: s.figures.equityCents, markets };
 }
 
 // addPoint appends p unless the list already has its time; oldest first, at most cap.
@@ -62,7 +76,7 @@ export function thin<T>(pts: T[], max = MAX_DRAWN): T[] {
   return Array.from({ length: max }, (_, i) => pts[Math.round(i * step)]);
 }
 
-interface HistPoint { t: number; invested: number; equity: number }
+interface HistPoint { t: number; invested: number; equity: number; markets?: Record<string, number> }
 
 function load(key: string): InvestPoint[] {
   try {
@@ -78,6 +92,9 @@ export function LiveInvestChart({ accountId, snapshot }: { accountId: string; sn
   const [points, setPoints] = useState<InvestPoint[]>(() => load(key));
   const [view, setView] = usePref<View>("dashboard.liveInvest.view", "invested", isView);
   const [range, setRange] = usePref<Range>("dashboard.liveInvest.range", "day", isRange);
+  // R115: the exchanges switched off (none by default: every exchange is shown)
+  const [hidden, setHidden] = usePref<string[]>("dashboard.liveInvest.hiddenExchanges", [], isHidden);
+  const toggleEx = (id: string) => setHidden((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]));
   const [hist, setHist] = useState<HistPoint[] | null>(null);
   const days = RANGES.find((r) => r.id === range)!.days;
   useEffect(() => {
@@ -86,7 +103,7 @@ export function LiveInvestChart({ accountId, snapshot }: { accountId: string; sn
     setHist(null);
     api.equityHistory(days).then((ss) => {
       const mine = ss.find((s) => s.accountId === accountId);
-      if (live) setHist((mine?.points ?? []).map((q) => ({ t: Date.parse(q.at), invested: q.equity - q.cash, equity: q.equity })));
+      if (live) setHist((mine?.points ?? []).map((q) => ({ t: Date.parse(q.at), invested: q.equity - q.cash, equity: q.equity, markets: q.markets })));
     }).catch(() => { if (live) setHist([]); });
     return () => { live = false; };
   }, [accountId, range, days]);
@@ -109,19 +126,26 @@ export function LiveInvestChart({ accountId, snapshot }: { accountId: string; sn
   }, [key, points]);
 
   const series = useMemo(() => {
+    // Invested: one line per exchange shown that held something in the range (a point without
+    // per-exchange figures, a snapshot before R115, is left out of those lines), and the total
+    // while every exchange is shown.
+    const byExchange = <P,>(pts: P[], t: (p: P) => number, m: (p: P) => Record<string, number> | undefined, total: (p: P) => number) => [
+      ...EXCHANGES.filter((x) => !hidden.includes(x.id)).map((x) => ({
+        name: x.label, cls: "chart-line-" + x.cls,
+        pts: pts.filter((p) => m(p) !== undefined).map((p) => ({ t: t(p), v: m(p)?.[x.id] ?? 0 })),
+      })).filter((x) => x.pts.some((p) => p.v !== 0)),
+      ...(hidden.length === 0 ? [{ name: "Total", cls: "chart-line-total", pts: pts.filter((p) => Number.isFinite(total(p))).map((p) => ({ t: t(p), v: total(p) })) }] : []),
+    ];
     if (range !== "day") {
       const h = thin(hist ?? []);
       if (shownView === "equity") return [{ name: "Equity", cls: "chart-line-1", pts: h.map((p) => ({ t: p.t, v: p.equity })) }];
-      return [{ name: "Invested", cls: "chart-line-1", pts: h.map((p) => ({ t: p.t, v: p.invested })) }];
+      return byExchange(h, (p) => p.t, (p) => p.markets, (p) => p.invested);
     }
     const pick = (f: (p: InvestPoint) => number) => points.filter((p) => Number.isFinite(f(p))).map((p) => ({ t: Date.parse(p.at), v: f(p) }));
-    if (shownView === "invested") return [
-      { name: "Long", cls: "chart-line-1", pts: pick((p) => p.long) },
-      { name: "Short", cls: "chart-line-2", pts: pick((p) => p.short) },
-    ];
+    if (shownView === "invested") return byExchange(points.filter((p) => Number.isFinite(p.long)), (p) => Date.parse(p.at), (p) => p.markets, (p) => p.long + p.short);
     if (shownView === "pnl") return [{ name: "Open P&L", cls: "chart-line-3", pts: pick((p) => p.pnl) }];
     return [{ name: "Equity", cls: "chart-line-1", pts: pick((p) => p.equity) }];
-  }, [points, shownView, range, hist]);
+  }, [points, shownView, range, hist, hidden]);
   const last = pointOf(snapshot);
 
   return (
@@ -145,6 +169,22 @@ export function LiveInvestChart({ accountId, snapshot }: { accountId: string; sn
           })}
         </div>
       </div>
+      {shownView === "invested" && (
+        <div className="btn-group btn-group-sm flex-wrap mb-2" role="group" aria-label="Exchanges on the graph">
+          <button type="button" className={"btn " + (hidden.length === 0 ? "btn-secondary" : "btn-outline-secondary")} aria-pressed={hidden.length === 0}
+            title="Show every exchange" onClick={() => setHidden([])}>All exchanges</button>
+          {EXCHANGES.map((x) => {
+            const on = !hidden.includes(x.id);
+            return (
+              <button key={x.id} type="button" className={"btn " + (on ? "btn-secondary" : "btn-outline-secondary")} aria-pressed={on}
+                title={on ? `Hide ${x.label}` : `Show ${x.label}`} onClick={() => toggleEx(x.id)}>
+                <span className={"legend-dot me-1 chart-bg-" + x.cls} />{x.label}
+                {last?.markets && <span className="ms-1">{usd(last.markets[x.id] ?? 0)}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {last && (
         <p className="small mb-2" aria-label="Now">
           <span className="me-3"><span className="legend-dot chart-bg-1" /> Long {usd(last.long)}</span>
@@ -157,7 +197,7 @@ export function LiveInvestChart({ accountId, snapshot }: { accountId: string; sn
       <p className="small text-secondary mb-0 mt-1">
         {range === "day"
           ? "A point every 5 seconds while this page is open; equity starts from today's stored snapshots."
-          : "From the snapshots stored every 15 minutes (kept 400 days); invested is equity minus cash."}
+          : "From the snapshots stored every 15 minutes (kept 400 days); invested is equity minus cash; per exchange from 9 Dec 2026 (R115)."}
       </p>
     </div></div>
   );
@@ -178,7 +218,7 @@ function LineChart({ series, range }: { series: { name: string; cls: string; pts
   const y = (v: number) => PAD.t + (1 - (v - v0) / (v1 - v0)) * (H - PAD.t - PAD.b);
   const iso = (t: number) => new Date(t).toISOString();
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-100" role="img" aria-label={(range === "day" ? "Live graph: " : "Graph: ") + series.map((s) => s.name).join(", ")}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-100" role="img" aria-label={(range === "day" ? "Live graph: " : "Graph: ") + series.filter((s) => s.pts.length > 1).map((s) => s.name).join(", ")}>
       {[v0, (v0 + v1) / 2, v1].map((v) => (
         <g key={v}>
           <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className="chart-grid" />

@@ -322,6 +322,43 @@ func TestCryptoTick(t *testing.T) {
 			if err != nil || ap.Asset != domain.AssetCrypto {
 				t.Fatalf("BTC agent position %+v %v", ap, err)
 			}
+			// R114: the activity log can show crypto only: BTC's order events and its
+			// decision say crypto; AAPL's do not.
+			evs, err := ce.store.Events().List(ce.ctx, []string{ce.a.ID}, 200)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var btcEvents int
+			for _, e := range evs {
+				if !strings.HasPrefix(e.Kind, "order.") {
+					continue
+				}
+				switch {
+				case strings.Contains(e.Title, "BTC"):
+					btcEvents++
+					if e.Asset != domain.AssetCrypto {
+						t.Fatalf("BTC event %q asset %q", e.Title, e.Asset)
+					}
+				case strings.Contains(e.Title, "AAPL") && e.Asset == domain.AssetCrypto:
+					t.Fatalf("AAPL event %q marked crypto", e.Title)
+				}
+			}
+			if btcEvents == 0 {
+				t.Fatalf("no BTC order event in %+v", evs)
+			}
+			views, err := ce.svc.Decisions(ce.ctx, ce.admin, ce.a.ID, DecisionQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, v := range views {
+				want := domain.AssetShare
+				if v.Signal.Instrument == instBTC {
+					want = domain.AssetCrypto
+				}
+				if v.Asset != want {
+					t.Fatalf("decision for %d: asset %q, want %q", v.Signal.Instrument, v.Asset, want)
+				}
+			}
 		})
 	}
 }

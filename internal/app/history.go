@@ -587,3 +587,7 @@ func (s *Service) symbols(ctx context.Context) func(domain.InstrumentID) string 
 		return sym
 	}
 }
+
+// CanExportTable reports whether p may turn a table the web app shows into a file (R113): any
+// signed-in viewer. The server only formats the cells the caller sends; nothing is read.
+func (s *Service) CanExportTable(p Principal) error { return s.authorize(p, domain.PermView) }

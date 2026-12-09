@@ -102,3 +102,45 @@ func TestTotalsByCurrency(t *testing.T) {
 		t.Fatal("empty")
 	}
 }
+
+// TestHoldingsByMarket (R115): the open positions' worth per exchange, from the eToro
+// instrument, a Trading 212 ticker's suffix, or OTHER; unknown values are left out; the column
+// encoding round-trips and skips anything malformed.
+func TestHoldingsByMarket(t *testing.T) {
+	pf := Portfolio{Positions: []Position{
+		{ID: 1, Instrument: 10, Long: true, RealAsset: true, Amount: 100_00, UnrealisedPnL: 5_00},
+		{ID: 2, Instrument: 11, Long: true, RealAsset: true, Amount: 50_00, UnrealisedPnL: -1_00},
+		{ID: 3, Instrument: 12, Long: true, RealAsset: true, Amount: 20_00},
+	}}
+	ins := map[InstrumentID]Instrument{
+		10: {Symbol: "REL.L", Type: "Stocks", ExchangeID: 7},
+		11: {Symbol: "BTC", Name: "Bitcoin", Type: "Crypto", ExchangeID: CryptoExchangeID},
+		12: {Symbol: "BTCEUR", Name: "BTC/EUR", Type: "Crypto", ExchangeID: CryptoExchangeID},
+	}
+	got := HoldingsFromPortfolio(pf, ins, nil).ByMarket()
+	if len(got) != 3 || got[MarketLSE] != 105_00 || got[MarketCrypto] != 49_00 || got[MarketOther] != 20_00 {
+		t.Fatalf("eToro by market %v", got)
+	}
+	t212 := Holdings{Platform: PlatformTrading212, Positions: []Holding{
+		{Symbol: "AAPL_US_EQ", Value: 10_00},
+		{Symbol: "BARCl_EQ", Value: 7_00},
+		{Symbol: "X_DE_EQ", Value: 1_00},
+		{Symbol: "AAPL_US_EQ", Value: 99_00, Unknown: true},
+	}}
+	if got := t212.ByMarket(); len(got) != 3 || got[MarketNYSE] != 10_00 || got[MarketLSE] != 7_00 || got[MarketOther] != 1_00 {
+		t.Fatalf("Trading 212 by market %v", got)
+	}
+	if (Holdings{}).ByMarket() != nil || (Holdings{}).Snapshot("a", time.Time{}).Markets != nil {
+		t.Fatal("no positions: nil")
+	}
+	enc := EncodeMarkets(map[Market]Cents{MarketNYSE: 4500, MarketCrypto: -120})
+	if enc != "CRYPTO=-120;NYSE=4500" {
+		t.Fatalf("encoded %q", enc)
+	}
+	if back := DecodeMarkets(enc + ";bad;=3;LSE=x"); len(back) != 2 || back[MarketCrypto] != -120 || back[MarketNYSE] != 4500 {
+		t.Fatalf("decoded %v", back)
+	}
+	if DecodeMarkets("") != nil || EncodeMarkets(nil) != "" {
+		t.Fatal("empty")
+	}
+}
