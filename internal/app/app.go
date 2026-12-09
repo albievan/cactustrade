@@ -194,6 +194,9 @@ type Service struct {
 	upgrade upgradeState
 	// kfetch is this process's reading of the public sources (85.11): one at a time.
 	kfetch knowledgeFetchState
+	// hubMu serialises the learning hub's uploads and syncs (R109, R110): the buttons and
+	// the automatic run never overlap.
+	hubMu sync.Mutex
 }
 
 // New builds the service.

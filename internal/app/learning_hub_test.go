@@ -29,7 +29,7 @@ func TestLearningHubUploadAndSync(t *testing.T) {
 	hub := &fakes.Hub{}
 	e.svc.d.Hub = hub
 	if _, err := e.svc.UploadLearnings(ctx, e.admin, ""); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatalf("no repository: %v", err)
+		t.Fatalf("the default repository without a token: %v", err)
 	}
 
 	// Settings: admin, web UI; the token is write-only.
@@ -217,5 +217,178 @@ func TestLearningHubSyncCap(t *testing.T) {
 	res, err = e.svc.SyncLearnings(ctx, e.admin, "")
 	if err != nil || res.Files != 3 || res.More {
 		t.Fatalf("second %d more=%t %v", res.Files, res.More, err)
+	}
+}
+
+// TestLearningHubAuto (R110): the switch is the admin's (web session, trade access); on, the
+// hourly run uploads the account's learnings only when they changed, syncs other systems' new
+// files into its watchlist, records what it did, and waits an hour before the next run. Off,
+// nothing runs.
+func TestLearningHubAuto(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withBroker(t)
+	v, err := e.svc.agentAccount(ctx, e.admin, "", domain.AccessTrade)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := &fakes.Hub{}
+	e.svc.d.Hub = hub
+	tok := "test-hub-token"
+
+	// Nothing set: the default hub (public; sync needs no token). An admin may switch the hub
+	// off (repository ""); then it cannot be switched on.
+	if setup, err := e.svc.LearningHub(ctx, e.admin); err != nil || setup.Repo != HubDefaultRepo || setup.Branch != "main" || setup.TokenSet {
+		t.Fatalf("default: %+v %v", setup, err)
+	}
+	if _, err := e.svc.SetLearningHub(ctx, e.admin, "", "main", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.SetLearningHubAuto(ctx, e.admin, v.ID, true); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("no repository: %v", err)
+	}
+	if _, err := e.svc.SetLearningHub(ctx, e.admin, "owner/hub", "main", &tok); err != nil {
+		t.Fatal(err)
+	}
+	viewer := e.user(t, "viewer1", domain.RoleViewer)
+	if _, err := e.svc.SetLearningHubAuto(ctx, viewer, v.ID, true); err == nil {
+		t.Fatal("a viewer switched it on")
+	}
+	if _, err := e.svc.SetLearningHubAuto(ctx, apiKey(e.admin), v.ID, true); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("an API key switched it on: %v", err)
+	}
+
+	// Off: nothing runs.
+	if _, err := e.svc.AddToWatchlist(ctx, e.admin, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.AutoLearningHub(ctx)
+	if hub.Creates != 0 {
+		t.Fatal("ran while off")
+	}
+
+	setup, err := e.svc.SetLearningHubAuto(ctx, e.admin, v.ID, true)
+	if err != nil || !setup.Auto || setup.AutoAccount != v.ID || !setup.AutoAt.IsZero() {
+		t.Fatalf("on: %+v %v", setup, err)
+	}
+	// Another system's file waits in the hub.
+	other := domain.LearningBundle{
+		Format: domain.LearningBundleFormat, System: "ffff0000aaaa1111", UploadedAt: e.clock.Now().Add(-time.Hour),
+		Platform: domain.PlatformEtoro, Records: []domain.SharedRecord{{Scope: domain.ScopePlaybookRegime, Key: "mean_reversion/choppy", N: 3, Wins: 2, SumRbp: 1_000}},
+		Watchlist: []domain.SharedShare{{Instrument: 2, Symbol: "BARC.L", Market: "LSE"}},
+	}
+	otherPath, otherData, err := domain.EncodeBundle(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.Put(otherPath, otherData)
+
+	// First run: uploads (the watchlist is new) and imports the other system's file.
+	e.svc.AutoLearningHub(ctx)
+	if hub.Creates != 1 {
+		t.Fatalf("first run creates %d", hub.Creates)
+	}
+	setup, _ = e.svc.LearningHub(ctx, e.admin)
+	if setup.AutoFailed || setup.AutoAt.IsZero() || !strings.Contains(setup.AutoSummary, "uploaded 0 records and 1 shares") || !strings.Contains(setup.AutoSummary, "1 new files from 1 systems") {
+		t.Fatalf("first run: %+v", setup)
+	}
+	onList, _ := e.svc.watchlistIDs(ctx, v.ID)
+	if !onList[2] {
+		t.Fatal("the other system's share was not added")
+	}
+	firstAt := setup.AutoAt
+
+	// Within the hour: not due.
+	e.clock.Advance(30 * time.Minute)
+	e.svc.AutoLearningHub(ctx)
+	if setup, _ = e.svc.LearningHub(ctx, e.admin); !setup.AutoAt.Equal(firstAt) {
+		t.Fatal("ran again within the hour")
+	}
+
+	// An hour later the watchlist has a new share (from the sync): uploaded again, as a new file.
+	e.clock.Advance(31 * time.Minute)
+	e.svc.AutoLearningHub(ctx)
+	if hub.Creates != 2 {
+		t.Fatalf("second run creates %d", hub.Creates)
+	}
+	// Nothing changed since: the next run uploads nothing and replaces nothing.
+	e.clock.Advance(HubAutoEvery)
+	e.svc.AutoLearningHub(ctx)
+	setup, _ = e.svc.LearningHub(ctx, e.admin)
+	if hub.Creates != 2 || !strings.Contains(setup.AutoSummary, "nothing new to upload") {
+		t.Fatalf("third run: creates %d, %q", hub.Creates, setup.AutoSummary)
+	}
+	if string(hub.Files[otherPath]) != string(otherData) {
+		t.Fatal("another system's file changed")
+	}
+
+	// A sync with nothing new is not audited; the switch is.
+	entries, _ := e.store.Audit().List(ctx, 200)
+	syncs := 0
+	for _, x := range entries {
+		if x.Action == "learnhub.sync" {
+			syncs++
+		}
+		if strings.Contains(x.Details, tok) {
+			t.Fatal("the token is in the audit log")
+		}
+	}
+	if syncs != 1 || !slices.ContainsFunc(entries, func(x domain.AuditEntry) bool { return x.Action == "learnhub.auto" }) {
+		t.Fatalf("audit: %d syncs", syncs)
+	}
+
+	// The hub down: the run is recorded as failed and nothing breaks.
+	hub.Err = domain.ErrUnavailable
+	e.clock.Advance(HubAutoEvery)
+	e.svc.AutoLearningHub(ctx)
+	if setup, _ = e.svc.LearningHub(ctx, e.admin); !setup.AutoFailed || !strings.Contains(setup.AutoSummary, "sync failed") {
+		t.Fatalf("hub down: %+v", setup)
+	}
+	hub.Err = nil
+
+	// Off again: nothing runs.
+	if setup, err = e.svc.SetLearningHubAuto(ctx, e.admin, v.ID, false); err != nil || setup.Auto {
+		t.Fatalf("off: %+v %v", setup, err)
+	}
+	e.clock.Advance(HubAutoEvery)
+	at := setup.AutoAt
+	e.svc.AutoLearningHub(ctx)
+	if setup, _ = e.svc.LearningHub(ctx, e.admin); !setup.AutoAt.Equal(at) {
+		t.Fatal("ran while off")
+	}
+	// Clearing the repository switches it off too.
+	if _, err := e.svc.SetLearningHubAuto(ctx, e.admin, v.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if setup, err = e.svc.SetLearningHub(ctx, e.admin, "", "main", nil); err != nil || setup.Auto {
+		t.Fatalf("no repository: %+v %v", setup, err)
+	}
+}
+
+// TestLearningHubDefaultSyncWithoutToken (D103): with nothing set, a system syncs from the
+// default public hub without any token; uploading asks for one.
+func TestLearningHubDefaultSyncWithoutToken(t *testing.T) {
+	ctx := context.Background()
+	e, _ := withBroker(t)
+	hub := &fakes.Hub{}
+	e.svc.d.Hub = hub
+	other := domain.LearningBundle{
+		Format: domain.LearningBundleFormat, System: "ffff0000aaaa1111", UploadedAt: e.clock.Now().Add(-time.Hour),
+		Platform: domain.PlatformEtoro, Records: []domain.SharedRecord{}, Watchlist: []domain.SharedShare{{Instrument: 2, Symbol: "BARC.L", Market: "LSE"}},
+	}
+	p, d, err := domain.EncodeBundle(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.Put(p, d)
+	res, err := e.svc.SyncLearnings(ctx, e.admin, "")
+	if err != nil || res.Files != 1 || !slices.Equal(res.Shares.Added, []string{"BARC.L"}) {
+		t.Fatalf("sync %+v %v", res, err)
+	}
+	last := hub.Configs[len(hub.Configs)-1]
+	if last.Repo != HubDefaultRepo || last.Token != "" {
+		t.Fatalf("config %+v", last)
+	}
+	if _, err := e.svc.UploadLearnings(ctx, e.admin, ""); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("upload without a token: %v", err)
 	}
 }

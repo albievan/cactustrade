@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: cactusTrade API
-  version: 0.30.0
+  version: 0.31.0
   description: |
     REST API of cactusTrade, an autonomous long-only share-trading agent for one eToro
     account (demo by default). Contract-first: handlers are generated from this file.
@@ -1190,7 +1190,7 @@ paths:
       operationId: setLearningHub
       summary: Set the learning hub's GitHub repository, branch and token (admin, web session; R109)
       description: |
-        `repo` is owner/name ("" switches the hub off), `branch` defaults to main (no "/"). `token` is
+        `repo` is owner/name ("" switches the hub off; nothing set = the default public hub albievan/cactustrade-learnings, D103), `branch` defaults to main (no "/"). `token` is
         write-only: left out keeps the stored one, "" removes it. It needs only the repository's
         Contents permission (read and write); syncing a public repository works without one. Audited
         (never the token).
@@ -1227,6 +1227,34 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LearningUpload" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/{accountId}/knowledge/hub/auto:
+    parameters:
+      - { name: accountId, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    put:
+      tags: [knowledge]
+      operationId: setLearningHubAuto
+      summary: Switch the learning hub's automatic sync and upload on or off (admin with trade access, web session; R110)
+      description: |
+        On, cactusTrade runs every hour what the buttons do, for this account: it uploads the account's
+        learnings as a new file when they changed since its last upload (needs a token; nothing is ever
+        replaced) and syncs the other systems' new files into its watchlist through the usual eToro check.
+        Off stops it. The setting is the system's (one account at a time). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LearningHubAutoRequest" }
+      responses:
+        "200":
+          description: The settings afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LearningHubSetup" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
@@ -6044,13 +6072,24 @@ components:
     LearningHubSetup:
       type: object
       description: The learning hub's settings (R109). The token is never shown.
-      required: [available, repo, branch, system, tokenSet]
+      required: [available, repo, branch, system, tokenSet, auto]
       properties:
         available: { type: boolean, description: "this deployment has the GitHub client" }
         repo: { type: string, description: "owner/name on GitHub; empty = no hub" }
         branch: { type: string }
         system: { type: string, description: "this system's folder in the hub (made on the first upload or sync; empty before)" }
         tokenSet: { type: boolean }
+        auto: { type: boolean, description: "the automatic hourly sync and upload is on (R110)" }
+        autoAccountId: { type: string, description: "the account the automatic run uploads from and syncs into" }
+        autoAt: { type: string, format: date-time, description: "the last automatic run (absent = none yet)" }
+        autoSummary: { type: string, description: "what the last automatic run did" }
+        autoFailed: { type: boolean, description: "the last automatic run failed" }
+    LearningHubAutoRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
     LearningHubRequest:
       type: object
       additionalProperties: false

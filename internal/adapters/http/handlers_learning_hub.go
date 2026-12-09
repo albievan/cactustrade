@@ -10,7 +10,14 @@ import (
 // translate; the rules are in app/learning_hub.go.
 
 func toLearningHubSetup(h app.LearningHubSetup) LearningHubSetup {
-	return LearningHubSetup{Available: h.Available, Repo: h.Repo, Branch: h.Branch, System: h.System, TokenSet: h.TokenSet}
+	out := LearningHubSetup{Available: h.Available, Repo: h.Repo, Branch: h.Branch, System: h.System, TokenSet: h.TokenSet, Auto: h.Auto}
+	if h.AutoAccount != "" {
+		out.AutoAccountId = ptr(h.AutoAccount)
+	}
+	if !h.AutoAt.IsZero() {
+		out.AutoAt, out.AutoSummary, out.AutoFailed = ptr(h.AutoAt), ptr(h.AutoSummary), ptr(h.AutoFailed)
+	}
+	return out
 }
 
 func toSharedLearningFiles(rows []app.SharedLearningRow) []SharedLearningFile {
@@ -66,6 +73,20 @@ func (s *Server) SetLearningHub(w http.ResponseWriter, r *http.Request) {
 		branch = *req.Branch
 	}
 	h, err := s.svc.SetLearningHub(r.Context(), state(r).principal, req.Repo, branch, req.Token)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toLearningHubSetup(h))
+}
+
+// SetLearningHubAuto switches the automatic hourly sync and upload on or off for the account.
+func (s *Server) SetLearningHubAuto(w http.ResponseWriter, r *http.Request, accountID string) {
+	var req LearningHubAutoRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	h, err := s.svc.SetLearningHubAuto(r.Context(), state(r).principal, accountID, req.Enabled)
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -75,4 +75,24 @@ func TestLearningHubEndpoints(t *testing.T) {
 	if code, _, _ := x.do("POST", "/api/v1/accounts/nope/knowledge/hub/sync", "", x.csrfHdr()...); code != 404 {
 		t.Fatalf("another account: %d", code)
 	}
+
+	// The automatic sync and upload switch (R110).
+	if code, _, _ := x.do("PUT", base+"/auto", `{"enabled":"yes"}`, x.csrfHdr()...); code != 400 {
+		t.Fatalf("bad body: %d", code)
+	}
+	code, m, _ = x.do("PUT", base+"/auto", `{"enabled":true}`, x.csrfHdr()...)
+	if code != 200 || m["auto"] != true || m["autoAccountId"] != x.acct {
+		t.Fatalf("auto on %d %v", code, m)
+	}
+	code, m, _ = x.do("GET", "/api/v1/knowledge/hub", "")
+	if code != 200 || m["setup"].(map[string]any)["auto"] != true {
+		t.Fatalf("view auto %d %v", code, m)
+	}
+	code, m, _ = x.do("PUT", base+"/auto", `{"enabled":false}`, x.csrfHdr()...)
+	if code != 200 || m["auto"] != false {
+		t.Fatalf("auto off %d %v", code, m)
+	}
+	if code, _, _ := x.do("PUT", "/api/v1/accounts/nope/knowledge/hub/auto", `{"enabled":true}`, x.csrfHdr()...); code != 404 {
+		t.Fatalf("auto for another account: %d", code)
+	}
 }

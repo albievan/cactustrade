@@ -152,3 +152,31 @@ func TestSharedLearningValidate(t *testing.T) {
 		t.Error("empty body accepted")
 	}
 }
+
+// TestBundleFingerprint (R110): the fingerprint ignores the system, time, app version and
+// order, and changes with any record, share or the platform.
+func TestBundleFingerprint(t *testing.T) {
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	r1 := SharedRecord{Scope: ScopeInstrument, Key: "1001", Symbol: "AAPL", N: 3, Wins: 2, SumRbp: 4_000}
+	r2 := SharedRecord{Scope: ScopePlaybookRegime, Key: "trend_breakout/trending", N: 5, Wins: 3, SumRbp: 1_000}
+	a := hubBundle("aaaa0000bbbb1111", at, r1, r2)
+	b := hubBundle("cccc0000dddd2222", at.Add(time.Hour), r2, r1)
+	b.AppVersion = "0.31.0"
+	fp := a.Fingerprint()
+	if len(fp) != 64 || fp != b.Fingerprint() {
+		t.Fatalf("same learnings, different fingerprints: %s %s", fp, b.Fingerprint())
+	}
+	c := hubBundle("aaaa0000bbbb1111", at, r1)
+	d := hubBundle("aaaa0000bbbb1111", at, r1, r2)
+	d.Watchlist = append(d.Watchlist, SharedShare{Instrument: 2002, Symbol: "BARC.L", Market: "LSE"})
+	e := hubBundle("aaaa0000bbbb1111", at, r1, r2)
+	e.Platform = PlatformTrading212
+	r3 := r2
+	r3.Wins++
+	f := hubBundle("aaaa0000bbbb1111", at, r1, r3)
+	for i, x := range []LearningBundle{c, d, e, f} {
+		if x.Fingerprint() == fp {
+			t.Errorf("case %d: other learnings, same fingerprint", i)
+		}
+	}
+}

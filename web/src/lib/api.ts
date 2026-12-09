@@ -528,6 +528,8 @@ export const api = {
     request<LearningUpload>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/hub/upload`),
   syncLearnings: (accountId: string) =>
     request<LearningSync>("POST", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/hub/sync`),
+  setLearningHubAuto: (accountId: string, enabled: boolean) =>
+    request<LearningHubSetup>("PUT", `/api/v1/accounts/${encodeURIComponent(accountId)}/knowledge/hub/auto`, { enabled }),
   watchlistCounts: () => request<WatchlistCount[]>("GET", "/api/v1/watchlist/counts"),
   // R27: the watchlist page's header, themes per share, auto-assign and the JSON file.
   watchlistOverview: () => request<WatchlistOverview>("GET", "/api/v1/watchlist/overview"),

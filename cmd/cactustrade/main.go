@@ -421,6 +421,7 @@ func serveWith(ctx context.Context, cfg config, getenv func(string) string, upgr
 	go scannerLoop(ctx, svc, cal, app.ScanTick) // each account by its autonomy (R28)
 	go equityLoop(ctx, svc, time.Minute, 15*time.Minute)
 	go researchLoop(ctx, svc, 5*time.Minute)
+	go learnHubLoop(ctx, svc, app.LearnHubTick) // automatic sync and upload when switched on (R110)
 	go mailLoop(ctx, svc, log, 15*time.Second)
 	go statementsLoop(ctx, svc, log, 2*time.Minute, 5*time.Minute) // R30
 	go backupLoop(ctx, svc, log, time.Minute, time.Minute)         // R48
@@ -510,6 +511,22 @@ func researchLoop(ctx context.Context, svc *app.Service, every time.Duration) {
 			return
 		case <-t.C:
 			svc.ResearchAll(ctx)
+		}
+	}
+}
+
+// learnHubLoop asks every interval whether the learning hub's automatic sync and upload is
+// due (R110: hourly, only when switched on). It never trades: it uploads learnings to GitHub
+// and adds shared watchlist shares through eToro's eligibility check.
+func learnHubLoop(ctx context.Context, svc *app.Service, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			svc.AutoLearningHub(ctx)
 		}
 	}
 }

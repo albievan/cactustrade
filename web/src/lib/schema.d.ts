@@ -1040,7 +1040,7 @@ export interface paths {
         get: operations["getLearningHub"];
         /**
          * Set the learning hub's GitHub repository, branch and token (admin, web session; R109)
-         * @description `repo` is owner/name ("" switches the hub off), `branch` defaults to main (no "/"). `token` is
+         * @description `repo` is owner/name ("" switches the hub off; nothing set = the default public hub albievan/cactustrade-learnings, D103), `branch` defaults to main (no "/"). `token` is
          *     write-only: left out keeps the stored one, "" removes it. It needs only the repository's
          *     Contents permission (read and write); syncing a public repository works without one. Audited
          *     (never the token).
@@ -1073,6 +1073,31 @@ export interface paths {
          *     Audited, with an event. Rate-limited like the exports.
          */
         post: operations["uploadLearnings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/knowledge/hub/auto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch the learning hub's automatic sync and upload on or off (admin with trade access, web session; R110)
+         * @description On, cactusTrade runs every hour what the buttons do, for this account: it uploads the account's
+         *     learnings as a new file when they changed since its last upload (needs a token; nothing is ever
+         *     replaced) and syncs the other systems' new files into its watchlist through the usual eToro check.
+         *     Off stops it. The setting is the system's (one account at a time). Audited.
+         */
+        put: operations["setLearningHubAuto"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5629,6 +5654,22 @@ export interface components {
             /** @description this system's folder in the hub (made on the first upload or sync; empty before) */
             system: string;
             tokenSet: boolean;
+            /** @description the automatic hourly sync and upload is on (R110) */
+            auto: boolean;
+            /** @description the account the automatic run uploads from and syncs into */
+            autoAccountId?: string;
+            /**
+             * Format: date-time
+             * @description the last automatic run (absent = none yet)
+             */
+            autoAt?: string;
+            /** @description what the last automatic run did */
+            autoSummary?: string;
+            /** @description the last automatic run failed */
+            autoFailed?: boolean;
+        };
+        LearningHubAutoRequest: {
+            enabled: boolean;
         };
         LearningHubRequest: {
             repo: string;
@@ -8518,6 +8559,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearningUpload"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setLearningHubAuto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningHubAutoRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningHubSetup"];
                 };
             };
             400: components["responses"]["Problem"];

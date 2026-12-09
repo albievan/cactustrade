@@ -3945,6 +3945,11 @@ type KnowledgeWhatIfRowDirection string
 // LearnMode off: no learning; observe (default): learn and show what learning would do, change nothing; apply: the records may rank, skip and scale entries (D76)
 type LearnMode string
 
+// LearningHubAutoRequest defines model for LearningHubAutoRequest.
+type LearningHubAutoRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
 // LearningHubRequest defines model for LearningHubRequest.
 type LearningHubRequest struct {
 	Branch *string `json:"branch,omitempty"`
@@ -3956,6 +3961,21 @@ type LearningHubRequest struct {
 
 // LearningHubSetup The learning hub's settings (R109). The token is never shown.
 type LearningHubSetup struct {
+	// Auto the automatic hourly sync and upload is on (R110)
+	Auto bool `json:"auto"`
+
+	// AutoAccountId the account the automatic run uploads from and syncs into
+	AutoAccountId *string `json:"autoAccountId,omitempty"`
+
+	// AutoAt the last automatic run (absent = none yet)
+	AutoAt *time.Time `json:"autoAt,omitempty"`
+
+	// AutoFailed the last automatic run failed
+	AutoFailed *bool `json:"autoFailed,omitempty"`
+
+	// AutoSummary what the last automatic run did
+	AutoSummary *string `json:"autoSummary,omitempty"`
+
 	// Available this deployment has the GitHub client
 	Available bool   `json:"available"`
 	Branch    string `json:"branch"`
@@ -6693,6 +6713,9 @@ type RenameAccountJSONRequestBody = RenameAccountRequest
 // SetAccountKeysJSONRequestBody defines body for SetAccountKeys for application/json ContentType.
 type SetAccountKeysJSONRequestBody = SetAccountKeysRequest
 
+// SetLearningHubAutoJSONRequestBody defines body for SetLearningHubAuto for application/json ContentType.
+type SetLearningHubAutoJSONRequestBody = LearningHubAutoRequest
+
 // ResetKnowledgeJSONRequestBody defines body for ResetKnowledge for application/json ContentType.
 type ResetKnowledgeJSONRequestBody = KnowledgeResetRequest
 
@@ -6902,6 +6925,9 @@ type ServerInterface interface {
 	// GetKnowledge What the account learnt after the close — its mode, latest version and track records (view access)
 	// (GET /api/v1/accounts/{accountId}/knowledge)
 	GetKnowledge(w http.ResponseWriter, r *http.Request, accountId string)
+	// SetLearningHubAuto Switch the learning hub's automatic sync and upload on or off (admin with trade access, web session; R110)
+	// (PUT /api/v1/accounts/{accountId}/knowledge/hub/auto)
+	SetLearningHubAuto(w http.ResponseWriter, r *http.Request, accountId string)
 	// SyncLearnings Import the other systems' new learnings and watchlist shares from the learning hub (trade access, web session; R109)
 	// (POST /api/v1/accounts/{accountId}/knowledge/hub/sync)
 	SyncLearnings(w http.ResponseWriter, r *http.Request, accountId string)
@@ -7637,6 +7663,32 @@ func (siw *ServerInterfaceWrapper) GetKnowledge(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetKnowledge(w, r, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetLearningHubAuto operation middleware
+func (siw *ServerInterfaceWrapper) SetLearningHubAuto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetLearningHubAuto(w, r, accountId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12430,6 +12482,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/hub", wrapper.GetLearningHub)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/hub", wrapper.SetLearningHub)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/upload", wrapper.UploadLearnings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/auto", wrapper.SetLearningHubAuto)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/sync", wrapper.SyncLearnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.GetKnowledgeSources)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.SetKnowledgeSources)

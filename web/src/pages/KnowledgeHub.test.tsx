@@ -38,7 +38,7 @@ describe("LearningHubCard (R109)", () => {
   it("uploads as a new file and syncs other systems' learnings", async () => {
     const calls = mock();
     render(<LearningHubCard accountId="d1" accountName="Practice" />);
-    expect(await screen.findByRole("link", { name: "owner/hub" })).toHaveAttribute("href", "https://github.com/owner/hub");
+    expect((await screen.findAllByRole("link", { name: "owner/hub" }))[0]).toHaveAttribute("href", "https://github.com/owner/hub");
     expect(screen.getByText(/never replaces a file/)).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Learnings from other systems" });
     expect(within(table).getByText("mean reversion/choppy")).toBeInTheDocument();
@@ -71,5 +71,22 @@ describe("LearningHubCard (R109)", () => {
     render(<LearningHubCard accountId="d1" accountName="Practice" />);
     expect(await screen.findByText(/No repository is set yet/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sync learnings/ })).toBeNull();
+  });
+});
+
+describe("LearningHubCard sharing instructions (D103)", () => {
+  it("explains how to share, with the default hub", async () => {
+    mock({ setup: { ...setup, repo: "albievan/cactustrade-learnings", tokenSet: false } });
+    render(<LearningHubCard accountId="d1" accountName="Practice" />);
+    await screen.findByText(/Syncing works without a token/);
+    const howto = screen.getByRole("group", { name: "How to share your knowledge" });
+    expect(howto).toHaveTextContent("public_repo");
+    expect(howto).toHaveTextContent("albievan/cactustrade-learnings");
+    expect(within(howto).getByRole("link", { name: "open an issue" })).toHaveAttribute(
+      "href", expect.stringContaining("https://github.com/albievan/cactustrade-learnings/issues/new"),
+    );
+    expect(within(howto).getByRole("link", { name: /github.com\/settings\/tokens\/new/ })).toHaveAttribute(
+      "href", expect.stringContaining("scopes=public_repo"),
+    );
   });
 });

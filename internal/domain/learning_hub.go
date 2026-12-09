@@ -107,6 +107,26 @@ func ParseHubPath(p string) (system string, ok bool) {
 }
 
 // Validate checks a bundle before it is uploaded or after it is read.
+// Fingerprint identifies what a bundle shares: its platform, records and watchlist, without
+// its system, time or app version. Two uploads with the same fingerprint share the same
+// learnings, so the automatic upload (R110) skips a bundle whose fingerprint did not change.
+func (b LearningBundle) Fingerprint() string {
+	recs := append([]SharedRecord{}, b.Records...)
+	slices.SortFunc(recs, func(x, y SharedRecord) int { return cmp.Or(cmp.Compare(x.Scope, y.Scope), cmp.Compare(x.Key, y.Key)) })
+	shares := append([]SharedShare{}, b.Watchlist...)
+	slices.SortFunc(shares, func(x, y SharedShare) int { return cmp.Compare(x.Instrument, y.Instrument) })
+	data, err := json.Marshal(struct {
+		Platform  Platform       `json:"platform"`
+		Records   []SharedRecord `json:"records"`
+		Watchlist []SharedShare  `json:"watchlist"`
+	}{b.Platform, recs, shares})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 func (b LearningBundle) Validate() error {
 	switch {
 	case b.Format != LearningBundleFormat:

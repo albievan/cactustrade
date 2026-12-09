@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type LearningHubView, type LearningSync, type SharedLearningFile } from "../lib/api";
+import { api, type LearningHubSetup, type LearningHubView, type LearningSync, type SharedLearningFile } from "../lib/api";
 import { useCan } from "../lib/session";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -40,6 +40,20 @@ export function LearningHubCard({ accountId, accountName }: { accountId: string;
       setMsg(up.already
         ? "These learnings were uploaded before; nothing was replaced."
         : `Uploaded ${up.records} track records and ${up.shares} watchlist shares as a new file (${up.path}).`);
+      load();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function setAuto(on: boolean) {
+    setBusy("auto"); setMsg(""); setError(null); setSync(null);
+    try {
+      await api.setLearningHubAuto(accountId, on);
+      setMsg(on
+        ? `Automatic sync and upload is on for ${accountName || "this account"}: every hour it uploads new learnings and syncs other systems' files.`
+        : "Automatic sync and upload is off.");
       load();
     } catch (e) {
       setError(e);
@@ -90,14 +104,102 @@ export function LearningHubCard({ accountId, accountName }: { accountId: string;
               <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />{busy === "sync" ? "Syncing…" : "Sync learnings"}
             </button>
           </div>
+          {!setup.tokenSet && <p className="small text-secondary">Syncing works without a token. To upload your own learnings, follow <em>How to share your knowledge</em> below.</p>}
+          <AutoSwitch setup={setup} accountId={accountId} accountName={accountName} busy={!!busy} canSet={can("settings.write")} onChange={(on) => void setAuto(on)} />
           {view.lastSyncAt && <p className="small text-secondary">Last sync {new Date(view.lastSyncAt).toLocaleString()}: {view.lastSync}.</p>}
           <Combined view={view} />
           <Files title="Your uploads" files={view.uploads} empty="Nothing uploaded yet." />
           <Files title={`Imported from other systems (${view.systems})`} files={view.imported} empty="Nothing imported yet." />
         </>
       )}
+      {view && setup?.available && <ShareHowTo repo={setup.repo || DEFAULT_HUB_REPO} />}
       {can("settings.write") && view && setup?.available && <HubSettings view={view} onSaved={load} />}
     </InfoCard>
+  );
+}
+
+// DEFAULT_HUB_REPO is the hub every system uses until an admin sets another (owner,
+// 2026-12-09; app.HubDefaultRepo).
+const DEFAULT_HUB_REPO = "albievan/cactustrade-learnings";
+
+// ShareHowTo tells a user how to share their knowledge with others (owner, 2026-12-09: "add
+// instructions to the tile if the user wants to share any knowledge with others"). Syncing a
+// public hub needs nothing; uploading needs write access to the repository and a token.
+function ShareHowTo({ repo }: { repo: string }) {
+  const gh = `https://github.com/${repo}`;
+  const isDefault = repo === DEFAULT_HUB_REPO;
+  return (
+    <details className="border-top pt-2 mt-3" aria-label="How to share your knowledge">
+      <summary className="small fw-semibold">How to share your knowledge with others</summary>
+      <div className="small mt-2">
+        <p className="mb-2">
+          Everyone can <strong>sync</strong> from <a href={gh} target="_blank" rel="noreferrer noopener">{repo}</a> without a token: it is a
+          public repository. To <strong>upload</strong> your own learnings so others get them, GitHub needs your permission to add files:
+        </p>
+        <ol className="ps-3 mb-2">
+          <li className="mb-1">
+            Have a GitHub account (free: <a href="https://github.com/signup" target="_blank" rel="noreferrer noopener">github.com/signup</a>).
+          </li>
+          <li className="mb-1">
+            Ask for write access to <code>{repo}</code>:{" "}
+            <a href={`${gh}/issues/new?title=${encodeURIComponent("Write access to share cactusTrade learnings")}`} target="_blank" rel="noreferrer noopener">open an issue</a>{" "}
+            with your GitHub username. {isDefault ? "The owner adds you as a collaborator;" : "The repository's owner adds you as a collaborator;"} accept the invitation from
+            your e-mail or <a href={`${gh}/invitations`} target="_blank" rel="noreferrer noopener">{repo}/invitations</a>.
+          </li>
+          <li className="mb-1">
+            Create a token:{" "}
+            <a href="https://github.com/settings/tokens/new?scopes=public_repo&description=cactusTrade%20learning%20hub" target="_blank" rel="noreferrer noopener">
+              github.com/settings/tokens/new
+            </a>{" "}
+            — a <em>classic</em> token with only the <code>public_repo</code> scope and an expiry date. (A fine-grained token cannot write to a
+            repository another person owns.) Copy it; GitHub shows it once.
+          </li>
+          <li className="mb-1">
+            An admin of this cactusTrade pastes it in <em>Settings (admin)</em> below, leaves the repository as <code>{repo}</code>, and saves.
+            It is stored encrypted and never shown again.
+          </li>
+          <li>
+            Click <strong>Upload learnings</strong>, or switch on <strong>Auto sync &amp; upload</strong>.
+          </li>
+        </ol>
+        <p className="mb-0 text-secondary">
+          What is shared: track records as trades, wins and R-multiples, and watchlist shares — never money, account names or ids. Every
+          upload is a new file in your system's own folder; nothing anyone uploaded is ever replaced. Prefer your own group? Create a public
+          repository, set it in Settings, and share its name.
+        </p>
+      </div>
+    </details>
+  );
+}
+
+// AutoSwitch is the automatic hourly sync and upload (R110; owner, 2026-12-09: "a switch on the
+// learning hub tile"). It runs for one account at a time: switching it on here chooses this one.
+function AutoSwitch({ setup, accountId, accountName, busy, canSet, onChange }: {
+  setup: LearningHubSetup; accountId: string; accountName: string; busy: boolean; canSet: boolean; onChange: (on: boolean) => void;
+}) {
+  const here = setup.auto && setup.autoAccountId === accountId;
+  const elsewhere = setup.auto && !here;
+  return (
+    <div className="mb-3">
+      <div className="form-check form-switch">
+        <input
+          id="hub-auto" className="form-check-input" type="checkbox" role="switch"
+          checked={here} disabled={busy || !accountId || !canSet}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <label className="form-check-label small" htmlFor="hub-auto">
+          Auto sync &amp; upload every hour{accountName ? " for " + accountName : ""}
+        </label>
+      </div>
+      {elsewhere && <div className="small text-secondary">On for another account; switching it on here moves it to {accountName || "this account"}.</div>}
+      {!canSet && <div className="small text-secondary">An admin switches this.</div>}
+      {setup.auto && !setup.tokenSet && <div className="small text-warning-emphasis">No token: it syncs but cannot upload.</div>}
+      {setup.autoAt && (
+        <div className={"small " + (setup.autoFailed ? "text-danger" : "text-secondary")}>
+          Last automatic run {new Date(setup.autoAt).toLocaleString()}: {setup.autoSummary}.
+        </div>
+      )}
+    </div>
   );
 }
 
