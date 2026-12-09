@@ -695,6 +695,15 @@ Rules for this work (CLAUDE.md applies in full):
   waiting). Only WARNs: two TLS handshake pairs at 03:36 and 04:06 (candidate 2). Scanner and app
   backup 04:00 fine. Nothing changed. Next 6-hour summary due after 09:35.
 
+### 2026-12-09 05:3x UTC — hourly pass
+- The app was upgraded to 0.30.0 (build 324, R109) at 05:18 (owner's deploy); healthy, 3 accounts
+  reconciled, T212 list refreshed, no ERROR lines, no orders, no 404s. **Trading check exit 0 (not
+  trading, 3 accounts; ASX session over).** Live agent paused after the restart as designed (a
+  real-money agent never resumes by itself, OD26); demo agents running. Only WARNs: the expected
+  REAL_TRADING=on warning and one TLS handshake pair at 05:19 (candidate 2). After-close learning
+  05:33, history sync and app backup 05:00 fine. Nothing to fix or deploy. Next 6-hour summary due
+  after 09:35.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
