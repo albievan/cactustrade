@@ -739,6 +739,12 @@ Rules for this work (CLAUDE.md applies in full):
   (nothing waiting). Only WARNs: eight TLS handshake lines at 10:36, 11:06, 11:09, 11:36 (candidate 2).
   Scanner runs fine; app backup 11:00 fine. Nothing changed. Next 6-hour summary due after 15:37.
 
+### 2026-12-09 12:3x UTC — hourly pass
+- Quiet: 0.30.0 healthy for 7 h, no ERROR lines, no orders, no 404s. Trading check exit 3 (eToro Live
+  Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); no deploy needed
+  (nothing waiting). Only WARNs: six TLS handshake lines at 11:36, 12:06, 12:36 (candidate 2). Scanner
+  runs fine; app backup 12:00 fine. Nothing changed. Next 6-hour summary due after 15:37.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
