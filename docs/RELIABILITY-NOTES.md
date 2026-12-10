@@ -903,6 +903,12 @@ Rules for this work (CLAUDE.md applies in full):
   ran in ASX then LSE, no orders or ERRORs, one 1 s demo stream drop at 05:10; nothing fixed or
   deployed. Waiting for the owner: candidates 6 and 11 and the watcher's two tokens.
 
+### 2026-12-10 10:45 UTC — hourly pass
+- Quiet: 0.31.0 healthy for 16 h, no WARN or ERROR lines, no orders, no 404s, no rate limits. Trading
+  check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30
+  UTC); no deploy needed (nothing waiting). Scanner, history sync, learning hub and app backup 10:00
+  fine. Nothing changed. Next 6-hour summary due after 15:45.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
