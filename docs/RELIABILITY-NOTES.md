@@ -842,6 +842,14 @@ Rules for this work (CLAUDE.md applies in full):
   UTC); no deploy needed (nothing waiting). Scanner, history sync, learning hub and app backup 01:00
   fine. Nothing changed. Next 6-hour summary due after 03:41.
 
+### 2026-12-10 02:4x UTC — hourly pass
+- Quiet: 0.31.0 healthy for 8 h, no ERROR lines, no orders, no 404s, no rate limits. Trading check
+  exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); no deploy
+  needed (nothing waiting). One 1 s stream drop at 02:01 with two portfolio reads (real and demo)
+  "unexpected EOF" at the same moment (same dropped connection, as on 12-07 and 12-08). Scanner,
+  history sync, learning hub and app backup 02:00 fine. Nothing changed. Next 6-hour summary due
+  after 03:41.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
