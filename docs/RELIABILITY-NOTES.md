@@ -909,6 +909,11 @@ Rules for this work (CLAUDE.md applies in full):
   UTC); no deploy needed (nothing waiting). Scanner, history sync, learning hub and app backup 10:00
   fine. Nothing changed. Next 6-hour summary due after 15:45.
 
+### 2026-12-10 11:4x UTC — hourly pass
+- Quiet: 0.31.0 healthy for 17 h, no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live
+  Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); no deploy needed
+  (nothing waiting). App backup 11:00 fine. Nothing changed. Next 6-hour summary due after 15:45.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
