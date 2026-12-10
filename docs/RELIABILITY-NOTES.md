@@ -1010,6 +1010,14 @@ Rules for this work (CLAUDE.md applies in full):
   1 s eToro stream drops (22:11, 22:48). App backup 22:00 fine. Nothing to fix or deploy. Next
   6-hour summary due after 03:49.
 
+### 2026-12-10 23:5x UTC — hourly pass
+- 0.32.0 (build 370) healthy for 2 h, no ERROR lines. Trading check exit 3 (eToro Live Account and
+  eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. One real
+  open order at 23:25 was accepted, then rejected by eToro: "Min pip validation failure ... Min pip
+  0.001, StopRate 5.24906, ValidRate 5.251" (candidate 11 again; nothing opened, no money moved).
+  Two 1 s stream drops (22:48, 23:25), reconnected. Scanner, history sync, learning hub and app
+  backup 23:00 fine. Nothing changed (order flow). Next 6-hour summary due after 03:49.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -1033,7 +1041,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 8 | 2026-12-07 | T212 buy 371b3399… returns 404 on every poll and on cancel (probably already filled, cancelled or expired at T212); the supervisor retries each pass for 10+ min. After a 404 on cancel, check order history and close the local record instead of repeating | to look at (touches order flow; owner's view wanted) |
 | 9 | 2026-12-07 | eToro `close_order_info` 404 shortly after a close_position: treat as "still registering" and retry later at debug level, as for candidate 7 | to look at |
 | 10 | 2026-12-07 | `readAgentState` hit "context deadline exceeded" twice (14:34, 14:39) while MariaDB or the tick was busy: check the timeout and what held the database (again 12-07 19:39–20:04, every ~5–10 min on demo; 12-08 14:34–15:29 every ~5 min on live and demo, so now frequent) | to look at |
-| 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
+| 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted (again 12-10 23:25: stop 5.24906 vs valid 5.251, min pip 0.001) | to look at (owner) |
 | 12 | 2026-12-08 | eToro `market_data` quota (candles, rates, search) is hit every few minutes on live and demo with 7 and 6 open positions (~45 warns/hour, retry 6–56 s, handled). Check whether live and demo scans share one quota, cache candles per instrument across accounts, and log handled limits at info/debug | to look at |
 | 13 | 2026-12-08 | New in 0.29.0: the research run is refused with a WARN ("ran less than 10 minutes ago: conflict") every 5 min on the live account; a rate-guard refusal is expected, so log it at info/debug or align the caller's interval with the 10 min guard | to look at |
 | 14 | 2026-12-10 | A search the browser abandons (context canceled) is logged at ERROR (`request failed`, /api/v1/instruments/search, 19:11) and its REST quote fallback at WARN: a client cancel is not a server fault, log it at info/debug | to look at |
