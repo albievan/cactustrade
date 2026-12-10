@@ -41,6 +41,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-09 21:41 | 15:39–21:41: 0.31.0 healthy (owner's deploy 18:29), live/demo/T212 agents in NYSE, no orders, no ERRORs; rate limits handled; nothing fixed or deployed |
 | 2026-12-10 03:43 | 21:41–03:43: 0.31.0 healthy, live and demo agents in the ASX session, no orders or ERRORs, one stream drop; nothing fixed or deployed |
 | 2026-12-10 09:45 | 03:43–09:45: 0.31.0 healthy, agents in ASX then LSE, no orders or ERRORs, one 1 s stream drop; nothing fixed or deployed |
+| 2026-12-10 15:47 | 09:45–15:47: 0.31.0 healthy, agents in LSE, no orders or ERRORs; candle rate limits (candidate 12) from the US open, handled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -932,6 +933,16 @@ Rules for this work (CLAUDE.md applies in full):
   waiting). Only WARNs: candidate 12 again from the US open (candles rate limits, live and demo at the
   same second every 5 min, retry 39–56 s, handled; 15 lines). App backup 14:00 fine. Nothing changed.
   Next 6-hour summary due after 15:45.
+
+### 2026-12-10 15:47 UTC — hourly pass and 6-hour summary
+- 0.31.0 healthy for 21 h, no ERROR lines, no orders. Trading check exit 3 (eToro Live Account, eToro
+  Test demo and T212 Test agents running, LSE open until 16:30 UTC); no deploy needed (nothing
+  waiting). Only WARNs: candidate 12 (candles rate limits, live and demo at the same second every 5
+  min, retry 41–56 s, handled; about 40 lines). Scanner, history sync, learning hub and app backup
+  15:00 fine. Nothing changed.
+- Summary 09:45–15:47 (full text in `.watcher/summaries/20261210T154701Z.md`): agents ran in LSE, no
+  orders or ERRORs, candidate 12 from the US open; nothing fixed or deployed. Waiting for the owner:
+  candidates 6 and 11 and the watcher's two tokens.
 
 ## Waiting for the owner
 
