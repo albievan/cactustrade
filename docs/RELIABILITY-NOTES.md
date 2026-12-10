@@ -980,6 +980,16 @@ Rules for this work (CLAUDE.md applies in full):
   "overview: reading an account failed". Nothing changed (order flow / request volume). Next
   6-hour summary due after 21:47.
 
+### 2026-12-10 20:5x UTC — hourly pass
+- 0.31.0 still running (up 26 h, healthy), no ERROR lines. Trading check exit 3 (eToro Live Account
+  with 6 open positions, eToro Test demo with 11, T212 Test 2 orders in flight, NYSE open until 21:00
+  UTC); no deploy (0.32.0 waits for an exit-0 pass or the owner's deploy). Five real open orders
+  19:47–20:25 (REAL-MONEY audit warns). Candidate 12 continues (candles/rates limits, retry 1–44 s,
+  handled). Candidate 10 on demo at 20:19 and 20:29 (a `costs` call timed out, tick cancelled, fails
+  closed). Candidate 7: demo `order_lookup` 404 at 20:28 and 20:33. T212 order 404 at 20:00 and 20:05
+  (candidate 8). App backup 20:00 fine. Nothing changed (order flow). Next 6-hour summary due after
+  21:47.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
