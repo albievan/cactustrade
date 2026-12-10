@@ -969,6 +969,17 @@ Rules for this work (CLAUDE.md applies in full):
   23–55 s) plus `costs` limits (retry 1 s) at :01/:06/:16/:31 on both accounts, handled. Scanner and
   app backup 18:00 fine. Nothing changed (order flow). Next 6-hour summary due after 21:47.
 
+### 2026-12-10 19:5x UTC — hourly pass
+- 0.31.0 still running (up 25 h, healthy). Trading check exit 3 (eToro Live Account with 7 open
+  positions, eToro Test demo with 8, T212 Test agent running, NYSE open until 21:00 UTC); no deploy
+  (0.32.0 / 2ea9149 waits for an exit-0 pass or the owner's deploy). One real open order 18:38
+  (filled in 1.2 s) and a few more audit warns. Candidate 10 at 18:39 (live and demo). Candidate 12
+  continues (about 70 rate-limit lines, handled). New: one ERROR at 19:11 `request failed`
+  `/api/v1/instruments/search` "context canceled" (the browser gave up; candidate 14), with
+  "REST quote fallback failed ... context canceled" WARNs around it (19:10, 19:11, 19:25) and one
+  "overview: reading an account failed". Nothing changed (order flow / request volume). Next
+  6-hour summary due after 21:47.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -995,4 +1006,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 11 | 2026-12-08 | eToro rejected a real open (14:30) with "Min pip validation failure": the stop was 0.43 (about 0.14 %) from the valid rate (stop 316.2279 vs valid 315.7999). Check that the stop is checked against a fresh price (the quote moved between sizing and send) and re-validate the distance just before sending. Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 12 | 2026-12-08 | eToro `market_data` quota (candles, rates, search) is hit every few minutes on live and demo with 7 and 6 open positions (~45 warns/hour, retry 6–56 s, handled). Check whether live and demo scans share one quota, cache candles per instrument across accounts, and log handled limits at info/debug | to look at |
 | 13 | 2026-12-08 | New in 0.29.0: the research run is refused with a WARN ("ran less than 10 minutes ago: conflict") every 5 min on the live account; a rate-guard refusal is expected, so log it at info/debug or align the caller's interval with the 10 min guard | to look at |
+| 14 | 2026-12-10 | A search the browser abandons (context canceled) is logged at ERROR (`request failed`, /api/v1/instruments/search, 19:11) and its REST quote fallback at WARN: a client cancel is not a server fault, log it at info/debug | to look at |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
