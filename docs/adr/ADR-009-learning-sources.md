@@ -119,3 +119,8 @@ records how cactusTrade learns within those limits.
   every action, are currency-free.
 - EDGAR and BLS stay off until their terms are verified with the owner's contact set; the FOMC
   table needs a yearly update.
+
+**Amendment (R117, owner 2026-12-10).** An admin may also add news feeds for all shares
+(instrument 0, at most 20), read under the same rules as an IR feed. Their items are market-wide
+feed notes: they never make an event day (only releases and filings do), and at most two of the
+five notes the reviewer sees per trade come from them.

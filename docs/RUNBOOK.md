@@ -259,6 +259,23 @@ its stored request id, and an open is never resent).
 5. When eToro answers again: reconcile now (above); the account must show `reconciliation.ok: true`
    before the agent can enter again. Resume (start) from the web UI.
 
+### Every trade is rejected by the reviewer (LLM failing)
+
+Alert: `CactusTradeLLMFailing`. Signs: the agent runs and finds candidates, but the decision log
+shows only `rejected_reviewer` with "no usable answer from …". Each failed review is a rejection
+(fail closed): nothing trades, and nothing trades unreviewed.
+
+1. Read the error of the latest agent call (LLM reviewer page, or read-only:
+   `SELECT at, LEFT(error,300) FROM llm_calls WHERE purpose='agent' ORDER BY at DESC LIMIT 5`).
+2. **HTTP 402 "requires more credits, or fewer max_tokens" (OpenRouter):** the key's credit is
+   (nearly) spent. Top it up at openrouter.ai → Settings → Credits; reviews work again at the
+   next bar, no restart needed. Since R116 every review asks for at most 16 000 tokens, so a
+   small balance still covers reviews; before R116 the reviewer asked for the model's whole
+   window (131 k) and failed long before the credit was gone (2026-12-08 to 12-10).
+3. **401/403:** the key was revoked or is wrong: set a new one on the profile (LLM reviewer page).
+4. **Timeouts or 5xx:** the provider is down; switch the active profile to another provider, or
+   wait. Exits are unaffected throughout.
+
 ### Kill switch tripped
 
 Alert: `CactusTradeKillSwitchOn`. Causes: an operator's kill, or the supervisor's own trip when

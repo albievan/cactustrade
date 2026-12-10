@@ -502,12 +502,14 @@ Decisions D76–D83. A track record describes past trades; it is not a forecast.
   before the unchanged cost gate, reviewer and `AssessEntry`. Unreadable knowledge in apply (or
   an unreadable mode) = no entry (D78).
 - **Public sources** (`internal/adapters/sources`, `internal/app/knowledge_fetch.go`). A fixed
-  host allowlist (EDGAR, Federal Reserve, BLS) plus admin-added IR feeds; GET only, guarded dial,
+  host allowlist (EDGAR, Federal Reserve, BLS) plus admin-added feeds — a share's IR feeds (≤ 5)
+  and news feeds for all shares (instrument 0, market-wide notes, ≤ 20; R117); GET only, guarded dial,
   robots.txt, size/time/rate limits; read while no watched market is in session; dated
   `KnowledgeNote`s kept 400 days, optionally AI-summarised (no tools, 50/day). Depguard keeps the
   package away from brokers, the LLM and secrets.
 - **Untrusted context** (`knowledge_review.go`). In apply mode only, the reviewer sees the
-  record's action and up to five recent notes inside the delimited untrusted block; the verdict
+  record's action and up to five recent notes (the share's and market-wide; at most two of them
+  items of the feeds for all shares, R117) inside the delimited untrusted block; the verdict
   is still clamped by `ApplyVerdict` (shrink or reject only). Event days (FOMC table, CPI, jobs,
   an 8-K today) shrink only.
 - **Store and API.** Migrations 00026–00032 in both dialects (`trade_outcomes`,
