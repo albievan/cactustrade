@@ -944,6 +944,12 @@ Rules for this work (CLAUDE.md applies in full):
   orders or ERRORs, candidate 12 from the US open; nothing fixed or deployed. Waiting for the owner:
   candidates 6 and 11 and the watcher's two tokens.
 
+### 2026-12-10 16:5x UTC — hourly pass
+- Quiet: 0.31.0 healthy for 22 h, no ERROR lines, no orders. Trading check exit 3 (eToro Live Account,
+  eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); no deploy needed (nothing
+  waiting). Only WARNs: candidate 12 (candles rate limits every 5 min, retry 42–55 s, handled).
+  Scanner, history sync and app backup 16:00 fine. Nothing changed. Next 6-hour summary due after 21:47.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
