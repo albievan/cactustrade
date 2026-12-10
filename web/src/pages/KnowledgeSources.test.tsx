@@ -129,12 +129,12 @@ describe("SourcesAdmin", () => {
       return undefined;
     });
     render(<SourcesAdmin />);
-    const table = await screen.findByRole("table", { name: "IR feeds" });
+    const table = await screen.findByRole("table", { name: "News and IR feeds" });
     expect(table).toHaveTextContent("https://ir.example.com/rss");
     const add = screen.getByRole("button", { name: "Add feed" });
     expect(add).toBeDisabled();
     await screen.findByRole("option", { name: "AAPL" });
-    fireEvent.change(screen.getByLabelText(/Share/), { target: { value: "1001" } });
+    fireEvent.change(screen.getByLabelText("For"), { target: { value: "1001" } });
     fireEvent.change(screen.getByLabelText(/Feed address/), { target: { value: "http://ir.example.com/x" } });
     expect(add).toBeDisabled(); // https only
     fireEvent.change(screen.getByLabelText(/Feed address/), { target: { value: "https://ir.example.com/news.xml" } });
@@ -143,6 +143,26 @@ describe("SourcesAdmin", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ instrumentId: 1001, url: "https://ir.example.com/news.xml" });
     fireEvent.click(screen.getByRole("button", { name: "Remove the feed of AAPL" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/api/v1/knowledge/feeds/f1"))).toBe(true));
+  });
+
+  it("adds a news feed for all shares (R117)", async () => {
+    const market = { ...feed, id: "f2", instrumentId: 0, symbol: "", url: "https://news.example.com/rss" };
+    const calls = mock((method, url) => {
+      if (url.endsWith("/api/v1/knowledge/sources")) return json(sources);
+      if (url.endsWith("/api/v1/knowledge/feeds") && method === "POST") return json(market, 201);
+      if (url.endsWith("/api/v1/knowledge/feeds")) return json([market, feed]);
+      if (url.endsWith("/api/v1/watchlist")) return json(watch);
+      return undefined;
+    });
+    render(<SourcesAdmin />);
+    const table = await screen.findByRole("table", { name: "News and IR feeds" });
+    expect(table).toHaveTextContent("All shares");
+    expect(screen.getByRole("button", { name: "Remove the feed of All shares" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("For"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText(/Feed address/), { target: { value: "https://news.example.com/markets.xml" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add feed" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ instrumentId: 0, url: "https://news.example.com/markets.xml" });
   });
 
   it("shows a refusal from the server", async () => {

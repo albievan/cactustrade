@@ -258,15 +258,23 @@ func (s *Service) KnowledgeFeeds(ctx context.Context, p Principal) ([]FeedView, 
 	syms, names := s.symbols(ctx), s.userNames(ctx)
 	out := make([]FeedView, 0, len(fs))
 	for _, f := range fs {
-		out = append(out, FeedView{KnowledgeFeed: f, Symbol: syms(f.Instrument), AddedByName: names(f.AddedBy)})
+		sym := "" // a feed for all shares (R117) has no symbol
+		if f.Instrument > 0 {
+			sym = syms(f.Instrument)
+		}
+		out = append(out, FeedView{KnowledgeFeed: f, Symbol: sym, AddedByName: names(f.AddedBy)})
 	}
 	return out, nil
 }
 
+// allSharesLabel names the feeds for all shares (instrument 0, R117) in events and the audit.
+const allSharesLabel = "all shares"
+
 // AddKnowledgeFeed adds an IR feed (an https RSS or Atom address on the public internet,
 // domain.ValidateFeedURL) for a cached share (admin, web session), at most
-// domain.MaxFeedsPerInstrument per share. It is read GET-only as a feed, only on its host,
-// when the feeds source is on. Audited, with an event.
+// domain.MaxFeedsPerInstrument per share; instrument 0 adds a news feed for all shares
+// (R117), at most domain.MaxMarketFeeds, whose items are market-wide notes. It is read
+// GET-only as a feed, only on its host, when the feeds source is on. Audited, with an event.
 func (s *Service) AddKnowledgeFeed(ctx context.Context, p Principal, instrument domain.InstrumentID, rawURL string) (FeedView, error) {
 	if err := s.sourcesAdmin(p, true); err != nil {
 		return FeedView{}, err
@@ -275,37 +283,44 @@ func (s *Service) AddKnowledgeFeed(ctx context.Context, p Principal, instrument 
 	if err != nil {
 		return FeedView{}, err
 	}
-	if instrument <= 0 {
-		return FeedView{}, domain.Invalid("instrumentId", "a share is required")
+	if instrument < 0 {
+		return FeedView{}, domain.Invalid("instrumentId", "a share, or 0 for all shares")
 	}
 	// A fixed source's site is read only through its own endpoints and switch (D80): a feed
 	// anywhere on its domain would bypass both.
 	if domain.FixedSourceDomain(noteHost(u)) {
 		return FeedView{}, domain.Invalid("url", "this host is on a fixed public source's domain: switch that source on instead")
 	}
-	in, _, err := s.d.Store.Instruments().Get(ctx, instrument)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return FeedView{}, domain.Invalid("instrumentId", "the share is not known: add it to a watchlist first")
-	case err != nil:
-		return FeedView{}, fmt.Errorf("app.AddKnowledgeFeed: %w", err)
+	label, limit, symbol := allSharesLabel, domain.MaxMarketFeeds, ""
+	if instrument > 0 {
+		in, _, err := s.d.Store.Instruments().Get(ctx, instrument)
+		switch {
+		case errors.Is(err, domain.ErrNotFound):
+			return FeedView{}, domain.Invalid("instrumentId", "the share is not known: add it to a watchlist first")
+		case err != nil:
+			return FeedView{}, fmt.Errorf("app.AddKnowledgeFeed: %w", err)
+		}
+		label, limit, symbol = in.Symbol, domain.MaxFeedsPerInstrument, in.Symbol
 	}
 	k := s.d.Store.Knowledge()
 	fs, err := k.Feeds(ctx)
 	if err != nil {
 		return FeedView{}, fmt.Errorf("app.AddKnowledgeFeed: %w", err)
 	}
-	if n := len(slices.DeleteFunc(fs, func(f domain.KnowledgeFeed) bool { return f.Instrument != instrument })); n >= domain.MaxFeedsPerInstrument {
-		return FeedView{}, domain.Invalid("url", fmt.Sprintf("a share has at most %d feeds", domain.MaxFeedsPerInstrument))
+	if n := len(slices.DeleteFunc(fs, func(f domain.KnowledgeFeed) bool { return f.Instrument != instrument })); n >= limit {
+		if instrument == 0 {
+			return FeedView{}, domain.Invalid("url", fmt.Sprintf("at most %d feeds for all shares", limit))
+		}
+		return FeedView{}, domain.Invalid("url", fmt.Sprintf("a share has at most %d feeds", limit))
 	}
 	f := domain.KnowledgeFeed{ID: s.d.Random.ID(), Instrument: instrument, URL: u, AddedBy: p.UserID, AddedAt: s.d.Clock.Now().UTC().Truncate(time.Microsecond), Enabled: true}
 	if err := k.AddFeed(ctx, f); err != nil {
 		return FeedView{}, fmt.Errorf("app.AddKnowledgeFeed: %w", err)
 	}
-	s.audit(ctx, p, "knowledge.feed_added", f.ID, fmt.Sprintf("%s: %s", in.Symbol, u))
-	s.emit(ctx, p.Username, "knowledge.feed_added", domain.SeverityInfo, "IR feed added for "+in.Symbol,
+	s.audit(ctx, p, "knowledge.feed_added", f.ID, fmt.Sprintf("%s: %s", label, u))
+	s.emit(ctx, p.Username, "knowledge.feed_added", domain.SeverityInfo, "Feed added for "+label,
 		"Host "+noteHost(u)+". It is read as a feed only, on its own host, while no watched market is in session.")
-	return FeedView{KnowledgeFeed: f, Symbol: in.Symbol, AddedByName: p.Username}, nil
+	return FeedView{KnowledgeFeed: f, Symbol: symbol, AddedByName: p.Username}, nil
 }
 
 // DeleteKnowledgeFeed removes an IR feed (admin, web session); its notes are kept until
@@ -329,8 +344,11 @@ func (s *Service) DeleteKnowledgeFeed(ctx context.Context, p Principal, id strin
 	if err := k.DeleteFeed(ctx, id); err != nil {
 		return fmt.Errorf("app.DeleteKnowledgeFeed: %w", err)
 	}
-	sym := s.symbols(ctx)(fs[i].Instrument)
+	sym := allSharesLabel
+	if fs[i].Instrument > 0 {
+		sym = s.symbols(ctx)(fs[i].Instrument)
+	}
 	s.audit(ctx, p, "knowledge.feed_removed", id, fmt.Sprintf("%s: %s", sym, fs[i].URL))
-	s.emit(ctx, p.Username, "knowledge.feed_removed", domain.SeverityInfo, "IR feed removed for "+sym, "Host "+noteHost(fs[i].URL)+".")
+	s.emit(ctx, p.Username, "knowledge.feed_removed", domain.SeverityInfo, "Feed removed for "+sym, "Host "+noteHost(fs[i].URL)+".")
 	return nil
 }

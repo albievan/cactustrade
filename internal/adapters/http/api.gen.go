@@ -3660,21 +3660,26 @@ type KnowledgeFeed struct {
 	AddedAt time.Time `json:"addedAt"`
 
 	// AddedBy a username
-	AddedBy      string `json:"addedBy"`
-	Enabled      bool   `json:"enabled"`
-	Host         string `json:"host"`
-	Id           string `json:"id"`
+	AddedBy string `json:"addedBy"`
+	Enabled bool   `json:"enabled"`
+	Host    string `json:"host"`
+	Id      string `json:"id"`
+
+	// InstrumentId 0 = a feed for all shares
 	InstrumentId int64  `json:"instrumentId"`
 	LastError    string `json:"lastError"`
 
 	// LastFetch absent = never read
 	LastFetch *time.Time `json:"lastFetch,omitempty"`
-	Symbol    string     `json:"symbol"`
-	Url       string     `json:"url"`
+
+	// Symbol empty for a feed for all shares
+	Symbol string `json:"symbol"`
+	Url    string `json:"url"`
 }
 
 // KnowledgeFeedRequest defines model for KnowledgeFeedRequest.
 type KnowledgeFeedRequest struct {
+	// InstrumentId the share; 0 = a news feed for all shares (market-wide notes)
 	InstrumentId int64 `json:"instrumentId"`
 
 	// Url https RSS or Atom address

@@ -196,6 +196,11 @@ export function SourcesAdmin() {
   );
 }
 
+// feedShare names what a feed is for: one share, or all shares (instrument 0, R117).
+function feedShare(f: KnowledgeFeed): string {
+  return f.instrumentId === 0 ? "All shares" : f.symbol || String(f.instrumentId);
+}
+
 function Feeds() {
   const [feeds, setFeeds] = useState<KnowledgeFeed[] | null>(null);
   const [shares, setShares] = useState<WatchItem[]>([]);
@@ -239,27 +244,29 @@ function Feeds() {
   }
   return (
     <div className="mt-4">
-      <h3 className="h6">Company IR feeds</h3>
+      <h3 className="h6">News and IR feeds</h3>
       <p className="small text-secondary">
-        An https RSS or Atom address per share (at most 5), on the public internet. It is read as a feed only, never as a web
-        page, and only on its own host; the feeds source above must be on.
+        An https RSS or Atom address on the public internet: for <strong>all shares</strong> (market news, at most 20; the
+        reviewer sees at most 2 of their newest items per trade) or for one share (its IR feed, at most 5). It is read as a feed
+        only, never as a web page, and only on its own host; the feeds source above must be on. A web page address, such as a
+        quote page, is not a feed and is refused when it is read.
       </p>
       <ProblemAlert error={error} />
       {feeds !== null && feeds.length === 0 && <p className="text-secondary small">No feeds yet.</p>}
       {feeds !== null && feeds.length > 0 && (
         <div className="table-responsive">
-          <table className="table table-sm" aria-label="IR feeds">
+          <table className="table table-sm" aria-label="News and IR feeds">
             <thead><tr><th>Share</th><th>Address</th><th>Added</th><th>Last read</th><th /></tr></thead>
             <tbody>
               {feeds.map((f) => (
                 <tr key={f.id}>
-                  <td>{f.symbol || f.instrumentId}</td>
+                  <td>{feedShare(f)}</td>
                   <td className="small text-break"><code>{f.url}</code></td>
                   <td className="small">{f.addedBy} · {new Date(f.addedAt).toLocaleDateString()}</td>
                   <td className="small">{when(f.lastFetch)}{f.lastError && <div className="text-danger">{f.lastError}</div>}</td>
                   <td className="text-end">
                     <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => void remove(f.id)}
-                      aria-label={"Remove the feed of " + (f.symbol || f.instrumentId)}>Remove</button>
+                      aria-label={"Remove the feed of " + feedShare(f)}>Remove</button>
                   </td>
                 </tr>
               ))}
@@ -269,10 +276,13 @@ function Feeds() {
       )}
       <div className="row g-2 align-items-end" style={{ maxWidth: 720 }}>
         <div className="col-sm-4">
-          <label className="form-label small" htmlFor="feed-share">Share (current account's watchlist)</label>
+          <label className="form-label small" htmlFor="feed-share">For</label>
           <select id="feed-share" className="form-select form-select-sm" value={instrument} onChange={(e) => setInstrument(e.target.value)}>
             <option value="">Choose…</option>
+            <option value="0">All shares (market news)</option>
+            <optgroup label="One share (current account's watchlist)">
             {shares.map((w) => <option key={w.instrument.instrumentId} value={w.instrument.instrumentId}>{w.instrument.symbol}</option>)}
+            </optgroup>
           </select>
         </div>
         <div className="col-sm-6">

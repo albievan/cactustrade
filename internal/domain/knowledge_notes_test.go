@@ -223,7 +223,7 @@ func TestKnowledgeFeedValidate(t *testing.T) {
 	}
 	for name, mod := range map[string]func(*KnowledgeFeed){
 		"id":         func(f *KnowledgeFeed) { f.ID = "" },
-		"instrument": func(f *KnowledgeFeed) { f.Instrument = 0 },
+		"instrument": func(f *KnowledgeFeed) { f.Instrument = -1 }, // 0 = all shares (R117)
 		"time":       func(f *KnowledgeFeed) { f.AddedAt = time.Time{} },
 		"url":        func(f *KnowledgeFeed) { f.URL = "https://10.0.0.1/rss" },
 		"not norm":   func(f *KnowledgeFeed) { f.URL = "https://IR.example.com/rss" },

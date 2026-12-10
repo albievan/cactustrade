@@ -5814,8 +5814,12 @@ export interface components {
         };
         KnowledgeFeed: {
             id: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 0 = a feed for all shares
+             */
             instrumentId: number;
+            /** @description empty for a feed for all shares */
             symbol: string;
             url: string;
             host: string;
@@ -5832,7 +5836,10 @@ export interface components {
             lastError: string;
         };
         KnowledgeFeedRequest: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description the share; 0 = a news feed for all shares (market-wide notes)
+             */
             instrumentId: number;
             /** @description https RSS or Atom address */
             url: string;

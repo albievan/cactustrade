@@ -379,3 +379,22 @@ func TestFetchKnowledgeFedOnByDefault(t *testing.T) {
 		}
 	}
 }
+
+// TestFetchKnowledgeFeedForAllShares (R117): a feed for all shares is read like a share's,
+// and its items are stored as market-wide feed notes: never an event release.
+func TestFetchKnowledgeFeedForAllShares(t *testing.T) {
+	f := newFetchEnv(t)
+	f.sources(t, "", domain.SourceFeeds)
+	// the fake serves its items at the IR address; here that address is a feed for all shares
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, "https://ir.example.com/rss"); err != nil {
+		t.Fatal(err)
+	}
+	r := f.fetch(t)
+	if len(r.Errors) != 0 || r.Feeds != 1 || r.Added[domain.SourceFeeds] != 1 {
+		t.Fatalf("fetch %+v", r)
+	}
+	ns := f.notes(t)
+	if len(ns) != 1 || ns[0].Instrument != 0 || ns[0].Kind != domain.NoteFeedItem || ns[0].IsEventRelease() {
+		t.Fatalf("notes %+v", ns)
+	}
+}

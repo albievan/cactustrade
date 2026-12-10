@@ -23,6 +23,10 @@ const (
 const (
 	// MaxReviewNotes is the most notes the reviewer sees for one trade.
 	MaxReviewNotes = 5
+	// MaxReviewMarketFeedNotes is the most of those that may be items of a feed for all
+	// shares (R117), so a busy news feed never pushes out the share's own notes or the
+	// market-wide releases.
+	MaxReviewMarketFeedNotes = 2
 	// ReviewNotesDays is how far back a note may have been published to be shown.
 	ReviewNotesDays = 7
 	// MaxNoteSummary bounds an AI summary (bytes of clean text).

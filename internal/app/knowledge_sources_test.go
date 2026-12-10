@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -159,7 +160,7 @@ func TestKnowledgeFeedsAdmin(t *testing.T) {
 		"private":      {instNYSE, "https://192.168.1.10/rss", domain.ErrInvalid},
 		"metadata":     {instNYSE, "https://169.254.169.254/latest", domain.ErrInvalid},
 		"loopback":     {instNYSE, "https://localhost/rss", domain.ErrInvalid},
-		"no share":     {0, "https://ir.example.com/x", domain.ErrInvalid},
+		"negative":     {-1, "https://ir.example.com/x", domain.ErrInvalid},
 		"unknown":      {9_999, "https://ir.example.com/x", domain.ErrInvalid},
 		"twice":        {instNYSE, "https://ir.example.com/rss", domain.ErrConflict},
 		"javascript":   {instNYSE, "javascript:alert(1)", domain.ErrInvalid},
@@ -218,5 +219,53 @@ func TestKnowledgeFeedsAdmin(t *testing.T) {
 	}
 	if err := f.svc.DeleteKnowledgeFeed(f.ctx, f.admin, "x"); err == nil {
 		t.Fatal("a failing store deleted")
+	}
+}
+
+// TestKnowledgeFeedsForAllShares (R117): instrument 0 is a news feed for every share, with
+// its own bound (domain.MaxMarketFeeds), no symbol, and "all shares" in the audit and events.
+func TestKnowledgeFeedsForAllShares(t *testing.T) {
+	f := newFetchEnv(t)
+	fv, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, "https://news.example.com/rss")
+	if err != nil || fv.Instrument != 0 || fv.Symbol != "" || fv.URL != "https://news.example.com/rss" {
+		t.Fatalf("add = %+v %v", fv, err)
+	}
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, "https://news.example.com/rss"); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("twice: %v", err)
+	}
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, "https://www.federalreserve.gov/feeds/press_all.xml"); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("a fixed source's host: %v", err)
+	}
+	// a share's own feeds do not count against the feeds for all shares, nor the other way
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, instNYSE, "https://ir.example.com/rss"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range domain.MaxMarketFeeds - 1 {
+		if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, fmt.Sprintf("https://news.example.com/rss%d", i)); err != nil {
+			t.Fatalf("feed %d: %v", i, err)
+		}
+	}
+	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, 0, "https://news.example.com/one-too-many"); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("one too many: %v", err)
+	}
+	fs, err := f.svc.KnowledgeFeeds(f.ctx, f.admin)
+	if err != nil || len(fs) != domain.MaxMarketFeeds+1 {
+		t.Fatalf("feeds %d %v", len(fs), err)
+	}
+	for _, x := range fs {
+		if (x.Instrument == 0) != (x.Symbol == "") {
+			t.Fatalf("feed %+v", x)
+		}
+	}
+	if err := f.svc.DeleteKnowledgeFeed(f.ctx, f.admin, fv.ID); err != nil {
+		t.Fatal(err)
+	}
+	var added, removed bool
+	for _, e := range f.store.AuditEntries() {
+		added = added || (e.Action == "knowledge.feed_added" && e.Details == "all shares: https://news.example.com/rss")
+		removed = removed || (e.Action == "knowledge.feed_removed" && e.Details == "all shares: https://news.example.com/rss")
+	}
+	if !added || !removed {
+		t.Fatalf("audit added %v removed %v", added, removed)
 	}
 }

@@ -6231,8 +6231,8 @@ components:
       required: [id, instrumentId, symbol, url, host, addedBy, addedAt, enabled, lastError]
       properties:
         id: { type: string }
-        instrumentId: { type: integer, format: int64 }
-        symbol: { type: string }
+        instrumentId: { type: integer, format: int64, description: "0 = a feed for all shares" }
+        symbol: { type: string, description: "empty for a feed for all shares" }
         url: { type: string }
         host: { type: string }
         addedBy: { type: string, description: "a username" }
@@ -6244,7 +6244,7 @@ components:
       type: object
       required: [instrumentId, url]
       properties:
-        instrumentId: { type: integer, format: int64, minimum: 1 }
+        instrumentId: { type: integer, format: int64, minimum: 0, description: "the share; 0 = a news feed for all shares (market-wide notes)" }
         url: { type: string, maxLength: 2048, description: "https RSS or Atom address" }
     DeleteAccountRequest:
       type: object

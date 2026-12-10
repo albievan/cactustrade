@@ -78,20 +78,26 @@ func (s *Service) buildReviewContext(ctx context.Context, lt learnTick, in domai
 
 // reviewNotes reads the newest notes of the share and the market-wide ones published in the
 // last domain.ReviewNotesDays days (not later than now), at most domain.MaxReviewNotes in all,
-// newest first.
+// newest first. Of the market-wide ones, items of the feeds for all shares (R117) take at most
+// domain.MaxReviewMarketFeedNotes: a busy news feed never crowds out the rest.
 func (s *Service) reviewNotes(ctx context.Context, id domain.InstrumentID) ([]domain.KnowledgeNote, error) {
 	now := s.d.Clock.Now().UTC()
 	from := now.Add(-domain.ReviewNotesDays * 24 * time.Hour)
+	market := domain.InstrumentID(0)
+	queries := []ports.NoteFilter{
+		{Instrument: &market, From: from, To: now, Kinds: []domain.NoteKind{domain.NoteRelease, domain.NoteFiling}, Limit: domain.MaxReviewNotes},
+		{Instrument: &market, From: from, To: now, Kinds: []domain.NoteKind{domain.NoteFeedItem}, Limit: domain.MaxReviewMarketFeedNotes},
+	}
+	if id != 0 {
+		queries = append(queries, ports.NoteFilter{Instrument: &id, From: from, To: now, Limit: domain.MaxReviewNotes})
+	}
 	var out []domain.KnowledgeNote
-	for _, inst := range []domain.InstrumentID{id, 0} {
-		ns, err := s.d.Store.Knowledge().Notes(ctx, ports.NoteFilter{Instrument: &inst, From: from, To: now, Limit: domain.MaxReviewNotes})
+	for _, q := range queries {
+		ns, err := s.d.Store.Knowledge().Notes(ctx, q)
 		if err != nil {
 			return nil, fmt.Errorf("reading the notes for the reviewer: %w", err)
 		}
 		out = append(out, ns...)
-		if id == 0 {
-			break
-		}
 	}
 	slices.SortFunc(out, func(a, b domain.KnowledgeNote) int {
 		return cmp.Or(b.PublishedAt.Compare(a.PublishedAt), strings.Compare(b.ID, a.ID))

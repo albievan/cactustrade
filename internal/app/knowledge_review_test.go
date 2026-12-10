@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -193,6 +194,31 @@ func TestReviewContext(t *testing.T) {
 	rc, err := fresh.svc.reviewContext(fresh.ctx, fresh.svc.readLearning(fresh.ctx, fresh.a.ID), in, c)
 	if err != nil || !rc.Empty() || domain.RenderReviewContext(rc) != "" {
 		t.Fatalf("empty context %+v %v", rc, err)
+	}
+}
+
+// TestReviewNotesMarketFeedCap (R117): items of the feeds for all shares take at most
+// domain.MaxReviewMarketFeedNotes of the reviewer's notes, however many and new they are.
+func TestReviewNotesMarketFeedCap(t *testing.T) {
+	ae := learnAgent(t, domain.LearnApply, recShrink)
+	now := ae.clock.Now()
+	for i := range 6 {
+		ae.noteWith(t, fmt.Sprintf("news%d", i), domain.NoteFeedItem, 0, now.Add(-time.Duration(i+1)*time.Minute), "news", "")
+	}
+	ae.noteWith(t, "mw", domain.NoteRelease, 0, now.Add(-90*time.Minute), "market note", "", domain.CodeMonetary)
+	ae.noteWith(t, "s1", domain.NoteFeedItem, instNYSE, now.Add(-time.Hour), "share note", "")
+	ae.noteWith(t, "s2", domain.NoteFeedItem, instNYSE, now.Add(-2*time.Hour), "share note", "")
+	in := domain.Instrument{ID: instNYSE, Symbol: "AAPL", Market: domain.MarketNYSE}
+	rc, err := ae.svc.reviewContext(ae.ctx, ae.svc.readLearning(ae.ctx, ae.a.ID), in, *longCand(instNYSE))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, n := range rc.Notes {
+		titles = append(titles, n.Title)
+	}
+	if got := strings.Join(titles, ","); got != "news,news,share note,market note,share note" || !rc.Notes[0].MarketWide {
+		t.Fatalf("notes %s", got)
 	}
 }
 

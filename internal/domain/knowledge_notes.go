@@ -77,6 +77,8 @@ const (
 	MaxSourceContact = 200
 	// MaxFeedsPerInstrument bounds the IR feeds of one share.
 	MaxFeedsPerInstrument = 5
+	// MaxMarketFeeds bounds the feeds for all shares (R117: instrument 0, market-wide news).
+	MaxMarketFeeds = 20
 	// MaxFeedError bounds a feed's or source's stored last error.
 	MaxFeedError = 300
 )
@@ -299,7 +301,8 @@ func FilingTitle(form string, items []string) string {
 	return CleanNoteText(form+": "+strings.Join(parts, ", "), MaxNoteTitle)
 }
 
-// KnowledgeFeed is a company IR feed (RSS or Atom) an admin added for a share (D80).
+// KnowledgeFeed is a company IR feed (RSS or Atom) an admin added for a share (D80), or a
+// news feed for all shares (R117: Instrument 0; its items are market-wide notes).
 type KnowledgeFeed struct {
 	ID         string
 	Instrument InstrumentID
@@ -316,8 +319,8 @@ func (f KnowledgeFeed) Validate() error {
 	switch {
 	case f.ID == "" || len(f.ID) > 64:
 		return Invalid("id", "1 to 64 bytes")
-	case f.Instrument <= 0:
-		return Invalid("instrumentId", "a share is required")
+	case f.Instrument < 0:
+		return Invalid("instrumentId", "a share, or 0 for all shares")
 	case f.AddedAt.IsZero():
 		return Invalid("addedAt", "is required")
 	}
@@ -537,7 +540,7 @@ func SourceLabel(src NoteSource) string {
 	case SourceBLS:
 		return "BLS release schedule (CPI and the Employment Situation)"
 	case SourceFeeds:
-		return "Company IR feeds (RSS or Atom) added by an admin per share"
+		return "News and IR feeds (RSS or Atom) added by an admin, for all shares or one share"
 	}
 	return string(src)
 }
