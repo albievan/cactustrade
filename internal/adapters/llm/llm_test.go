@@ -148,7 +148,8 @@ func TestOpenAICompatible(t *testing.T) {
 	if call.Prompt == "" || call.Provider != "openai" || call.Model != "m1" || call.Error != "" || strings.Contains(call.Prompt+call.Response, "sk-test") {
 		t.Fatalf("trace = %+v", call)
 	}
-	if auth != "Bearer sk-test" || got["model"] != "m1" || got["response_format"].(map[string]any)["type"] != "json_object" {
+	if auth != "Bearer sk-test" || got["model"] != "m1" || got["response_format"].(map[string]any)["type"] != "json_object" ||
+		got["max_tokens"] != float64(reviewMaxTokens) { // R116: unbounded, OpenRouter reserves 131k tokens of credit
 		t.Fatalf("request auth %q body %v", auth, got)
 	}
 	msgs := got["messages"].([]any)

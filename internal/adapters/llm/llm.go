@@ -289,7 +289,7 @@ func (r *recorder) into(call *domain.LLMCall) {
 func (c *Client) reviewAnthropic(ctx context.Context, cfg domain.LLMConfig, apiKey, system, prompt string, call *domain.LLMCall) (domain.Verdict, error) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     call.Model,
-		MaxTokens: 16000,
+		MaxTokens: reviewMaxTokens,
 		System:    []anthropic.BetaTextBlockParam{{Text: system}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(prompt))},
 		OutputConfig: anthropic.BetaOutputConfigParam{
@@ -399,12 +399,20 @@ func (c *Client) doOnce(ctx context.Context, method, url, apiKey string, body []
 	return data, resp.StatusCode, nil
 }
 
-// chatRequest is the whole request: system and user message and JSON mode. There is
-// deliberately no tools, tool_choice or functions field (CLAUDE.md §2.5).
+// reviewMaxTokens bounds a review's answer on every provider (R116). A verdict is a short
+// JSON object, but a reasoning model counts its thinking as output (DeepSeek used up to
+// 9.4k). Without a bound OpenRouter reserves credit for the model's whole output window
+// (131k) and refuses every review with HTTP 402 once the credit left is below that, though
+// a review would cost a fraction of it. A cut-off answer is not a verdict: rejected.
+const reviewMaxTokens = 16000
+
+// chatRequest is the whole request: system and user message, JSON mode and the answer's
+// bound. There is deliberately no tools, tool_choice or functions field (CLAUDE.md §2.5).
 type chatRequest struct {
 	Model          string            `json:"model"`
 	Messages       []chatMessage     `json:"messages"`
 	ResponseFormat map[string]string `json:"response_format"`
+	MaxTokens      int               `json:"max_tokens"`
 }
 
 type chatMessage struct {
@@ -431,6 +439,7 @@ func (c *Client) reviewOpenAI(ctx context.Context, cfg domain.LLMConfig, apiKey,
 		Model:          cfg.Model,
 		Messages:       []chatMessage{{Role: "system", Content: system}, {Role: "user", Content: prompt}},
 		ResponseFormat: map[string]string{"type": "json_object"},
+		MaxTokens:      reviewMaxTokens,
 	})
 	if err != nil {
 		return domain.Verdict{}, fmt.Errorf("llm %s: %w", cfg.Provider, err)
