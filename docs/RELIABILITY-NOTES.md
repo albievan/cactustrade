@@ -1003,6 +1003,13 @@ Rules for this work (CLAUDE.md applies in full):
   cleanly, recurring candidates unchanged, nothing fixed or deployed. Waiting for the owner:
   candidates 6 and 11 and the watcher's two tokens.
 
+### 2026-12-10 22:49 UTC — hourly pass
+- Quiet: the app is 0.32.0 (build 370), up since 21:50 (deployed after the 21:49 pass), healthy,
+  trading check exit 0 (not trading, 3 accounts), 3 accounts reconciled, no ERROR lines, no orders.
+  Only the start-up REAL_TRADING=on warning, one T212 rate-limit hit at start (candidate 1) and two
+  1 s eToro stream drops (22:11, 22:48). App backup 22:00 fine. Nothing to fix or deploy. Next
+  6-hour summary due after 03:49.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
