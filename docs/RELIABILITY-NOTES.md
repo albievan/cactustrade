@@ -39,6 +39,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-09 15:39 | 09:37–15:39: 0.30.0 healthy, live/demo/T212 agents in LSE, no orders, no ERRORs; candle rate limits (candidate 12) from the US open; nothing fixed or deployed |
 
 | 2026-12-09 21:41 | 15:39–21:41: 0.31.0 healthy (owner's deploy 18:29), live/demo/T212 agents in NYSE, no orders, no ERRORs; rate limits handled; nothing fixed or deployed |
+| 2026-12-10 03:43 | 21:41–03:43: 0.31.0 healthy, live and demo agents in the ASX session, no orders or ERRORs, one stream drop; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -849,6 +850,16 @@ Rules for this work (CLAUDE.md applies in full):
   "unexpected EOF" at the same moment (same dropped connection, as on 12-07 and 12-08). Scanner,
   history sync, learning hub and app backup 02:00 fine. Nothing changed. Next 6-hour summary due
   after 03:41.
+
+### 2026-12-10 03:43 UTC — hourly pass and 6-hour summary
+- Quiet: 0.31.0 healthy for 9 h, no ERROR lines, no orders, no 404s, no rate limits. Trading check
+  exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); no deploy
+  needed (nothing waiting). Only WARNs: real and demo portfolio reads "unexpected EOF" together at 03:38
+  (one dropped connection, as before). Scanner, history sync, learning hub and app backup 03:00 fine.
+  Nothing changed.
+- Summary 21:41–03:43 (full text in `.watcher/summaries/20261210T034300Z.md`): 0.31.0 healthy, live
+  and demo agents in the ASX session, no orders or ERRORs, one 1 s stream drop at 22:54; nothing fixed
+  or deployed. Waiting for the owner: candidates 6 and 11 and the watcher's two tokens.
 
 ## Waiting for the owner
 
