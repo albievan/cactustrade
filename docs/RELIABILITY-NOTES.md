@@ -42,6 +42,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-10 03:43 | 21:41–03:43: 0.31.0 healthy, live and demo agents in the ASX session, no orders or ERRORs, one stream drop; nothing fixed or deployed |
 | 2026-12-10 09:45 | 03:43–09:45: 0.31.0 healthy, agents in ASX then LSE, no orders or ERRORs, one 1 s stream drop; nothing fixed or deployed |
 | 2026-12-10 15:47 | 09:45–15:47: 0.31.0 healthy, agents in LSE, no orders or ERRORs; candle rate limits (candidate 12) from the US open, handled; nothing fixed or deployed |
+| 2026-12-10 21:49 | 15:47–21:49: 0.31.0 healthy, live/demo/T212 agents in NYSE, orders filled in 1–2 s, no ERRORs in the last 70 min; candidates 7–10 and 12 recurring (order flow, left alone); 0.32.0 waits for an exit-0 trading check; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -989,6 +990,18 @@ Rules for this work (CLAUDE.md applies in full):
   closed). Candidate 7: demo `order_lookup` 404 at 20:28 and 20:33. T212 order 404 at 20:00 and 20:05
   (candidate 8). App backup 20:00 fine. Nothing changed (order flow). Next 6-hour summary due after
   21:47.
+
+### 2026-12-10 21:49 UTC — hourly pass and 6-hour summary
+- 0.31.0 still running (healthy, up 27 h), no ERROR lines. Trading check exit 3 (eToro Test demo:
+  the crypto agent is running and the crypto session is open until 22:00 UTC); no deploy (0.32.0
+  waits for an exit-0 pass or the owner's deploy). Demo open orders 20:40 and 20:42 filled in
+  1–2 s; four real closes at 20:50 (REAL-MONEY audit warns). Demo `close_order_info` 404 x3 at 20:55
+  with two "supervisor pass had errors" (candidate 9); T212 order 404 x3 at 20:55–20:56 (candidate 8);
+  candle rate limits (retry 33–42 s, candidate 12); one 1 s stream drop at 21:01. App backup 21:00
+  fine. Nothing changed (order flow).
+- Summary 15:47–21:49 (full text in `.watcher/summaries/20261210T214909Z.md`): NYSE session traded
+  cleanly, recurring candidates unchanged, nothing fixed or deployed. Waiting for the owner:
+  candidates 6 and 11 and the watcher's two tokens.
 
 ## Waiting for the owner
 
