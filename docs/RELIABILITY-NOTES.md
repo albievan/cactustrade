@@ -1210,3 +1210,10 @@ Rules for this work (CLAUDE.md applies in full):
   (18:24–18:54, two with a candle request timeout); candidate 12 rate limits steady and handled;
   TLS noise (candidate 2). App backup 18:00 fine. Nothing changed (order flow). Next 6-hour
   summary due after 21:55.
+
+### 2026-12-11 19:5x UTC — hourly pass
+- 0.32.0 healthy (up 22 h), no ERRORs. Trading check exit 3 (live 5 open positions, demo 12, T212 1
+  order in flight; NYSE open until 21:00 UTC); nothing waiting to deploy. One real-account audit warn
+  at 19:08 with two "eToro refused a request" (19:08, 19:21). Candidate 10 every 5 min (18:54–19:24+),
+  candidate 12 rate limits steady and handled, TLS noise at 19:05 (candidate 2). App backup 19:00
+  fine. Nothing changed (order flow). Next 6-hour summary due after 21:55.
