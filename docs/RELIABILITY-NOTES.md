@@ -1237,3 +1237,6 @@ Rules for this work (CLAUDE.md applies in full):
   traded, candidates 7–10 and 12 recurring (order flow, left alone); nothing fixed or deployed.
   Waiting for the owner: candidates 6, 11, 15, the watcher's two tokens, and a manual start of the
   live agent if wanted.
+
+### 2026-12-11 23:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up ~1 h since the 22:15 restart), no ERRORs, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. Only the start-up REAL_TRADING=on warning and TLS handshake noise at 22:16 (candidate 2). App backup 23:00 fine. Nothing changed. Next 6-hour summary due after 04:15.
