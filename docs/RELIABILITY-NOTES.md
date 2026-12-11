@@ -1217,3 +1217,11 @@ Rules for this work (CLAUDE.md applies in full):
   at 19:08 with two "eToro refused a request" (19:08, 19:21). Candidate 10 every 5 min (18:54–19:24+),
   candidate 12 rate limits steady and handled, TLS noise at 19:05 (candidate 2). App backup 19:00
   fine. Nothing changed (order flow). Next 6-hour summary due after 21:55.
+
+### 2026-12-11 20:5x UTC — hourly pass
+- 0.32.0 healthy (up 23 h), no ERRORs, 99 WARNs in 70 min. Trading check exit 3 (live 1 open
+  position, demo 5, T212 agent running; NYSE open until 21:00 UTC); nothing waiting to deploy. Real
+  and demo orders in the window with a few "eToro refused a request" and "supervisor pass had errors"
+  (candidates 7, 9, 11 family), two "Trading 212 refused a request" (candidate 8), one mail sent.
+  Candidate 10 three times, candidate 12 rate limits steady and handled. App backup 20:00 fine.
+  Nothing changed (order flow). Next 6-hour summary due after 21:55.
