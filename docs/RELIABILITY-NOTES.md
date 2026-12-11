@@ -45,6 +45,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-10 21:49 | 15:47–21:49: 0.31.0 healthy, live/demo/T212 agents in NYSE, orders filled in 1–2 s, no ERRORs in the last 70 min; candidates 7–10 and 12 recurring (order flow, left alone); 0.32.0 waits for an exit-0 trading check; nothing fixed or deployed |
 | 2026-12-11 03:51 | 21:49–03:51: 0.32.0 healthy (deployed 21:50), live/demo agents in ASX, real opens filled in 1–2 s apart from one min-pip rejection (candidate 11); one non-conforming-fill close (candidate 15); about 15 demo crypto opens refused by eToro from 02:10 (candidate 6); nothing fixed or deployed |
 | 2026-12-11 09:54 | 03:51–09:54: 0.32.0 healthy, live/demo/T212 agents in ASX then LSE, no ERRORs; demo crypto opens still refused by eToro (candidate 6, last 09:45 and 09:50), nothing opened; nothing fixed or deployed |
+| 2026-12-11 15:55 | 09:54–15:55: 0.32.0 healthy, agents in LSE then the NYSE open, no ERRORs, real opens filled in 1–2 s; candidates 6, 7, 10, 12 recurring (order flow, left alone); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1177,3 +1178,13 @@ Rules for this work (CLAUDE.md applies in full):
 | 14 | 2026-12-10 | A search the browser abandons (context canceled) is logged at ERROR (`request failed`, /api/v1/instruments/search, 19:11) and its REST quote fallback at WARN: a client cancel is not a server fault, log it at info/debug | to look at |
 | 15 | 2026-12-11 | A demo open (00:10) filled at 4.24 with the stop at 4.26 on the wrong side, so it was closed at once ("non-conforming fill"). The guard is right; check whether the stop is placed from the quote at sizing time and re-validate it against the latest price just before sending, so fewer entries are opened and closed within seconds (same family as candidate 11). Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
+
+### 2026-12-11 15:55 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 18 h), no ERRORs. Trading check exit 3 (live 7 open positions, demo 10, T212 1
+  order in flight; NYSE open until 21:00 UTC); nothing waiting to deploy. One real open 14:47 (audit
+  warn, filled). Candidate 10 steady, every 5 min (live 14:49–15:44, demo 14:49, 15:04, 15:29–15:54):
+  tick cancelled, treated as stopped, fails closed. Candidate 12 rate limits continue, handled. Demo
+  `order_lookup` 404s 15:00–15:08 (candidate 7). App backup 15:00 fine. Nothing changed (order flow).
+- Summary 09:54–15:55 (full text in `.watcher/summaries/20261211T155550Z.md`): no ERRORs, agents
+  traded LSE and the US open; nothing fixed or deployed. Waiting for the owner: candidates 6, 11, 15
+  and the watcher's two tokens.
