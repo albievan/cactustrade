@@ -44,6 +44,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-10 15:47 | 09:45–15:47: 0.31.0 healthy, agents in LSE, no orders or ERRORs; candle rate limits (candidate 12) from the US open, handled; nothing fixed or deployed |
 | 2026-12-10 21:49 | 15:47–21:49: 0.31.0 healthy, live/demo/T212 agents in NYSE, orders filled in 1–2 s, no ERRORs in the last 70 min; candidates 7–10 and 12 recurring (order flow, left alone); 0.32.0 waits for an exit-0 trading check; nothing fixed or deployed |
 | 2026-12-11 03:51 | 21:49–03:51: 0.32.0 healthy (deployed 21:50), live/demo agents in ASX, real opens filled in 1–2 s apart from one min-pip rejection (candidate 11); one non-conforming-fill close (candidate 15); about 15 demo crypto opens refused by eToro from 02:10 (candidate 6); nothing fixed or deployed |
+| 2026-12-11 09:54 | 03:51–09:54: 0.32.0 healthy, live/demo/T212 agents in ASX then LSE, no ERRORs; demo crypto opens still refused by eToro (candidate 6, last 09:45 and 09:50), nothing opened; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1096,6 +1097,17 @@ Rules for this work (CLAUDE.md applies in full):
   none after 08:05, nothing opened, no money moved (waiting for the owner). Demo `order_lookup` 404 at
   07:45, 07:50 and 08:00 (candidate 7). No real-account orders. Scanner, history sync, learning hub
   and app backup 08:00 fine. Nothing changed (order flow). Next 6-hour summary due after 09:51.
+
+### 2026-12-11 09:54 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 12 h), no WARN or ERROR lines in the last 70 min. Trading check exit 3 (eToro
+  Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing
+  waiting to deploy. **Candidate 6 again: two demo crypto opens (09:45, 09:50), each accepted then
+  rejected by eToro in about 1.5 s "disallowed for this instrument type(10:CRYPTO)", one mail each**;
+  nothing opened, no money moved (waiting for the owner). Scanner, history sync, learning hub, T212
+  list refresh and app backup 09:00 fine. Nothing changed (order flow).
+- Summary 03:51–09:54 (full text in `.watcher/summaries/20261211T095400Z.md`): agents ran through
+  ASX and LSE, no ERRORs, candidate 6 recurring on demo; nothing fixed or deployed. Waiting for the
+  owner: candidates 6, 11, 15 and the watcher's two tokens.
 
 ## Waiting for the owner
 
