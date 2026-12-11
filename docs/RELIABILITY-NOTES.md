@@ -1195,3 +1195,10 @@ Rules for this work (CLAUDE.md applies in full):
   Real opens around 15:51 (audit warn, filled). Candidate 10 recurring (15:49, 15:54 …), candidate
   12 rate limits steady and handled, `close_order_info` 404 x2 at 16:25 (candidate 9). App backup
   16:00 fine. Nothing changed (order flow). Next 6-hour summary due after 21:55.
+
+### 2026-12-11 17:5x UTC — hourly pass
+- 0.32.0 healthy (up 20 h), no ERRORs. Trading check exit 3 (live 6 open positions, demo 12, T212 1
+  order in flight; NYSE open until 21:00 UTC); nothing waiting to deploy. Two real-account audit
+  warns (orders), one "eToro refused a request", two REST quote fallback failures. Candidate 12
+  rate limits steady and handled; candidate 10 four times (tick errors twice); TLS noise (candidate
+  2). App backup 17:00 fine. Nothing changed (order flow). Next 6-hour summary due after 21:55.
