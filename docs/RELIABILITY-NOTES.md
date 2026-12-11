@@ -1027,6 +1027,14 @@ Rules for this work (CLAUDE.md applies in full):
   (candidate 9). One 1 s demo stream drop at 00:41. Scanner, history sync, learning hub, mail and app
   backup 00:00 fine. Nothing changed (order flow). Next 6-hour summary due after 03:49.
 
+### 2026-12-11 01:4x UTC — hourly pass
+- 0.32.0 healthy (up 4 h), no ERROR lines. Trading check exit 3 (eToro Live Account running with 2
+  open positions, eToro Test demo with 1; ASX open until 05:00 UTC); nothing waiting to deploy. One
+  demo open at 01:25 and two real opens (01:25, 01:45), all accepted and filled in 1–2 s (expected
+  REAL-MONEY audit warns). One demo `order_lookup` 404 at 01:25 (candidate 7), one 1 s demo stream
+  drop at 00:41. Scanner, history sync, learning hub and app backup 01:00 fine. Nothing changed.
+  Next 6-hour summary due after 03:49.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
