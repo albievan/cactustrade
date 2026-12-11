@@ -1088,6 +1088,15 @@ Rules for this work (CLAUDE.md applies in full):
   (candidate 7). No real-account orders. History sync, learning hub and app backup 07:00 fine.
   Nothing changed (order flow). Next 6-hour summary due after 09:51.
 
+### 2026-12-11 08:5x UTC — hourly pass
+- 0.32.0 healthy (up 11 h), no ERROR lines. Trading check exit 3 (eToro Live Account, eToro Test demo
+  and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. **Candidate 6
+  again: 9 demo crypto opens 07:45–08:05 (two or three per 5-min cycle), each accepted then rejected
+  by eToro in about 1.5 s "disallowed for this instrument type(10:CRYPTO)", one mail per rejection**;
+  none after 08:05, nothing opened, no money moved (waiting for the owner). Demo `order_lookup` 404 at
+  07:45, 07:50 and 08:00 (candidate 7). No real-account orders. Scanner, history sync, learning hub
+  and app backup 08:00 fine. Nothing changed (order flow). Next 6-hour summary due after 09:51.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
