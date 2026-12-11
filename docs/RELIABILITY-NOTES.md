@@ -1018,6 +1018,15 @@ Rules for this work (CLAUDE.md applies in full):
   Two 1 s stream drops (22:48, 23:25), reconnected. Scanner, history sync, learning hub and app
   backup 23:00 fine. Nothing changed (order flow). Next 6-hour summary due after 03:49.
 
+### 2026-12-11 00:4x UTC — hourly pass
+- 0.32.0 healthy (up 3 h), no ERROR lines. Trading check exit 3 (eToro Live Account and eToro Test
+  demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. One demo open order at
+  00:10 was accepted, and 2 s later the position was closed at once as "non-conforming fill: stop
+  4.26 on the wrong side of the open rate 4.24" (the fill price moved past the planned stop; the
+  guard worked, closed and filled, demo; candidate 15). `close_order_info` 404 after that close
+  (candidate 9). One 1 s demo stream drop at 00:41. Scanner, history sync, learning hub, mail and app
+  backup 00:00 fine. Nothing changed (order flow). Next 6-hour summary due after 03:49.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
@@ -1045,4 +1054,5 @@ Rules for this work (CLAUDE.md applies in full):
 | 12 | 2026-12-08 | eToro `market_data` quota (candles, rates, search) is hit every few minutes on live and demo with 7 and 6 open positions (~45 warns/hour, retry 6–56 s, handled). Check whether live and demo scans share one quota, cache candles per instrument across accounts, and log handled limits at info/debug | to look at |
 | 13 | 2026-12-08 | New in 0.29.0: the research run is refused with a WARN ("ran less than 10 minutes ago: conflict") every 5 min on the live account; a rate-guard refusal is expected, so log it at info/debug or align the caller's interval with the 10 min guard | to look at |
 | 14 | 2026-12-10 | A search the browser abandons (context canceled) is logged at ERROR (`request failed`, /api/v1/instruments/search, 19:11) and its REST quote fallback at WARN: a client cancel is not a server fault, log it at info/debug | to look at |
+| 15 | 2026-12-11 | A demo open (00:10) filled at 4.24 with the stop at 4.26 on the wrong side, so it was closed at once ("non-conforming fill"). The guard is right; check whether the stop is placed from the quote at sizing time and re-validate it against the latest price just before sending, so fewer entries are opened and closed within seconds (same family as candidate 11). Touches stop/order flow: owner's view wanted | to look at (owner) |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
