@@ -43,6 +43,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-10 09:45 | 03:43–09:45: 0.31.0 healthy, agents in ASX then LSE, no orders or ERRORs, one 1 s stream drop; nothing fixed or deployed |
 | 2026-12-10 15:47 | 09:45–15:47: 0.31.0 healthy, agents in LSE, no orders or ERRORs; candle rate limits (candidate 12) from the US open, handled; nothing fixed or deployed |
 | 2026-12-10 21:49 | 15:47–21:49: 0.31.0 healthy, live/demo/T212 agents in NYSE, orders filled in 1–2 s, no ERRORs in the last 70 min; candidates 7–10 and 12 recurring (order flow, left alone); 0.32.0 waits for an exit-0 trading check; nothing fixed or deployed |
+| 2026-12-11 03:51 | 21:49–03:51: 0.32.0 healthy (deployed 21:50), live/demo agents in ASX, real opens filled in 1–2 s apart from one min-pip rejection (candidate 11); one non-conforming-fill close (candidate 15); about 15 demo crypto opens refused by eToro from 02:10 (candidate 6); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1045,6 +1046,19 @@ Rules for this work (CLAUDE.md applies in full):
   drop at 02:02 with two portfolio reads "unexpected EOF" in the same second. Scanner, history sync,
   learning hub and app backup 02:00 fine. Nothing changed (order flow). Next 6-hour summary due
   after 03:49.
+
+### 2026-12-11 03:51 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 6 h), no ERROR lines. Trading check exit 3 (eToro Live Account running with 2
+  open positions, eToro Test demo running; ASX open until 05:00 UTC); nothing waiting to deploy.
+  Real opens 02:45 and 03:45 filled in 1–2 s (REAL-MONEY audit warns, the only WARNs besides the
+  one below). **Candidate 6 is frequent now: about 15 demo crypto opens from 02:50 to 03:15 (every
+  5 min, often two or three per cycle) accepted then rejected by eToro "manual Trading is disallowed
+  for this instrument type(10:CRYPTO)"**; each also sends a mail (about 15 mails). Nothing opened, no
+  money moved. Demo `order_lookup` 404 at 03:00, real at 03:45 (candidate 7). Scanner, history
+  sync, learning hub and app backup 03:00 fine. Nothing changed (order flow).
+- Summary 21:49–03:51 (full text in `.watcher/summaries/20261211T035119Z.md`): ASX session traded,
+  recurring candidates unchanged, nothing fixed or deployed. Waiting for the owner: candidates 6, 11
+  and 15 and the watcher's two tokens.
 
 ## Waiting for the owner
 
