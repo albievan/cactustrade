@@ -1137,6 +1137,17 @@ Rules for this work (CLAUDE.md applies in full):
   one 1 s demo stream drop 13:00. No real orders. App backup 13:00 fine. Nothing changed (order
   flow). Next 6-hour summary due after 15:54.
 
+### 2026-12-11 14:5x UTC — hourly pass
+- 0.32.0 healthy (up 17 h), no ERRORs. Trading check exit 3 (live and demo agents with 7 open
+  positions each, T212 1 order in flight; NYSE opens 14:30); nothing waiting to deploy. About 12
+  real opens 14:25–14:52 (audit warns, none rejected in this window). Candidate 12 is heavy from
+  the US open: about 35 candle/rates rate limits (retry 6–54 s, live and demo at the same second),
+  handled. Candidate 10 recurred (live 14:34, 14:39, 14:44, 14:49, 14:54; demo 14:39, 14:44,
+  14:49): tick cancelled, treated as stopped, fails closed. Demo crypto opens rejected again
+  (13:50 x4, candidate 6, nothing opened), demo `order_lookup` 404s x7 (candidate 7), one T212
+  order 404 at 14:45 (candidate 8). Nothing changed (order flow / request volume). Next 6-hour
+  summary due after 15:54.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
