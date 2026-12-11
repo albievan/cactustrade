@@ -117,6 +117,7 @@ shape the system, in `docs/adr/`.
 | R115 | **My investments, live: every exchange, each filterable, all shown by default (owner, 2026-12-09: "add all the different exchanges to the graph and give me the ability to filter on each of the exchanges, by default show all exchanges live investments").** The Invested view draws one line per exchange (New York, London, Sydney, Crypto, Other = exchange not known) plus the total while all are shown; a switch per exchange (and "All exchanges") hides or shows each, kept as the user's preference; each switch shows that exchange's value now. Day: from the live positions' markets. Week–Max: each 15-minute equity snapshot now stores the open positions' worth per exchange (`equity_snapshots.markets`, migration 00049, both dialects; `Holdings.ByMarket`: eToro from the instrument via `MarketFor`, Trading 212 from the ticker suffix, else OTHER); snapshots before R115 have none and only feed the total. API: `EquityPoint.markets`. | `internal/domain/holdings.go`, `sqlstore/accounts.go`, `migrations/*/00049_equity_markets.sql`, `handlers_overview.go`, `web/src/components/LiveInvestChart.tsx`, `styles.css` | `TestHoldingsByMarket`, store suite (markets round trip), `LiveInvestChart.test.tsx` (lines per exchange, filters, total only unfiltered) | done (2026-12-09) |
 | R116 | **Every review was refused with HTTP 402 on OpenRouter while credit was left (owner, 2026-12-10: "My etoro real money is not trading can you check why").** From 2026-12-08 every agent review on OpenRouter failed ("You requested up to 131072 tokens, but can only afford 19244"): the OpenAI-compatible reviewer sent no `max_tokens`, so OpenRouter reserved credit for the model's whole output window; research (4096) and summaries (400) were bounded and kept working. Fail closed held: every candidate was rejected, no unreviewed order. Fix: every review's answer is bounded by `reviewMaxTokens` = 16000 on every provider (as Anthropic already was; DeepSeek's reasoning used up to 9.4k). A cut-off answer is not a verdict, so it is still rejected. The key's credit is nearly spent and needs a top-up by the owner. | `internal/adapters/llm/llm.go` | `TestOpenAICompatible` (max_tokens sent) | done (2026-12-10) |
 | R117 | **News feeds for all shares (owner, 2026-12-10: "Allow user to add news feed for all stocked, currently it's for individual stocks only i want to multiple feeds for all").** An admin may add an https RSS or Atom feed for **all shares** (instrument 0; at most `MaxMarketFeeds` = 20) next to a share's own IR feeds (at most 5). Read like an IR feed (GET only, its own host, not on a fixed source's domain, while no watched market is in session); its items are market-wide feed notes, which never make an event day (only releases and filings do). The reviewer sees each trade's newest notes as before, but at most `MaxReviewMarketFeedNotes` = 2 of the 5 may be items of these feeds, so busy news never pushes out the share's own notes or the Fed/BLS releases. No migration (`instrument_id` 0 already means market-wide). UI: Knowledge → News and IR feeds, "For: All shares (market news)". | `internal/domain/knowledge_notes.go`, `llm_context.go`, `internal/app/knowledge_sources.go`, `knowledge_review.go`, OpenAPI `KnowledgeFeedRequest`, `web/src/pages/KnowledgeSources.tsx` | `TestKnowledgeFeedsForAllShares`, `TestFetchKnowledgeFeedForAllShares`, `TestReviewNotesMarketFeedCap`, `KnowledgeSources.test.tsx` (all shares) | done (2026-12-10) |
+| R118 | **Plan: trade the way an experienced day trader works** (owner, 2026-12-11: "research how a experience trader work then look at the current platform and add the next goals to the plan before you code anything"). Research, the platform's own record (524 closed trades), a gap analysis and the next goals R118.1–R118.12. Plan only: no code until the owner approves D104–D111. | see § R118 | — | planned (2026-12-11), waits for the owner |
 
 ### Dependencies (phase 1)
 
@@ -3893,3 +3894,143 @@ Q9 autonomy on Trading 212: auto-start (practice) and the full-autonomy adjustme
 | 97.22 | **Docs (R65.13 + D96, D98)**: CLAUDE.md §2, ADR-012 ownership, ADR-007/008/011, ARCHITECTURE, trading212-api, RUNBOOK; reviewer pass | docs | `make check`, reviewer | todo |
 | 97.23 | **Consent binding** after the owner adds the Invest account: `realConsents[<id>] = "D56"` | `internal/domain/realgate.go` | `TestRealConsents` pins exactly two | todo (needs the account) |
 | R65.14 | **OWNER: first real run (never Claude)** plus a hand-share drill | testdata, docs | real fixtures | todo (owner) |
+
+## R118 — trade the way an experienced day trader works — plan (2026-12-11, no code until the owner approves)
+
+Owner, 2026-12-11: "research how a experience trader work then look at the current platform and
+add the next goals to the plan before you code anything". Nothing below is built. Nothing here
+claims or predicts a profit: the numbers are what past trades did, mostly on demo, over two to
+three weeks. Every goal only **narrows** what the agent may do (fewer, later-checked or smaller
+entries; stops only ever tightened) and changes no guardrail in CLAUDE.md §2.
+
+### What experienced day traders do (research, 2026-12-11)
+
+Sources are practitioners and trading-education vendors, plus one academic study; their figures
+are rules of thumb, not proven thresholds.
+
+1. **Prepare before the open.** Read the overnight news and the calendar, size positions, set the
+   day's risk and alerts, and make a short go/no-go list of a few names: "knowing the playing
+   field", not predicting it (TradeZero, *Standard operating procedures for active traders*;
+   Topstep, *Daily trading routine checklist*).
+2. **Trade stocks in play only.** A name moves for a reason: news, earnings, an upgrade. That
+   shows as volume well above normal *for that time of day* (relative volume). A study of more than
+   7 000 US stocks (2016–2023) found opening-range breakouts did markedly better when limited to
+   stocks in play, after costs, with a ~5-minute opening range best (Zarattini, Barbon & Aziz,
+   University of St. Gallen). Names not in play give false breakouts and chop (Trade Ideas,
+   *How traders find stocks in play*; *What is relative volume*).
+3. **Respect the clock.** Let the opening range form, trade the morning's momentum, and be
+   selective in the midday lull and late in the day.
+4. **Risk in R, with a daily stop.** About 1 % of the account per trade; a daily loss limit of a
+   small number of R (2R–4R). "The number is less important than the enforcement": stop for the
+   day once it is hit, which prevents revenge trading (Tradezella, *Risk per trade*; MQL5,
+   *A daily loss limit*; TradeZero, *The drawdown circuit breaker*). Few, chosen trades. No
+   repeated attempts at the same name after a stop.
+5. **Manage the open trade.** Stop below structure or volatility, not inside the noise. Once a
+   trade has room, move the stop to break-even and trail it. Never move a stop away.
+6. **Journal and review.** Log every trade with its setup, entry, exit, reason and R. Review daily
+   (execution, not profit), then weekly and monthly (patterns by setup, time and market). If
+   expectancy in R slides over 30–50 trades, cut size and review the rules (TD Ameritrade,
+   *Trading journal*; Tradezella, *Weekly trade review process*).
+
+### What the platform does today (audit, 2026-12-11)
+
+- **Universe and signal.** The whole watchlist (about 140 shares) is scanned at every 5-minute
+  bar close. A Gaussian HMM labels the regime (trending, choppy, high volatility). Four
+  playbooks (`internal/strategy/playbook.go`) propose an entry: `trend_breakout`,
+  `mean_reversion`, `trend_breakdown_short` and `spike_reversion_short`.
+- **Gates.** Each entry passes, in order: the cost gate (costs vs the gain at the take-profit),
+  the learning record (R85: observe or apply), event days (D82) and the LLM reviewer (shrink or
+  reject only). Then the risk engine (`RiskLimits`): budget, `DailyLoss` and `Drawdown` in % of
+  budget, max position, max open positions, the short and crypto caps, no entries 30 min before
+  the close, and a flatten 10 min before it.
+- **Exits.** A fixed stop and take-profit are set at entry. Shorts are flattened before the close
+  and longs are held at a loss (D84). The stop is never moved while the trade is open.
+- **Learning.** Track records per playbook, regime and share (R85), what-ifs, notes from public
+  sources and feeds (R117), and the learning hub (R109). There is no MAE/MFE, no exit reason and
+  no daily or weekly review.
+- **Missing compared with the practice above:** a pre-session plan with a go/no-go; a stocks-in-play
+  selection (relative volume, gap, catalyst); a market context (the index); time-of-day windows;
+  a trade count, a re-entry rule and a pause after a run of losses; a daily stop in R; managing
+  the open trade (break-even and trailing); a journal-style review.
+
+### What the record says (524 closed trades, 2026-11-24 → 12-11; all accounts, mostly eToro demo)
+
+Expectancy over all trades: **+0.05R, 43 % winners**. On eToro Live the four playbooks are
+negative.
+
+| Finding | Evidence (avg R per trade; 1R = 10 000 bp) | Practice it matches |
+|---|---|---|
+| **Too many trades** | eToro Test 25.5 a day (max 67), eToro Live 15.9 (max 34) | few, chosen trades |
+| **Late entries lose** (NYSE, time left before 21:00 UTC) | ≥ 4 h: **+0.19R** (240 trades); 2–4 h: −0.13R (68); 1–2 h: −0.17R (39); < 1 h: −0.07R (59) | respect the clock |
+| **NYSE by entry hour** (UTC) | 14–17 h: +0.05 to +0.36R; 18–20 h: **−0.24 to −0.41R** (109 trades) | morning momentum, careful later |
+| **Same share again the same day** | first entry +0.07R (414); later entries **−0.09R** (109) | no revenge re-entry |
+| **Shorts** | demo −0.46R and −0.36R (95 trades); live −0.04R and −0.26R (44) | trade what has an edge |
+| **Full stops** | 237 of 524 (45 %) end at about −1R, held 46 min on average | stops outside the noise |
+| **Reviewer "reduce"** | trending: approve +0.21R (86), reduce **−0.27R** (137); choppy: +0.08R vs +0.01R | a weak signal is a no |
+| **Wins are small** | 117 trades 0.5–1.5R, 61 trades ≥ 1.5R; avg win about +1.1R vs avg loss about −1.0R | let winners run |
+
+The samples are small and mostly demo, and past trades are no forecast. Every goal below is
+therefore tried in **observe** first (what it *would* have done), as R85 did, and is applied
+only by the owner's switch.
+
+### Decisions the owner is asked to make (D104–D111)
+
+- **D104 Go-ahead and order.** Build R118 in three stages: A (measure and discipline) → B (selection)
+  → C (trade management). Each stage starts in observe mode and is applied per account by the
+  owner.
+- **D105 Entry windows per market** (118.3). Default: no entry before the first 5-minute bar
+  (the opening range) and none in the last 3 hours of a share session (NYSE after 18:00 UTC).
+  Set per account, and never shorter than the 30-minute no-entry window. Crypto keeps its
+  session.
+- **D106 Discipline limits** (118.4). Defaults: at most **8 entries a day** per account; at most
+  **1 entry per share a day**, and none after a stop-out in that share; a **pause of 60 min after
+  3 losses in a row**; and a **daily stop of 3R** next to the existing `DailyLoss`, whichever
+  comes first.
+- **D107 Stocks in play** (118.5). Trade only the day's top **10** of the watchlist by relative
+  volume at the time of day, gap and a catalyst (a filing, release or feed item today). The
+  watchlist stays the universe.
+- **D108 Market context** (118.6). Longs only while the market's index fund is above its session
+  VWAP, and shorts only below it (NYSE: SPY; LSE and ASX: an index fund eToro lists, checked
+  read-only first).
+- **D109 Shorts on probation** (118.7). A short playbook trades only while its own record over its
+  last 30 trades or more is not negative; until then it stays in observe. Applies on demo and
+  real.
+- **D110 Managing the open trade** (118.8, eToro only first). At +1R move the stop to the entry
+  (break-even); from +1.5R trail it 1R behind the best price. The stop only ever moves in the
+  trade's favour, through the allowlisted position SL/TP endpoint. Trading 212 waits, because a
+  stop change there is a cancel plus a new order (R45.13).
+- **D111 Reviewer's "reduce"** (118.9). In apply mode a reduce below 50 % becomes a reject, if the
+  observe what-if over 2 weeks confirms the pattern above.
+
+### Steps
+
+| Step | What | Where | Tests | Status |
+|---|---|---|---|---|
+| 118.0 | **OWNER: answer D104–D111** (accept, change a default, or drop a goal). | `docs/PLAN.md` | the owner's words | todo (owner) |
+| **Stage A — measure and discipline (only narrows entries)** | | | | |
+| 118.1 | **Exit reason and MAE/MFE per trade**: the worst and best price while the trade was open (from the bars the agent already reads), and why it ended (stop, take-profit, flatten, recovered D84, kill, by hand). Migration in both dialects. This is the base for tuning stops and targets. | `domain/knowledge.go`, `app/learning*.go`, `sqlstore`, `migrations/*/00050_*` | `TestOutcomeMAEMFE`, `TestExitReason`, store suite | todo |
+| 118.2 | **Daily and weekly review (the journal)**: per account, R and expectancy by playbook, hour, market, direction, first entry vs re-entry, verdict and exit reason; execution (slippage, stop distance); sample sizes shown, no forecast. A "Review" tab on Analysis, plus the daily digest e-mail extended. | `domain/analysis*.go`, `app/`, `web/src/pages/Analysis*.tsx`, `domain/digest.go` | `TestReviewByHourAndSetup`, `TestReviewNoForecastWording`, web tests | todo |
+| 118.3 | **Entry windows per market** (D105): skip the opening-range bar; no entries in the last N hours. Observe first: the decision log records "outside the entry window", and the what-if shows the R of the trades it would have skipped. | `domain/risk.go` (`EntryWindow`), `app/agent.go`, Settings UI | `TestEntryWindowSkipsOpeningBar`, `TestEntryWindowLateSession`, `TestEntryWindowNeverShorterThanNoEntry` | todo |
+| 118.4 | **Discipline limits** (D106): entries per day, one per share per day, none after a stop-out in that share, a pause after N losses, and a daily stop in R. Each is a risk-engine rule that can only refuse, with its own reason in the decision log. | `domain/risk.go`, `app/agent.go`, `app/risk*.go` | property tests: no rule ever enlarges or allows what `AssessEntry` refused; `TestDailyStopInR`, `TestNoReentryAfterStop`, `TestLossStreakPause` | todo |
+| 118.5 | **Pre-session plan and go/no-go**: before each market opens, the agent writes the day's plan: event day (D82), held positions (D84), budget, the in-play list (118.6), broker reconciled, and **the LLM reachable with credit** (a test call with a small `max_tokens`; R116's 402 would have shown here). Not ready = no entries, with a banner, an event and an e-mail. And an alert when every review in 30 min failed. | `app/presession.go`, `domain/`, Dashboard tile, `domain/email.go` | `TestPreSessionNotReadyBlocksEntries`, `TestPreSessionLLMNoCredit`, `TestReviewerAllFailingAlert` | todo |
+| **Stage B — selection** | | | | |
+| 118.6 | **Stocks in play** (D107): rank the watchlist each session by relative volume for the time of day (20-day profile per 5-minute bucket), gap from the prior close, ATR % and a catalyst today (R117 notes). Only the top N are traded. A tile "In play today" shows each share with its reason. | `strategy/inplay.go` (pure), `app/agent.go`, web tile | `TestRelativeVolumeByTimeOfDay`, `TestInPlayRanking`, `TestNoLookAhead` | todo |
+| 118.7 | **Market context** (D108): resolve each market's index fund read-only (instrument search) and compute its session VWAP from 5-minute bars. A long needs it above, a short below. Unknown = no entry (fail closed). | `strategy/context.go`, `app/agent.go`, `docs/etoro-api.md` | `TestContextBlocksLongBelowVWAP`, `TestContextUnknownFailsClosed` | todo |
+| 118.8 | **Shorts on probation** (D109): per short playbook, its record over its last ≥ 30 trades; negative or too few = observe. | `app/learning.go`, `domain/knowledge.go` | `TestShortProbation` | todo |
+| **Stage C — the open trade** | | | | |
+| 118.9 | **Break-even and trailing stop** (D110, eToro): the supervisor moves the stop to the entry at +1R and trails it 1R behind from +1.5R, only ever tightening it. Each change is audited and sent through the allowlisted SL/TP endpoint with a persisted request id. A failed update keeps the old stop. | `domain/exits.go` (pure `NextStop`), `app/supervisor*.go`, etoro adapter (existing endpoint) | property test: `NextStop` never loosens; `TestTrailOnlyTightens`, `TestTrailFailureKeepsStop`, recorded fixture | todo |
+| 118.10 | **Reviewer's "reduce"** (D111): observe what-if first, then the rule in apply mode. | `app/knowledge_whatif.go`, `domain/llm.go` | `TestReduceBelowHalfRejectsInApply` | todo |
+| 118.11 | **Replay before apply**: each Stage A–C rule replayed over the stored bars and outcomes (walk-forward, `strategy.Backtest`), shown next to the observe what-if on Learnings before the owner switches it on. | `strategy/backtest.go`, `app/`, Learnings page | `TestReplayRuleNoLookAhead` | todo |
+| 118.12 | **Docs**: ARCHITECTURE (gates in order), RUNBOOK (not ready, daily stop hit), an ADR on R118's rules, and the user help. | `docs/` | review | todo |
+
+### Risks
+
+- **Small, demo-heavy samples.** The patterns may be noise or may change. This is why every rule
+  is observed first, replayed, and applied only by the owner.
+- **Fewer trades means fewer data points** for the learning records. That is the intended trade-off
+  (fewer, better-chosen entries).
+- **Trailing stops send more requests to eToro** (SL/TP updates). They count against the rate
+  limit and must never get in the way of an exit.
+- **The index-fund instruments must exist on eToro and be readable.** Until that is checked
+  (read-only), the market-context rule cannot be applied.
+- **Nothing here is a profit claim.** Better selection and discipline can still lose money.
