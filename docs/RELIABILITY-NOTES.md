@@ -1072,6 +1072,13 @@ Rules for this work (CLAUDE.md applies in full):
   waiting to deploy. One 1 s demo stream drop at 05:05 (reconnected). Scanner, history sync, learning
   hub, after-close learning and app backup 05:00 fine. Nothing changed. Next 6-hour summary due after 09:51.
 
+### 2026-12-11 06:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 9 h), no WARN or ERROR lines, no real-account orders. Trading check exit 3
+  (eToro Test demo crypto agent running, crypto session open until 22:00 UTC); nothing waiting to
+  deploy. One demo crypto open at 06:20 accepted then rejected by eToro in 1.4 s, "disallowed for this
+  instrument type(10:CRYPTO)" (candidate 6, waiting for the owner). History sync, learning hub and app
+  backup 06:00 fine. Nothing changed. Next 6-hour summary due after 09:51.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
