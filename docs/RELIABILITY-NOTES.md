@@ -1066,6 +1066,12 @@ Rules for this work (CLAUDE.md applies in full):
   Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Scanner, history
   sync, learning hub and app backup 04:00 fine. Nothing changed. Next 6-hour summary due after 09:51.
 
+### 2026-12-11 05:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 8 h), no ERROR lines, no orders, no crypto rejections this window. Trading
+  check exit 3 (eToro Test demo crypto agent running, crypto session open until 22:00 UTC); nothing
+  waiting to deploy. One 1 s demo stream drop at 05:05 (reconnected). Scanner, history sync, learning
+  hub, after-close learning and app backup 05:00 fine. Nothing changed. Next 6-hour summary due after 09:51.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
