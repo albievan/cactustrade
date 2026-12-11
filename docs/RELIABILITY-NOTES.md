@@ -1109,6 +1109,12 @@ Rules for this work (CLAUDE.md applies in full):
   ASX and LSE, no ERRORs, candidate 6 recurring on demo; nothing fixed or deployed. Waiting for the
   owner: candidates 6, 11, 15 and the watcher's two tokens.
 
+### 2026-12-11 10:5x UTC — hourly pass
+- 0.32.0 healthy (up 13 h), no ERRORs; only the two real-order audit warns (09:55, 10:15). Trading
+  check exit 3 (live, demo with 1 position, T212 agents running, LSE open until 16:30 UTC); nothing
+  waiting to deploy. Demo crypto open at 09:45 rejected again by eToro (candidate 6, in the window's
+  start); app backup 10:00 fine. Nothing changed. Next 6-hour summary due after 15:54.
+
 ## Waiting for the owner
 
 - **Crypto orders rejected by eToro** (2026-12-06 16:25–16:35): "manual Trading is disallowed for
