@@ -46,6 +46,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-11 03:51 | 21:49–03:51: 0.32.0 healthy (deployed 21:50), live/demo agents in ASX, real opens filled in 1–2 s apart from one min-pip rejection (candidate 11); one non-conforming-fill close (candidate 15); about 15 demo crypto opens refused by eToro from 02:10 (candidate 6); nothing fixed or deployed |
 | 2026-12-11 09:54 | 03:51–09:54: 0.32.0 healthy, live/demo/T212 agents in ASX then LSE, no ERRORs; demo crypto opens still refused by eToro (candidate 6, last 09:45 and 09:50), nothing opened; nothing fixed or deployed |
 | 2026-12-11 15:55 | 09:54–15:55: 0.32.0 healthy, agents in LSE then the NYSE open, no ERRORs, real opens filled in 1–2 s; candidates 6, 7, 10, 12 recurring (order flow, left alone); nothing fixed or deployed |
+| 2026-12-11 22:15 | 15:55–22:15: 0.32.0 healthy through NYSE, no ERRORs; app container restarted cleanly at 22:15 (cause unknown), live agent paused by design; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1225,3 +1226,14 @@ Rules for this work (CLAUDE.md applies in full):
   (candidates 7, 9, 11 family), two "Trading 212 refused a request" (candidate 8), one mail sent.
   Candidate 10 three times, candidate 12 rate limits steady and handled. App backup 20:00 fine.
   Nothing changed (order flow). Next 6-hour summary due after 21:55.
+
+### 2026-12-11 22:15 UTC — hourly pass and 6-hour summary
+- 0.32.0 (build 370) restarted cleanly at 22:15:30 (exit 0, not OOM, restart count 0; cause not
+  seen, no logs from 21:06 to 22:15). All 3 accounts reconciled; the live agent is paused (real-money
+  agents never resume after a restart, OD26), demo and T212 agents resumed. Trading check exit 3
+  (eToro Test demo agent running with 4 open positions); nothing waiting to deploy. Only the
+  start-up REAL_TRADING=on warning in the window. App backup 21:00 fine. Nothing changed.
+- Summary 15:55–22:15 (full text in `.watcher/summaries/20261211T221547Z.md`): no ERRORs, NYSE
+  traded, candidates 7–10 and 12 recurring (order flow, left alone); nothing fixed or deployed.
+  Waiting for the owner: candidates 6, 11, 15, the watcher's two tokens, and a manual start of the
+  live agent if wanted.
