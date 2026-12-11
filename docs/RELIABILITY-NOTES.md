@@ -1188,3 +1188,10 @@ Rules for this work (CLAUDE.md applies in full):
 - Summary 09:54–15:55 (full text in `.watcher/summaries/20261211T155550Z.md`): no ERRORs, agents
   traded LSE and the US open; nothing fixed or deployed. Waiting for the owner: candidates 6, 11, 15
   and the watcher's two tokens.
+
+### 2026-12-11 16:56 UTC — hourly pass
+- 0.32.0 healthy (up 19 h), no ERRORs, 127 WARNs in 70 min. Trading check exit 3 (live 7 open
+  positions, demo 10, T212 1 order in flight; NYSE open until 21:00 UTC); nothing waiting to deploy.
+  Real opens around 15:51 (audit warn, filled). Candidate 10 recurring (15:49, 15:54 …), candidate
+  12 rate limits steady and handled, `close_order_info` 404 x2 at 16:25 (candidate 9). App backup
+  16:00 fine. Nothing changed (order flow). Next 6-hour summary due after 21:55.
