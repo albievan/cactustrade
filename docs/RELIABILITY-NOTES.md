@@ -47,6 +47,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-11 09:54 | 03:51–09:54: 0.32.0 healthy, live/demo/T212 agents in ASX then LSE, no ERRORs; demo crypto opens still refused by eToro (candidate 6, last 09:45 and 09:50), nothing opened; nothing fixed or deployed |
 | 2026-12-11 15:55 | 09:54–15:55: 0.32.0 healthy, agents in LSE then the NYSE open, no ERRORs, real opens filled in 1–2 s; candidates 6, 7, 10, 12 recurring (order flow, left alone); nothing fixed or deployed |
 | 2026-12-11 22:15 | 15:55–22:15: 0.32.0 healthy through NYSE, no ERRORs; app container restarted cleanly at 22:15 (cause unknown), live agent paused by design; nothing fixed or deployed |
+| 2026-12-12 04:18 | 22:15–04:18: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, no orders, one demo `order_lookup` 404 (candidate 7); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1252,3 +1253,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-12 03:17 UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 5 h), no WARN or ERROR lines in 70 min, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 03:00 fine. Nothing changed. Next 6-hour summary due after 04:15.
+
+### 2026-12-12 04:18 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 6 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. One WARN: demo `order_lookup` 404 at 04:05 (candidate 7, order flow, left alone). App backup 04:00 fine. Nothing changed.
+- Summary 22:15–04:18 (full text in `.watcher/summaries/20261212T041800Z.md`): 0.32.0 healthy after the 22:15 restart, demo agent running, no orders or ERRORs; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's two tokens.
