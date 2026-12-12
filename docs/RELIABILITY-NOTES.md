@@ -1283,3 +1283,6 @@ Rules for this work (CLAUDE.md applies in full):
 - Quiet: 0.32.0 healthy (up 20 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. Only five TLS handshake warnings at 17:12 (candidate 2); UI polling 200. App backup 18:00 fine. No notes exist for 10:20–17:10 (the watcher container's disk was full), so that stretch was not watched. Nothing changed.
 - Summary 10:20–18:20 (full text in `.watcher/summaries/20261212T182039Z.md`): 0.32.0 healthy, demo agent running, no ERRORs in the last 70 min; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space in the watcher container.
 
+### 2026-12-12 19:2x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 21 h), no WARN or ERROR lines in 70 min, no orders (UI polling 200). Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 19:00 fine. Nothing changed. Next 6-hour summary due after 00:20.
+
