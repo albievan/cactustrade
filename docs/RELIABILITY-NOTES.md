@@ -1257,3 +1257,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-12 04:18 UTC — hourly pass and 6-hour summary
 - 0.32.0 healthy (up 6 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. One WARN: demo `order_lookup` 404 at 04:05 (candidate 7, order flow, left alone). App backup 04:00 fine. Nothing changed.
 - Summary 22:15–04:18 (full text in `.watcher/summaries/20261212T041800Z.md`): 0.32.0 healthy after the 22:15 restart, demo agent running, no orders or ERRORs; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's two tokens.
+
+### 2026-12-12 05:18 UTC — hourly pass
+- 0.32.0 healthy (up 7 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. Demo agent sent orders from 04:10 (about 48 order-state lines, no rejections); 11 demo `order_lookup` 404s 04:45–05:15 (candidate 7, order flow, left alone); four TLS handshake warnings at 05:06–05:07 (candidate 2). App backup 05:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
