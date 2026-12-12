@@ -48,6 +48,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-11 15:55 | 09:54–15:55: 0.32.0 healthy, agents in LSE then the NYSE open, no ERRORs, real opens filled in 1–2 s; candidates 6, 7, 10, 12 recurring (order flow, left alone); nothing fixed or deployed |
 | 2026-12-11 22:15 | 15:55–22:15: 0.32.0 healthy through NYSE, no ERRORs; app container restarted cleanly at 22:15 (cause unknown), live agent paused by design; nothing fixed or deployed |
 | 2026-12-12 04:18 | 22:15–04:18: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, no orders, one demo `order_lookup` 404 (candidate 7); nothing fixed or deployed |
+| 2026-12-12 10:20 | 04:18–10:20: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, `order_lookup` 404s (candidate 7), one T212 HTTP 500 (one-off); watcher container disk full; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1271,4 +1272,9 @@ Rules for this work (CLAUDE.md applies in full):
 - 0.32.0 healthy (up 10 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. 4 WARNs in 70 min, all demo `order_lookup` 404s (07:20, 07:55 x2, 08:05; candidate 7, order flow, left alone). No rejections, no stream drops. App backup 08:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
 ### 2026-12-12 09:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 11 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. One WARN in 70 min: a 1 s eToro stream drop at 09:08 (reconnected). No orders, only UI polling (200). App backup 09:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
+
+### 2026-12-12 10:20 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 12 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. One WARN in 70 min: demo `order_lookup` 404 at 10:15 (candidate 7, order flow, left alone). App backup 10:00 fine. Nothing changed.
+- **New: the watcher container's root filesystem shows 0 bytes free (overlay, 99 GB, 100 %) and Claude Code's temp directory reported "disk full"**; the Mac volume with the repo has 18 GB free. Commands still ran, but long outputs may be cut. Waiting for the owner: free space in the watcher container / Docker storage.
+- Summary 04:18–10:20 (full text in `.watcher/summaries/20261212T102003Z.md`): 0.32.0 healthy, demo agent running, no ERRORs, candidate 7 recurring, one T212 HTTP 500 that did not recur; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space.
 
