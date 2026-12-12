@@ -1286,3 +1286,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-12 19:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 21 h), no WARN or ERROR lines in 70 min, no orders (UI polling 200). Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 19:00 fine. Nothing changed. Next 6-hour summary due after 00:20.
 
+### 2026-12-12 20:2x UTC — hourly pass (partly blind)
+- 0.32.0 healthy (up 22 h); trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 20:00 fine. **The log scan could not be read: the watcher container's root filesystem is 100 % full (0 bytes free), so Claude Code reported "disk full" and dropped the output of the WARN/ERROR grep.** The 19:2x pass was quiet; this hour is unverified for WARN/ERROR lines. Nothing changed. Still waiting for the owner: free space in the watcher container / Docker storage. Next 6-hour summary due after 00:20.
+
