@@ -1266,3 +1266,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-12 07:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 9 h), no WARN or ERROR lines in 70 min, no orders (only UI polling, 200). Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. The Trading 212 HTTP 500 from 06:07 did not recur. App backup 07:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
+
+### 2026-12-12 08:19 UTC — hourly pass
+- 0.32.0 healthy (up 10 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. 4 WARNs in 70 min, all demo `order_lookup` 404s (07:20, 07:55 x2, 08:05; candidate 7, order flow, left alone). No rejections, no stream drops. App backup 08:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
