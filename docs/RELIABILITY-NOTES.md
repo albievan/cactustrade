@@ -1260,3 +1260,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-12 05:18 UTC — hourly pass
 - 0.32.0 healthy (up 7 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. Demo agent sent orders from 04:10 (about 48 order-state lines, no rejections); 11 demo `order_lookup` 404s 04:45–05:15 (candidate 7, order flow, left alone); four TLS handshake warnings at 05:06–05:07 (candidate 2). App backup 05:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
+
+### 2026-12-12 06:1x UTC — hourly pass
+- 0.32.0 healthy (up 8 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. 10 WARNs in 70 min: demo `order_lookup` 404s at 05:15 (x3) and 05:50–05:55 (x5) (candidate 7); one 1 s eToro stream drop at 05:18 (reconnected); one "supervisor pass had errors" at 06:07 from a single Trading 212 `account_summary` HTTP 500 (broker-side, one-off, next pass will show if it recurs). 20 order-state lines, no rejections. App backup 06:00 fine. Nothing changed. Next 6-hour summary due after 10:18.
