@@ -49,6 +49,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-11 22:15 | 15:55–22:15: 0.32.0 healthy through NYSE, no ERRORs; app container restarted cleanly at 22:15 (cause unknown), live agent paused by design; nothing fixed or deployed |
 | 2026-12-12 04:18 | 22:15–04:18: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, no orders, one demo `order_lookup` 404 (candidate 7); nothing fixed or deployed |
 | 2026-12-12 10:20 | 04:18–10:20: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, `order_lookup` 404s (candidate 7), one T212 HTTP 500 (one-off); watcher container disk full; nothing fixed or deployed |
+| 2026-12-12 18:20 | 10:20–18:20: 0.32.0 healthy, demo agent running with 4 positions; hours 10:20–17:10 not watched (no notes, watcher disk full); last 70 min quiet, no ERRORs; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1277,4 +1278,8 @@ Rules for this work (CLAUDE.md applies in full):
 - 0.32.0 healthy (up 12 h), no ERROR lines. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. One WARN in 70 min: demo `order_lookup` 404 at 10:15 (candidate 7, order flow, left alone). App backup 10:00 fine. Nothing changed.
 - **New: the watcher container's root filesystem shows 0 bytes free (overlay, 99 GB, 100 %) and Claude Code's temp directory reported "disk full"**; the Mac volume with the repo has 18 GB free. Commands still ran, but long outputs may be cut. Waiting for the owner: free space in the watcher container / Docker storage.
 - Summary 04:18–10:20 (full text in `.watcher/summaries/20261212T102003Z.md`): 0.32.0 healthy, demo agent running, no ERRORs, candidate 7 recurring, one T212 HTTP 500 that did not recur; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space.
+
+### 2026-12-12 18:20 UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (up 20 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. Only five TLS handshake warnings at 17:12 (candidate 2); UI polling 200. App backup 18:00 fine. No notes exist for 10:20–17:10 (the watcher container's disk was full), so that stretch was not watched. Nothing changed.
+- Summary 10:20–18:20 (full text in `.watcher/summaries/20261212T182039Z.md`): 0.32.0 healthy, demo agent running, no ERRORs in the last 70 min; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space in the watcher container.
 
