@@ -1295,3 +1295,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-12 22:2x UTC — hourly pass (partly blind)
 - 0.32.0 healthy (up 24 h); trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 22:00 fine. The watcher container's root filesystem is still 100 % full (`df`: 99 G, 0 free), Claude Code again reported "disk full", the saved log output was too large to re-read, and the WARN/ERROR count printed 0 next to that message, so this hour is unverified, not confirmed quiet. Nothing changed. Still waiting for the owner: free space in the watcher container / Docker storage. Next 6-hour summary due after 00:20.
 
+### 2026-12-12 23:2x UTC — hourly pass (log scan read this time)
+- 0.32.0 healthy (up 25 h); trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 23:00 fine. The saved log (22:12–23:2x) was grepped for WARN/ERROR directly: one WARN, a 1 s eToro stream drop at 22:43 (reconnected); no ERRORs, no orders, UI polling 200. The watcher container's root filesystem is still 100 % full (`df`: 0 free) and Claude Code again said "disk full" on the trading check, but this hour's scan is verified. Nothing changed. Still waiting for the owner: free space in the watcher container / Docker storage. Next 6-hour summary due after 00:20.
+
