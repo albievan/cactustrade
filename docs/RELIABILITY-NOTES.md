@@ -50,6 +50,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-12 04:18 | 22:15–04:18: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, no orders, one demo `order_lookup` 404 (candidate 7); nothing fixed or deployed |
 | 2026-12-12 10:20 | 04:18–10:20: 0.32.0 healthy, demo agent running with 4 positions, no ERRORs, `order_lookup` 404s (candidate 7), one T212 HTTP 500 (one-off); watcher container disk full; nothing fixed or deployed |
 | 2026-12-12 18:20 | 10:20–18:20: 0.32.0 healthy, demo agent running with 4 positions; hours 10:20–17:10 not watched (no notes, watcher disk full); last 70 min quiet, no ERRORs; nothing fixed or deployed |
+| 2026-12-13 00:23 | 18:20–00:23: 0.32.0 healthy, demo agent running with 4 positions, live agent with 1; no ERRORs, one 1 s stream drop, TLS noise; 20:2x–22:2x passes partly blind (watcher disk full); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1297,4 +1298,8 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-12 23:2x UTC — hourly pass (log scan read this time)
 - 0.32.0 healthy (up 25 h); trading check exit 3 (eToro Test demo agent running, 4 open positions); nothing waiting to deploy. App backup 23:00 fine. The saved log (22:12–23:2x) was grepped for WARN/ERROR directly: one WARN, a 1 s eToro stream drop at 22:43 (reconnected); no ERRORs, no orders, UI polling 200. The watcher container's root filesystem is still 100 % full (`df`: 0 free) and Claude Code again said "disk full" on the trading check, but this hour's scan is verified. Nothing changed. Still waiting for the owner: free space in the watcher container / Docker storage. Next 6-hour summary due after 00:20.
+
+### 2026-12-13 00:2x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 26 h), no ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. WARNs in 70 min: only TLS handshake noise (candidate 2; 3 at 23:45, 7 at 00:16 when a tab loaded). App backup 00:00 fine. Nothing changed.
+- Summary 18:20–00:23 (full text in `.watcher/summaries/20261213T002303Z.md`): 0.32.0 healthy, demo agent running, no ERRORs, one 1 s stream drop at 22:43; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space in the watcher container.
 
