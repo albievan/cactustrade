@@ -1372,3 +1372,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-13 21:1x UTC — hourly pass
 - The whole stack (app, MariaDB, Mailpit) restarted at about 21:05–21:09: the app logged a clean "shutting down" at 21:05:09 and started twice (21:07:53 and 21:09:10, 0.32.0 build 370); all three containers were "up 9 s" at the check, so most likely a Docker Desktop or machine restart (cause not visible from the logs). Reconciliation of all 3 accounts passed; demo and T212 agents resumed; **the eToro Live Account agent stayed paused by design (OD26) and needs a person to start it again if wanted**. Only the expected REAL_TRADING=on warnings; no ERRORs, no orders. Trading check exit 3 (eToro Test demo agent running with 4 open positions); nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 00:28.
+
+### 2026-12-13 22:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (stack up about an hour since the 21:0x restart), no ERRORs, no orders; the only WARNs in the window are the two expected REAL_TRADING=on start-up warnings (21:07, 21:09). Trading check exit 3 (eToro Test demo agent running with 4 open positions); nothing waiting to deploy. App backup 22:00 fine. The eToro Live Account agent is still paused (needs a person to start it, OD26). Nothing changed. Next 6-hour summary due after 00:28.
