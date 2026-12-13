@@ -53,6 +53,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-13 00:23 | 18:20–00:23: 0.32.0 healthy, demo agent running with 4 positions, live agent with 1; no ERRORs, one 1 s stream drop, TLS noise; 20:2x–22:2x passes partly blind (watcher disk full); nothing fixed or deployed |
 | 2026-12-13 06:25 | 00:23–06:25: 0.32.0 healthy, live agent 1 position, demo agent 4; no WARN or ERROR lines, no orders; nothing fixed or deployed |
 | 2026-12-13 12:27 | 06:25–12:27: 0.32.0 healthy, live agent 1 position, demo agent 4; Sunday, no WARN or ERROR lines, no orders; nothing fixed or deployed |
+| 2026-12-13 18:28 | 12:27–18:28: 0.32.0 healthy, live agent 1 position, demo agent 4; Sunday, no orders or ERRORs, one 1 s stream drop (13:19) and one paired portfolio "unexpected EOF" (18:25); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1358,3 +1359,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-13 17:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 43 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. History sync and app backup 17:00 fine. Nothing changed. Next 6-hour summary due after 18:27.
+
+### 2026-12-13 18:28 UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (up 44 h), no orders, no ERRORs. Two WARN lines at 18:25: demo and real portfolio reads "unexpected EOF" at the same instant (one dropped connection, as on 12-07 and 12-08). Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. App backup 18:00 fine. Nothing changed.
+- Summary 12:27–18:28 (full text in `.watcher/summaries/20261213T182831Z.md`): quiet Sunday, 0.32.0 healthy, one 1 s stream drop (13:19) and one paired portfolio EOF (18:25); nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's tokens.
