@@ -52,6 +52,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-12 18:20 | 10:20–18:20: 0.32.0 healthy, demo agent running with 4 positions; hours 10:20–17:10 not watched (no notes, watcher disk full); last 70 min quiet, no ERRORs; nothing fixed or deployed |
 | 2026-12-13 00:23 | 18:20–00:23: 0.32.0 healthy, demo agent running with 4 positions, live agent with 1; no ERRORs, one 1 s stream drop, TLS noise; 20:2x–22:2x passes partly blind (watcher disk full); nothing fixed or deployed |
 | 2026-12-13 06:25 | 00:23–06:25: 0.32.0 healthy, live agent 1 position, demo agent 4; no WARN or ERROR lines, no orders; nothing fixed or deployed |
+| 2026-12-13 12:27 | 06:25–12:27: 0.32.0 healthy, live agent 1 position, demo agent 4; Sunday, no WARN or ERROR lines, no orders; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1337,4 +1338,8 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-13 11:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 37 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. History sync, learning hub and app backup 11:00 fine. Nothing changed. Next 6-hour summary due after 12:25.
+
+### 2026-12-13 12:2x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (up 38 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. History sync, learning hub and app backup 12:00 fine. Nothing changed.
+- Summary 06:25–12:27 (full text in `.watcher/summaries/20261213T122700Z.md`): 0.32.0 healthy, live and demo agents running, no WARN or ERROR lines, nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space in the watcher container.
 
