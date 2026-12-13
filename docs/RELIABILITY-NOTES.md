@@ -1303,3 +1303,6 @@ Rules for this work (CLAUDE.md applies in full):
 - 0.32.0 healthy (up 26 h), no ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. WARNs in 70 min: only TLS handshake noise (candidate 2; 3 at 23:45, 7 at 00:16 when a tab loaded). App backup 00:00 fine. Nothing changed.
 - Summary 18:20–00:23 (full text in `.watcher/summaries/20261213T002303Z.md`): 0.32.0 healthy, demo agent running, no ERRORs, one 1 s stream drop at 22:43; nothing fixed or deployed. Waiting for the owner: candidate 6, the watcher's two tokens, free disk space in the watcher container.
 
+### 2026-12-13 01:2x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 27 h), no ERROR lines, no orders. Trading check exit 3 (eToro Live Account agent running with 1 open position, eToro Test demo with 4); nothing waiting to deploy. The only WARNs were TLS handshake noise at 00:16 (candidate 2) when a tab loaded; UI polling 200. History sync, learning hub and app backup 01:00 fine. Nothing changed. Next 6-hour summary due after 06:23.
+
