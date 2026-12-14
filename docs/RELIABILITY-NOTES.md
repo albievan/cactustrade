@@ -1386,3 +1386,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-14 01:1x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (stack up about 4 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running with 4 open positions); nothing waiting to deploy. App backup 01:00 fine. The eToro Live Account agent is still paused (needs a person, OD26). Nothing changed.
 - Summary 18:28–01:10 (full text in `.watcher/summaries/20261214T011044Z.md`): 0.32.0 healthy; stack restarted about 21:07 (cause unknown), live agent paused by design, demo agent 4–5 positions; no ERRORs, no orders; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's tokens.
+
+### 2026-12-14 02:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (stack up about 5 h), no ERRORs, no orders; one 1 s eToro stream drop at 02:01 (reconnected). Trading check exit 3 (eToro Test demo agent running with 2 open positions, was 4); nothing waiting to deploy. App backup 02:00 fine. The eToro Live Account agent is still paused (needs a person, OD26). Nothing changed. Next 6-hour summary due after 07:10.
