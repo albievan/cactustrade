@@ -1426,3 +1426,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-14 13:1x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (app up 16 h), no WARN or ERROR lines, no orders, fills, closes or stream drops in the 70 min; only UI traffic (200s), scanner runs, history sync (1 real / 8 demo, matching ours) and the 13:00 app backup. Trading check exit 3 (eToro Live Account and T212 Test agents running with LSE open until 16:30 UTC, eToro Test demo with 2 open positions); nothing waiting to deploy. Nothing changed.
 - Summary 07:12–13:15 (full text in `.watcher/summaries/20261214T131514Z.md`): 0.32.0 healthy, no ERRORs, two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops only; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's tokens.
+
+### 2026-12-14 13:4x UTC — hourly pass
+- Stack restarted at 13:47 (app, MariaDB, Mailpit all up 12 s, healthy; cause unknown, as on 12-11 and 12-13; live agent paused by design on restart). Only the expected REAL_TRADING=on start-up warning; no ERRORs, no orders. Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 19:15.
