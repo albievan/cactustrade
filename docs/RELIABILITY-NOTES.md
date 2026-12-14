@@ -1409,3 +1409,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 08:1x UTC — hourly pass
 - 0.32.0 healthy (app up 11 h), no ERRORs; one 1 s eToro demo stream drop at 07:51 (reconnected). At 08:03 the LSE open recovered two held longs (D84, now at no loss as read): one demo close (P&L $11.66) and one real close (P&L $0.04); both sent, accepted and filled in 1–10 s; the real close wrote the expected REAL-MONEY audit warn. The demo close was followed by a `close_order_info` 404 and one "supervisor pass had errors" (candidate 9, order flow, left alone). Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Scanner, history sync (55 real / 8 demo, matching ours) and app backup 08:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
+
+### 2026-12-14 09:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 12 h), no ERRORs, no orders; the only WARN lines in the 70 min are the 08:03 recovered closes already noted above (real close audit warn, demo `close_order_info` 404, candidate 9). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 09:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
