@@ -56,6 +56,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-13 18:28 | 12:27–18:28: 0.32.0 healthy, live agent 1 position, demo agent 4; Sunday, no orders or ERRORs, one 1 s stream drop (13:19) and one paired portfolio "unexpected EOF" (18:25); nothing fixed or deployed |
 | 2026-12-14 01:10 | 18:28–01:10: 0.32.0 healthy; stack restarted ~21:07 (cause unknown), live agent paused by design (OD26), demo agent 4–5 positions; no ERRORs, no orders; nothing fixed or deployed |
 | 2026-12-14 07:12 | 01:10–07:12: 0.32.0 healthy, demo agent 2 positions, live agent paused (OD26); no ERRORs, three 1 s stream drops, one non-conforming-fill close (candidate 15, guard worked); nothing fixed or deployed |
+| 2026-12-14 13:15 | 07:12–13:15: 0.32.0 healthy, demo agent 2 positions, T212 agent in LSE, live agent paused; two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops, no ERRORs; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1421,3 +1422,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 12:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 15 h), no WARN or ERROR lines, no orders, fills, closes or stream drops in the 70 min; only UI traffic (200s). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 12:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
+
+### 2026-12-14 13:1x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 16 h), no WARN or ERROR lines, no orders, fills, closes or stream drops in the 70 min; only UI traffic (200s), scanner runs, history sync (1 real / 8 demo, matching ours) and the 13:00 app backup. Trading check exit 3 (eToro Live Account and T212 Test agents running with LSE open until 16:30 UTC, eToro Test demo with 2 open positions); nothing waiting to deploy. Nothing changed.
+- Summary 07:12–13:15 (full text in `.watcher/summaries/20261214T131514Z.md`): 0.32.0 healthy, no ERRORs, two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops only; nothing fixed or deployed. Waiting for the owner: candidate 6 and the watcher's tokens.
