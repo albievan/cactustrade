@@ -1415,3 +1415,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 10:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 13 h), no WARN or ERROR lines, no orders, fills, closes or stream drops in the 70 min; only UI traffic (a login at 09:04, 200s). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 10:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
+
+### 2026-12-14 11:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 14 h), no ERRORs, no orders; one 1 s eToro demo stream drop at 10:22 (reconnected). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 11:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
