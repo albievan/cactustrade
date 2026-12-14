@@ -1453,3 +1453,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 20:5x UTC — hourly pass
 - 0.32.0 healthy (app up ~7 h), no ERRORs. Trading check exit 3 (eToro Live Account and T212 Test agents running, NYSE open until 21:00; eToro Test demo 4 open positions); nothing waiting to deploy. Window 19:40–20:50: market_data rate limits (candle/search, handled, candidate 12), scanner, history sync and the 20:00 app backup fine. Session flatten at 20:50: two real closes (one at no loss, P&L $0.01, D84 rule) both filled within 20 s; each followed by a `close_order_info` 404 and "supervisor pass had errors" (candidate 9, order flow, left alone). Nothing changed. Next 6-hour summary due after 01:50.
+
+### 2026-12-14 21:2x UTC — hourly pass
+- 0.32.0 healthy (app up 8 h), no ERRORs. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Window 20:15–21:25: session flatten 20:50 (two real closes, D84 rule) and 20:55 (demo), each followed by `close_order_info` 404s and "supervisor pass had errors" (candidate 9, left alone); two candles rate limits (handled, candidate 12); one demo portfolio (pnl) request deadline at 21:22 (one-off, fails closed). App backup 21:00 fine. Nothing changed. Next 6-hour summary due after 01:50.
