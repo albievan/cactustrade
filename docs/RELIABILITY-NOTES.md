@@ -1188,6 +1188,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 13 | 2026-12-08 | New in 0.29.0: the research run is refused with a WARN ("ran less than 10 minutes ago: conflict") every 5 min on the live account; a rate-guard refusal is expected, so log it at info/debug or align the caller's interval with the 10 min guard | to look at |
 | 14 | 2026-12-10 | A search the browser abandons (context canceled) is logged at ERROR (`request failed`, /api/v1/instruments/search, 19:11) and its REST quote fallback at WARN: a client cancel is not a server fault, log it at info/debug | to look at |
 | 15 | 2026-12-11 | A demo open (00:10) filled at 4.24 with the stop at 4.26 on the wrong side, so it was closed at once ("non-conforming fill"). The guard is right; check whether the stop is placed from the quote at sizing time and re-validate it against the latest price just before sending, so fewer entries are opened and closed within seconds (same family as candidate 11). Touches stop/order flow: owner's view wanted | to look at (owner) |
+| 16 | 2026-12-14 | A real open (14:30) was stored as partially_filled, then the supervisor's pass failed with "orders.Update: order is no longer partially_filled after 1 sends: conflict" (14:31, one WARN). Two writers updated the same order (executor poll and supervisor?); check that the conflict is re-read and applied rather than leaving the order to the next pass. Touches order state: owner's view wanted | to look at (owner) |
 | 2 | 2026-12-05 | TLS handshake warnings from untrusted-certificate browsers flood the warn level: log them at debug, or count them | to look at |
 
 ### 2026-12-11 15:55 UTC — hourly pass and 6-hour summary
@@ -1429,3 +1430,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 13:4x UTC — hourly pass
 - Stack restarted at 13:47 (app, MariaDB, Mailpit all up 12 s, healthy; cause unknown, as on 12-11 and 12-13; live agent paused by design on restart). Only the expected REAL_TRADING=on start-up warning; no ERRORs, no orders. Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 19:15.
+
+### 2026-12-14 14:4x UTC — hourly pass
+- 0.32.0 healthy (app up ~1 h since the 13:47 restart), no ERRORs. Trading check exit 3 (eToro Live Account 2 open positions, eToro Test demo 5, T212 Test agent running; LSE open until 16:30 UTC); nothing waiting to deploy. NYSE-open burst 14:30–14:47: 5 real opens (audit warns), `order_lookup` 404s on real and demo (candidate 7), candle/search rate limits handled (candidate 12), `readAgentState` deadline on live 14:34, 14:39, 14:44 and demo 14:39 (candidate 10, fails closed). New: one supervisor "order is no longer partially_filled: conflict" on a real open at 14:31 (candidate 16). TLS noise (candidate 2). Nothing changed (order flow). Next 6-hour summary due after 19:15.
