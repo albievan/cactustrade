@@ -57,6 +57,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-14 01:10 | 18:28–01:10: 0.32.0 healthy; stack restarted ~21:07 (cause unknown), live agent paused by design (OD26), demo agent 4–5 positions; no ERRORs, no orders; nothing fixed or deployed |
 | 2026-12-14 07:12 | 01:10–07:12: 0.32.0 healthy, demo agent 2 positions, live agent paused (OD26); no ERRORs, three 1 s stream drops, one non-conforming-fill close (candidate 15, guard worked); nothing fixed or deployed |
 | 2026-12-14 13:15 | 07:12–13:15: 0.32.0 healthy, demo agent 2 positions, T212 agent in LSE, live agent paused; two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops, no ERRORs; nothing fixed or deployed |
+| 2026-12-14 19:50 | 13:15–19:50: 0.32.0 healthy (stack restart 13:47), NYSE open real opens filled, no ERRORs; candidates 7–10, 12, 16 recurring (order flow, left alone), T212 market_order 400s at 17:10–17:25 for the owner; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1445,3 +1446,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 18:5x UTC — hourly pass
 - 0.32.0 healthy (app up ~5 h), no ERRORs. Trading check exit 3 (eToro Live Account 3 open positions, eToro Test demo 10, T212 Test agent running; NYSE open until 21:00); nothing waiting to deploy. Window 17:40–18:47: one real open at 17:52 (audit warn only), one `readAgentState` failure at 18:09 ("treated as stopped", tick had errors; candidate 10, fails closed), otherwise only market_data rate limits (candles, rates, search; about every minute, candidate 12, handled). No 404s, no T212 400s, no stream drops this window. App backup 18:00 fine. Nothing changed (order flow). Next 6-hour summary due after 19:15.
+
+### 2026-12-14 19:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up ~6 h), no ERRORs, no orders, no 404s. Trading check exit 3 (eToro Live Account 2 open positions, eToro Test demo 5, T212 Test agent running; NYSE open until 21:00); nothing waiting to deploy. Window 18:40–19:50: only market_data rate limits (candidate 12, handled), one 1 s demo stream drop at 19:15 (reconnected), scanner, history sync and the 19:00 app backup fine. Nothing changed.
+- Summary 13:15–19:50 (full text in `.watcher/summaries/20261214T195007Z.md`): 0.32.0 healthy, stack restart 13:47, NYSE-open real opens filled, no ERRORs; candidates 7–10, 12, 16 recurring (order flow, left alone); nothing fixed or deployed. Waiting for the owner: candidate 6, a look at the T212 `market_order` 400s (17:10–17:25, candidate 8) and the watcher's tokens.
