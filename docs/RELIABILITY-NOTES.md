@@ -1456,3 +1456,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 21:2x UTC — hourly pass
 - 0.32.0 healthy (app up 8 h), no ERRORs. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Window 20:15–21:25: session flatten 20:50 (two real closes, D84 rule) and 20:55 (demo), each followed by `close_order_info` 404s and "supervisor pass had errors" (candidate 9, left alone); two candles rate limits (handled, candidate 12); one demo portfolio (pnl) request deadline at 21:22 (one-off, fails closed). App backup 21:00 fine. Nothing changed. Next 6-hour summary due after 01:50.
+
+### 2026-12-14 22:5x UTC — hourly pass
+- 0.32.0 healthy (app up 9 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Quiet hour: history syncs, 22:00 app backup, learning hub upload and trading statements mail fine. Research runs at 22:02 logged `failed:true` on live and demo (no WARN; worth a look if it recurs). Nothing changed. Next 6-hour summary due after 01:50.
