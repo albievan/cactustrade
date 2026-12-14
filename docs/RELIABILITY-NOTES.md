@@ -1412,3 +1412,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-14 09:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 12 h), no ERRORs, no orders; the only WARN lines in the 70 min are the 08:03 recovered closes already noted above (real close audit warn, demo `close_order_info` 404, candidate 9). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 09:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
+
+### 2026-12-14 10:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 13 h), no WARN or ERROR lines, no orders, fills, closes or stream drops in the 70 min; only UI traffic (a login at 09:04, 200s). Trading check exit 3 (eToro Test demo with 2 open positions, T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. App backup 10:00 fine. Nothing changed. Next 6-hour summary due after 13:12.
