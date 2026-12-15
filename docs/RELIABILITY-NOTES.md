@@ -1476,3 +1476,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 03:5x UTC — hourly pass
 - 0.32.0 healthy (app up 14 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: two 1 s demo stream drops (03:07, reconnected), scanner, history sync, 03:00 app backup and learning hub run fine. Nothing changed. Next 6-hour summary due after 07:50.
+
+### 2026-12-15 04:5x UTC — hourly pass
+- 0.32.0 healthy (app up 15 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: one 1 s demo stream drop (04:23, reconnected), scanner, history sync, 04:00 app backup and learning hub run fine. Watcher container root disk is full again (0 free; repo volume 12 GB free), so tool output can be cut short (as on 12-12). Nothing changed. Next 6-hour summary due after 07:50.
