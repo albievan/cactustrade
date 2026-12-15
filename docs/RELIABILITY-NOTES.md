@@ -1490,3 +1490,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-15 07:5x UTC — hourly pass and 6-hour summary
 - 0.32.0 healthy (app up 18 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Quiet hour: history syncs, 07:00 app backup and learning hub run fine. Nothing changed.
 - Summary 01:52–07:54 (full text in `.watcher/summaries/20261215T075420Z.md`): 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs or orders, short demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8) and the watcher tokens.
+
+### 2026-12-15 08:5x UTC — hourly pass
+- 0.32.0 healthy (app up 19 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Quiet hour: scanner, history syncs, 08:00 app backup and learning hub run fine; one logged-out browser hit `/auth/me` with 401 at 08:23 (sign-in page load). Watcher container disk full (0 MB free), tool output may be cut short. Nothing changed. Next 6-hour summary due after 13:54.
