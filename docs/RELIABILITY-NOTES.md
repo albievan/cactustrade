@@ -60,6 +60,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-14 19:50 | 13:15–19:50: 0.32.0 healthy (stack restart 13:47), NYSE open real opens filled, no ERRORs; candidates 7–10, 12, 16 recurring (order flow, left alone), T212 market_order 400s at 17:10–17:25 for the owner; nothing fixed or deployed |
 | 2026-12-15 01:52 | 19:50–01:52: 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 (candidate 9 404s), research runs `failed:true` at 22:02 (watch), short demo stream drops; ASX agents running; nothing fixed or deployed |
 | 2026-12-15 07:54 | 01:52–07:54: 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs, no orders, short demo stream drops; watcher disk full again; nothing fixed or deployed |
+| 2026-12-15 13:56 | 07:54–13:56: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, one T212 HTTP 520 (one-off); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1505,3 +1506,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 12:5x UTC — hourly pass
 - 0.32.0 healthy (app up 23 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Quiet hour: scanner, history syncs, 12:00 app backup, learning hub run and e-mail summary fine. At 12:49 a person signed in and used start-all (agents already running). Nothing changed. Next 6-hour summary due after 13:54.
+
+### 2026-12-15 13:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up 24 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Quiet hour: scanner, history syncs, 13:00 app backup, learning hub run and T212 list refresh fine. The 12:49 sign-in and start-all appear in this window. Nothing changed.
+- Summary 07:54–13:56 (full text in `.watcher/summaries/20261215T135623Z.md`): 0.32.0 healthy, LSE agents running, no ERRORs or orders, one T212 HTTP 520 at 09:45 (one-off, failed closed); nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8) and the watcher tokens.
