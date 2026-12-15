@@ -59,6 +59,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-14 13:15 | 07:12–13:15: 0.32.0 healthy, demo agent 2 positions, T212 agent in LSE, live agent paused; two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops, no ERRORs; nothing fixed or deployed |
 | 2026-12-14 19:50 | 13:15–19:50: 0.32.0 healthy (stack restart 13:47), NYSE open real opens filled, no ERRORs; candidates 7–10, 12, 16 recurring (order flow, left alone), T212 market_order 400s at 17:10–17:25 for the owner; nothing fixed or deployed |
 | 2026-12-15 01:52 | 19:50–01:52: 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 (candidate 9 404s), research runs `failed:true` at 22:02 (watch), short demo stream drops; ASX agents running; nothing fixed or deployed |
+| 2026-12-15 07:54 | 01:52–07:54: 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs, no orders, short demo stream drops; watcher disk full again; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1485,3 +1486,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 06:5x UTC — hourly pass
 - 0.32.0 healthy (app up 17 h), no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Quiet hour: one 1 s demo stream drop (06:22, reconnected), history sync, 06:00 app backup and learning hub run fine. Nothing changed. Next 6-hour summary due after 07:50.
+
+### 2026-12-15 07:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up 18 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Quiet hour: history syncs, 07:00 app backup and learning hub run fine. Nothing changed.
+- Summary 01:52–07:54 (full text in `.watcher/summaries/20261215T075420Z.md`): 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs or orders, short demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8) and the watcher tokens.
