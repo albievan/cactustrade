@@ -1533,3 +1533,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 20:5x UTC — hourly pass
 - 0.32.0 healthy (app up 31 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 19:50–20:57: only market_data rate limits (candles, search; retry 51–56 s, then 1 s every 5 min on demo after 20:30) (candidate 12, handled; scanner runs completed 37–38 reviewed, nothing added). History syncs, 20:00 app backup and 20:27 learning hub run fine. Nothing changed. Next 6-hour summary due after 01:58.
+
+### 2026-12-15 21:5x UTC — hourly pass
+- 0.32.0 healthy (app up 32 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts; NYSE closed). Window 20:50–21:50: history syncs, scanner runs, 21:00 app backup, learning hub and post-close learning (0 outcomes) fine; one public-sources read with 1 error (watch). Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 01:58.
