@@ -61,6 +61,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-15 01:52 | 19:50–01:52: 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 (candidate 9 404s), research runs `failed:true` at 22:02 (watch), short demo stream drops; ASX agents running; nothing fixed or deployed |
 | 2026-12-15 07:54 | 01:52–07:54: 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs, no orders, short demo stream drops; watcher disk full again; nothing fixed or deployed |
 | 2026-12-15 13:56 | 07:54–13:56: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, one T212 HTTP 520 (one-off); nothing fixed or deployed |
+| 2026-12-15 19:58 | 13:56–19:58: 0.32.0 healthy, agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, one 1 s demo stream drop; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1525,3 +1526,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 18:5x UTC — hourly pass
 - 0.32.0 healthy (app up 29 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 17:48–18:58: only market_data rate limits (candles, search, one screen; retry 52–56 s) about every minute (candidate 12, handled; scanner runs completed 37–38 reviewed, nothing added), one 1 s demo stream drop at 18:08. History syncs, 18:00 app backup, 18:27 learning hub run and 18:40 e-mail summary fine. Nothing changed. Next 6-hour summary due after 19:56.
+
+### 2026-12-15 19:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up 30 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 18:50–19:58: only market_data rate limits (candles, search; retry 53–55 s) about every minute (candidate 12, handled; scanner runs completed 37–38 reviewed, nothing added). History syncs, 19:00 app backup and learning hub run fine; a logged-in session read `/risk/long-exits` at 19:08. Nothing changed.
+- Summary 13:56–19:58 (full text in `.watcher/summaries/20261215T195830Z.md`): 0.32.0 healthy, LSE then NYSE agents running, no ERRORs or orders, candle rate limits handled, one 1 s stream drop; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8) and the watcher tokens.
