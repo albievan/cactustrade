@@ -1536,3 +1536,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 21:5x UTC — hourly pass
 - 0.32.0 healthy (app up 32 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts; NYSE closed). Window 20:50–21:50: history syncs, scanner runs, 21:00 app backup, learning hub and post-close learning (0 outcomes) fine; one public-sources read with 1 error (watch). Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 01:58.
+
+### 2026-12-15 22:5x UTC — hourly pass
+- 0.32.0 healthy (app up 33 h), no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts). Window 21:50–22:50: one 1 s demo stream drop at 22:16 (reconnected); research runs `failed:true` at 22:02 again (watch, as at 22:02 yesterday); history syncs, 22:00 app backup, mail and learning hub fine. Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 01:58.
