@@ -1502,3 +1502,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 11:5x UTC — hourly pass
 - 0.32.0 healthy (app up 22 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Quiet hour: scanner, history syncs, 11:00 app backup and learning hub run fine. Watcher container disk still full (0 MB free). Nothing changed. Next 6-hour summary due after 13:54.
+
+### 2026-12-15 12:5x UTC — hourly pass
+- 0.32.0 healthy (app up 23 h), no WARN or ERROR lines in the last 70 min, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Quiet hour: scanner, history syncs, 12:00 app backup, learning hub run and e-mail summary fine. At 12:49 a person signed in and used start-all (agents already running). Nothing changed. Next 6-hour summary due after 13:54.
