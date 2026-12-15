@@ -1470,3 +1470,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-15 01:5x UTC — hourly pass and 6-hour summary
 - 0.32.0 healthy (app up 12 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: scanner, history sync, 01:00 app backup, learning hub run and T212 list refresh fine. Nothing changed.
 - Summary 19:50–01:52 (full text in `.watcher/summaries/20261215T015224Z.md`): 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 with candidate 9 404s, research runs `failed:true` at 22:02 (watch if it recurs), short demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 `market_order` 400s (candidate 8) and the watcher tokens.
+
+### 2026-12-15 02:5x UTC — hourly pass
+- 0.32.0 healthy (app up 13 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: two demo stream drops (02:09, 02:17 Cloudflare proxy restart; both reconnected in about 1 s), scanner, history sync, 02:00 app backup and learning hub run fine. Nothing changed. Next 6-hour summary due after 07:50.
