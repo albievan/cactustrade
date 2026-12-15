@@ -1496,3 +1496,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 09:5x UTC — hourly pass
 - 0.32.0 healthy (app up 20 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. One WARN: T212 supervisor pass had errors at 09:45 ("Trading 212 positions: HTTP 520", a Cloudflare-side error, one-off, fails closed, next pass fine). Scanner, history syncs, 09:00 app backup and learning hub run fine. Watcher container disk still full (0 MB free). Nothing changed. Next 6-hour summary due after 13:54.
+
+### 2026-12-15 10:5x UTC — hourly pass
+- 0.32.0 healthy (app up 21 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Only WARN in the window is the 09:45 T212 HTTP 520 already noted (one-off, no repeat). Scanner, history syncs, 10:00 app backup and learning hub run fine. Watcher container disk still full (0 MB free; repo volume 11 GB free). Nothing changed. Next 6-hour summary due after 13:54.
