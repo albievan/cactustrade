@@ -58,6 +58,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-14 07:12 | 01:10–07:12: 0.32.0 healthy, demo agent 2 positions, live agent paused (OD26); no ERRORs, three 1 s stream drops, one non-conforming-fill close (candidate 15, guard worked); nothing fixed or deployed |
 | 2026-12-14 13:15 | 07:12–13:15: 0.32.0 healthy, demo agent 2 positions, T212 agent in LSE, live agent paused; two D84 recovered closes at 08:03 (one `close_order_info` 404, candidate 9), short stream drops, no ERRORs; nothing fixed or deployed |
 | 2026-12-14 19:50 | 13:15–19:50: 0.32.0 healthy (stack restart 13:47), NYSE open real opens filled, no ERRORs; candidates 7–10, 12, 16 recurring (order flow, left alone), T212 market_order 400s at 17:10–17:25 for the owner; nothing fixed or deployed |
+| 2026-12-15 01:52 | 19:50–01:52: 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 (candidate 9 404s), research runs `failed:true` at 22:02 (watch), short demo stream drops; ASX agents running; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1465,3 +1466,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-15 00:5x UTC — hourly pass
 - 0.32.0 healthy (app up 11 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: one 1 s demo stream drop (00:01, reconnected), scanner, history sync, 00:00 app backup, learning hub run and e-mail summary fine. Nothing changed. Next 6-hour summary due after 01:50.
+
+### 2026-12-15 01:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up 12 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Quiet hour: scanner, history sync, 01:00 app backup, learning hub run and T212 list refresh fine. Nothing changed.
+- Summary 19:50–01:52 (full text in `.watcher/summaries/20261215T015224Z.md`): 0.32.0 healthy, no ERRORs; NYSE flatten closes at 20:50 with candidate 9 404s, research runs `failed:true` at 22:02 (watch if it recurs), short demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 `market_order` 400s (candidate 8) and the watcher tokens.
