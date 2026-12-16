@@ -62,6 +62,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-15 07:54 | 01:52–07:54: 0.32.0 healthy, ASX agents ran until 05:00, no ERRORs, no orders, short demo stream drops; watcher disk full again; nothing fixed or deployed |
 | 2026-12-15 13:56 | 07:54–13:56: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, one T212 HTTP 520 (one-off); nothing fixed or deployed |
 | 2026-12-15 19:58 | 13:56–19:58: 0.32.0 healthy, agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, one 1 s demo stream drop; nothing fixed or deployed |
+| 2026-12-16 02:00 | 19:58–02:00: 0.32.0 healthy, NYSE then ASX agents, no ERRORs or orders, one 1 s stream drop, research `failed:true` at 22:02 (watch); watcher disk full; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1545,3 +1546,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 01:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 35 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Window 23:52–00:57: scanner runs, history syncs, 00:00 app backup, learning hub and 00:40 mail fine. Nothing changed. Next 6-hour summary due after 01:58.
+
+### 2026-12-16 02:0x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 36 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Window 00:52–01:57: scanner runs, history syncs, 01:00 app backup, 01:27 learning hub and 01:47 T212 list refresh fine. The watcher disk is full (0 MB free; `/` overlay 100 %), so tool output may be cut short and `make check` would probably fail; nothing to fix this pass anyway. Nothing changed.
+- Summary 19:58–02:00 (full text in `.watcher/summaries/20261216T020000Z.md`): 0.32.0 healthy, NYSE then ASX agents running, no ERRORs or orders, one 1 s stream drop (22:16), research `failed:true` at 22:02 (watch); nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8), the watcher tokens, and free disk space for the watcher container.
