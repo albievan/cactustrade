@@ -1609,4 +1609,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 20:0x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (app up 2 d), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 18:58–20:07: candle/search/rates rate limits (candidate 12) every minute or so, retries 51–57 s, handled; history syncs, 19:00 and 20:00 backups, 19:32 learning hub, scanner runs fine. Nothing changed.
-- Summary 14:05–20:08 (full text in `.watcher/summaries/20261216T200800Z.md`): 0.32.0 healthy, no ERRORs or orders, rate limits handled; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8), the watcher tokens, free disk space for the watcher container.
+- Summary 14:05–20:08 (full text in `.watcher/summaries/20261216T200800Z.md`): 0.32.0 healthy, no ERRORs or orders, rate limits handled; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container.
+
+### 2026-12-16 21:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 2 d), no ERRORs, no orders. Trading check exit 0 (nothing trading, 3 accounts; NYSE session over at 21:00); nothing waiting to deploy. Window 19:58–21:06: candle/search/screen rate limits (candidate 12) until 20:26, then only 1 s candle hits on demo, handled; history syncs, 20:00 and 21:00 backups, 20:32 learning hub, scanner runs fine. Nothing changed. Next 6-hour summary due after 02:08.
