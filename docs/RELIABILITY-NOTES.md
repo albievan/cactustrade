@@ -1570,3 +1570,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-16 08:0x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (app up 42 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 06:53–08:03: history syncs, 07:00 and 08:00 backups, 07:27 learning hub, 08:02 scanner runs fine. Nothing changed.
 - Summary 02:00–08:04 (full text in `.watcher/summaries/20261216T080400Z.md`): 0.32.0 healthy, no ERRORs or orders, one network outage 03:01–03:08 (reads only, recovered), short stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8), the watcher tokens, and free disk space for the watcher container.
+
+### 2026-12-16 09:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 43 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 08:00–09:02: history syncs, 08:00 and 09:00 backups, 08:32 learning hub, scanner runs fine; owner logged in at 08:24 (all 200). Nothing changed. Next 6-hour summary due after 14:04.
