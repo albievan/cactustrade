@@ -1559,3 +1559,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 05:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 39 h), no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts; ASX agents stopped). Window 03:52–05:00: one paired demo/real portfolio "unexpected EOF" at 04:44 (read path, fails closed, next calls fine); scanner runs, history syncs, 04:00 and 05:00 app backups and learning hub fine. Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 08:00.
+
+### 2026-12-16 06:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 40 h), no ERRORs, no orders, trading check exit 0 (not trading, 3 accounts). Window 04:57–06:00: two 1–2 s demo stream drops (05:38, 05:40, reconnected), history syncs, 05:00 and 06:00 backups, learning hub fine. Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 08:00.
