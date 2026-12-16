@@ -1613,3 +1613,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 21:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 2 d), no ERRORs, no orders. Trading check exit 0 (nothing trading, 3 accounts; NYSE session over at 21:00); nothing waiting to deploy. Window 19:58–21:06: candle/search/screen rate limits (candidate 12) until 20:26, then only 1 s candle hits on demo, handled; history syncs, 20:00 and 21:00 backups, 20:32 learning hub, scanner runs fine. Nothing changed. Next 6-hour summary due after 02:08.
+
+### 2026-12-16 21:3x UTC — hourly pass
+- App container restarted at 21:24 (0.32.0 build 370, whole stack up 10 s at check time; cause unknown, same as 2026-12-11 22:15 and 2026-12-14 ~21:07: candidate for the owner). Clean start: 3 accounts reconciled, live agent paused by design (OD26), demo and T212 agents resumed running. No ERRORs, no orders. Trading check exit 0 (nothing trading). Window before the restart (20:15–21:06): candle/search rate limits until 20:27 then 1 s hits, handled; backups and history syncs fine. Nothing waiting to deploy. Nothing changed.
