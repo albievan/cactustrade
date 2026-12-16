@@ -1573,3 +1573,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 09:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 43 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 08:00–09:02: history syncs, 08:00 and 09:00 backups, 08:32 learning hub, scanner runs fine; owner logged in at 08:24 (all 200). Nothing changed. Next 6-hour summary due after 14:04.
+
+### 2026-12-16 10:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 44 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 08:57–10:02: one 1 s demo stream drop (09:56, reconnected), TLS handshake noise and an unauthenticated page load at 09:09 (401 on auth/me, normal), history syncs, 09:00 and 10:00 backups, 09:32 learning hub, scanner runs fine. Nothing changed. Next 6-hour summary due after 14:04.
