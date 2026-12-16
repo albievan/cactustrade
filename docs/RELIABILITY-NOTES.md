@@ -64,6 +64,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-15 19:58 | 13:56–19:58: 0.32.0 healthy, agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, one 1 s demo stream drop; nothing fixed or deployed |
 | 2026-12-16 02:00 | 19:58–02:00: 0.32.0 healthy, NYSE then ASX agents, no ERRORs or orders, one 1 s stream drop, research `failed:true` at 22:02 (watch); watcher disk full; nothing fixed or deployed |
 | 2026-12-16 08:04 | 02:00–08:04: 0.32.0 healthy, no ERRORs or orders, one network outage 03:01–03:08 (reads only, recovered), short stream drops; LSE agents running; nothing fixed or deployed |
+| 2026-12-16 14:05 | 08:04–14:05: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, three 1 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1585,3 +1586,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 13:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 47 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 11:57–13:02: history syncs, 12:00 and 13:00 backups, 12:32 learning hub, scanner runs fine. Nothing changed. Next 6-hour summary due after 14:04.
+
+### 2026-12-16 14:0x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 48 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 12:57–14:02: one 1 s demo stream drop (13:11, reconnected), history syncs, 13:00 and 14:00 backups, 13:32 learning hub, scanner runs fine. Nothing changed.
+- Summary 08:04–14:05 (full text in `.watcher/summaries/20261216T140500Z.md`): 0.32.0 healthy, no ERRORs or orders, three 1 s demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8), the watcher tokens, free disk space for the watcher container.
