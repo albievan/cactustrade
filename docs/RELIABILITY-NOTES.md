@@ -1616,3 +1616,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 21:3x UTC — hourly pass
 - App container restarted at 21:24 (0.32.0 build 370, whole stack up 10 s at check time; cause unknown, same as 2026-12-11 22:15 and 2026-12-14 ~21:07: candidate for the owner). Clean start: 3 accounts reconciled, live agent paused by design (OD26), demo and T212 agents resumed running. No ERRORs, no orders. Trading check exit 0 (nothing trading). Window before the restart (20:15–21:06): candle/search rate limits until 20:27 then 1 s hits, handled; backups and history syncs fine. Nothing waiting to deploy. Nothing changed.
+
+### 2026-12-16 22:2x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 1 h since the 21:24 restart), no WARN or ERROR lines, no orders. Trading check exit 0 (nothing trading, 3 accounts; markets shut except ASX later). Window 21:24–22:11: demo and T212 agents running, live agent paused (OD26); history syncs, 22:00 backup, learning runs, 22:04 research runs `failed:true` on live and demo (same as 22:02 yesterday, watch). One public-sources read with 1 error at 21:31. Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 02:08.
