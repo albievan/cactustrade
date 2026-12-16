@@ -65,6 +65,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-16 02:00 | 19:58–02:00: 0.32.0 healthy, NYSE then ASX agents, no ERRORs or orders, one 1 s stream drop, research `failed:true` at 22:02 (watch); watcher disk full; nothing fixed or deployed |
 | 2026-12-16 08:04 | 02:00–08:04: 0.32.0 healthy, no ERRORs or orders, one network outage 03:01–03:08 (reads only, recovered), short stream drops; LSE agents running; nothing fixed or deployed |
 | 2026-12-16 14:05 | 08:04–14:05: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, three 1 s demo stream drops; nothing fixed or deployed |
+| 2026-12-16 20:08 | 14:05–20:08: 0.32.0 healthy, live/demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle/search rate limits (candidate 12) handled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1605,3 +1606,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 19:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 2 d), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 17:57–19:06: candle/search/screen rate limits (candidate 12) every minute or so, retries 51–58 s, one costs limit (1 s), handled; history syncs, 18:00 and 19:00 backups, 18:32 learning hub, scanner runs fine. Nothing changed. Next 6-hour summary due after 20:05.
+
+### 2026-12-16 20:0x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 2 d), no ERRORs, no orders. Trading check exit 3 (eToro Live Account, eToro Test and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 18:58–20:07: candle/search/rates rate limits (candidate 12) every minute or so, retries 51–57 s, handled; history syncs, 19:00 and 20:00 backups, 19:32 learning hub, scanner runs fine. Nothing changed.
+- Summary 14:05–20:08 (full text in `.watcher/summaries/20261216T200800Z.md`): 0.32.0 healthy, no ERRORs or orders, rate limits handled; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 400s (candidate 8), the watcher tokens, free disk space for the watcher container.
