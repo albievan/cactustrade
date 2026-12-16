@@ -1556,3 +1556,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-16 04:0x UTC — hourly pass
 - 0.32.0 healthy (app up 38 h), no ERRORs, no orders. Trading check exit 3 (eToro Live Account and eToro Test demo agents running, ASX open until 05:00 UTC); nothing waiting to deploy. Window 02:52–04:00: one network outage 03:01–03:08 (eToro and T212 requests timing out: portfolio, candles, search, stream dial "i/o timeout" on DNS lookup and "TLS handshake timeout", T212 positions; two "equity snapshot failed" and three "supervisor pass had errors" at 03:05–03:07), fully recovered by 03:08 (stream reconnected, scanner runs and history syncs normal after). Looks like the container's DNS/network, not eToro (candidate 10 family); every failure was a read, fail closed, no order affected. One 1 s stream drop at 03:43. 03:00 and 04:00 backups fine. Nothing changed. Next 6-hour summary due after 08:00.
+
+### 2026-12-16 05:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 39 h), no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts; ASX agents stopped). Window 03:52–05:00: one paired demo/real portfolio "unexpected EOF" at 04:44 (read path, fails closed, next calls fine); scanner runs, history syncs, 04:00 and 05:00 app backups and learning hub fine. Nothing waiting to deploy. Nothing changed. Next 6-hour summary due after 08:00.
