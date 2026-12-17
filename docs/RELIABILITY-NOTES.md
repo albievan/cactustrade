@@ -1682,3 +1682,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 16:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 4 h), no ERRORs, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 15:36–16:42: demo candle rate limits every 5 min (market_data quota, candidate 12, retry 1 s, handled), one 1 s demo stream drop at 15:51 (reconnected), history syncs, 16:00 backup, learning runs, scanner every 5 min, all fine. The check warned that the volume under /tmp/claude-0 has 0 MB free (watcher disk full, owner action pending). Nothing changed. Next 6-hour summary due after 20:43.
+
+### 2026-12-17 18:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 6 h), no ERRORs, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 17:36–18:44: demo candle rate limits every 5 min (market_data quota, candidate 12, retry 1 s, handled), one 1 s demo stream drop at 17:47 (reconnected), history syncs, 18:00 backup, learning runs, scanner every 5 min, all fine. Nothing changed. Next 6-hour summary due after 20:43.
