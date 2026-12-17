@@ -1642,3 +1642,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 05:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 8 h), no ERRORs, no orders. Trading check exit 0 (nothing trading, 3 accounts; ASX session over); nothing waiting to deploy. Window 04:19–05:26: one 1 s demo stream drop (04:49), reconnected; history syncs, 05:00 backup, 05:01 public sources read with 1 error and statements mailed, scanner runs every 5 min, all fine. Nothing changed. Next 6-hour summary due after 08:27.
+
+### 2026-12-17 06:2x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 9 h), no WARN or ERROR lines, no orders. Trading check exit 0 (nothing trading, 3 accounts); nothing waiting to deploy. Window 05:26–06:26: history syncs, 05:34 learning run, 06:01 backup, all fine. Nothing changed. Next 6-hour summary due after 08:27.
