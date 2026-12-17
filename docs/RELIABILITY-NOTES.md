@@ -66,6 +66,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-16 08:04 | 02:00–08:04: 0.32.0 healthy, no ERRORs or orders, one network outage 03:01–03:08 (reads only, recovered), short stream drops; LSE agents running; nothing fixed or deployed |
 | 2026-12-16 14:05 | 08:04–14:05: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, three 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-16 20:08 | 14:05–20:08: 0.32.0 healthy, live/demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle/search rate limits (candidate 12) handled; nothing fixed or deployed |
+| 2026-12-17 02:27 | 20:08–02:27: 0.32.0 healthy, app container restarted 21:24 (cause unknown, clean start), no ERRORs or orders, two 1 s demo stream drops, research `failed:true` at 22:04 (watch); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1628,3 +1629,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 01:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 4 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy. Window 00:19–01:24: history syncs, 00:40 statements mailed, 01:00 backup, scanner runs every 5 min, all fine. Nothing changed. Next 6-hour summary due after 02:08.
+
+### 2026-12-17 02:2x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 5 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy, so no deploy. Window 01:19–02:24: history syncs, 02:00 backup, scanner runs every 5 min, all fine. Nothing changed.
+- Summary 20:08–02:27 (full text in `.watcher/summaries/20261217T022700Z.md`): 0.32.0 healthy, app container restarted 21:24 (cause unknown, clean start), no ERRORs or orders, two 1 s demo stream drops, research `failed:true` at 22:04 (watch); nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the evening restarts.
