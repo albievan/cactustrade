@@ -68,6 +68,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-16 20:08 | 14:05–20:08: 0.32.0 healthy, live/demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle/search rate limits (candidate 12) handled; nothing fixed or deployed |
 | 2026-12-17 02:27 | 20:08–02:27: 0.32.0 healthy, app container restarted 21:24 (cause unknown, clean start), no ERRORs or orders, two 1 s demo stream drops, research `failed:true` at 22:04 (watch); nothing fixed or deployed |
 | 2026-12-17 08:28 | 02:27–08:28: 0.32.0 healthy, ASX demo agent until 05:00, LSE agents running at 08:00, no ERRORs or orders, four 1 s demo stream drops; nothing fixed or deployed |
+| 2026-12-17 14:43 | 08:28–14:43: 0.32.0 healthy, LSE demo/T212 agents running, no ERRORs or orders; one blind pass (11:2x, watcher disk full); stack restarted 12:42 (cause unknown, clean); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1668,3 +1669,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 13:4x UTC — hourly pass
 - Quiet: 0.32.0 (build 370) healthy, app up about 1 h (since the 12:42 restart), no WARN or ERROR lines apart from the start-up REAL_TRADING=on warning, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 12:42–13:42: scanner runs every 5 min, history syncs (12:44, 12:59, 13:14, 13:29), 13:00 backup, 13:37 learning run, all fine. Nothing changed. Next 6-hour summary due after 14:28.
+
+### 2026-12-17 14:4x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up about 2 h since the 12:42 restart), no ERRORs, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy, so no deploy. Window 13:37–14:42: two 1 s eToro candle rate limits (14:31, 14:41, market_data quota, candidate 12) handled by the limiter; history syncs, 14:00 backup, 13:37 and 14:37 learning runs, scanner runs every 5 min (38–39 reviewed from 14:32), all fine. Nothing changed.
+- Summary 08:28–14:43 (full text in `.watcher/summaries/20261217T144300Z.md`): 0.32.0 healthy, no ERRORs or orders, one blind pass (11:2x, watcher disk full), stack restart 12:42 (cause unknown); nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
