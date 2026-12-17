@@ -1693,3 +1693,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-17 20:4x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (app up about 8 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy, so no deploy. Window 19:37–20:44: history syncs, 20:00 backup, learning runs, scanner every 5 min, all fine. Nothing changed.
 - Summary 14:43–20:45 (full text in `.watcher/summaries/20261217T204500Z.md`): 0.32.0 healthy, no ERRORs or orders, candle rate limits handled, a few 1 s stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-17 21:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 9 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts; NYSE closed at 21:00); nothing waiting to deploy, so no deploy. Window 20:37–21:44: history syncs, 21:00 backup, 21:37 learning run and "learnt after the close" for 3 accounts, scanner every 5 min until 20:57, one public-sources read with 1 error (INFO, notes 0), mail sent. Nothing changed. Next 6-hour summary due after 02:45.
