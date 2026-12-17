@@ -1659,3 +1659,9 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 10:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 13 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 09:19–10:26: history syncs, 10:00 backup, scanner runs every 5 min, a logged-in admin session in the UI (all 200), all fine. Nothing changed. Next 6-hour summary due after 14:28.
+
+### 2026-12-17 11:2x UTC — hourly pass (blind)
+- Not watched: every Bash call failed with `EROFS: read-only file system, mkdir /tmp/claude-0/...` (the watcher container's temp dir is not writable, likely the full disk of candidate "watcher disk full"). So no `--status`, `--trading-check` or `docker logs`, and no commit or push possible; this note is left uncommitted for the next pass. Nothing changed, nothing deployed. Next 6-hour summary due after 14:28. Waiting for the owner: free disk space for the watcher container.
+
+### 2026-12-17 12:4x UTC — hourly pass
+- The stack (app, MariaDB, Mailpit) restarted at 12:42 (cause unknown, clean start; same pattern as the earlier restarts), so `docker logs --since 70m` shows only the start-up lines: REAL_TRADING=on warning, 3 accounts reconciled, demo and T212 agents back to `running`. 0.32.0 (build 370) healthy. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. No ERRORs, no orders seen. The watcher's own disk is still 100 % full (overlay 0 free; the Mac volume has 3.1 GB), the check warned of a full /tmp. Nothing changed. Next 6-hour summary due after 14:28.
