@@ -1665,3 +1665,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 12:4x UTC — hourly pass
 - The stack (app, MariaDB, Mailpit) restarted at 12:42 (cause unknown, clean start; same pattern as the earlier restarts), so `docker logs --since 70m` shows only the start-up lines: REAL_TRADING=on warning, 3 accounts reconciled, demo and T212 agents back to `running`. 0.32.0 (build 370) healthy. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. No ERRORs, no orders seen. The watcher's own disk is still 100 % full (overlay 0 free; the Mac volume has 3.1 GB), the check warned of a full /tmp. Nothing changed. Next 6-hour summary due after 14:28.
+
+### 2026-12-17 13:4x UTC — hourly pass
+- Quiet: 0.32.0 (build 370) healthy, app up about 1 h (since the 12:42 restart), no WARN or ERROR lines apart from the start-up REAL_TRADING=on warning, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Window 12:42–13:42: scanner runs every 5 min, history syncs (12:44, 12:59, 13:14, 13:29), 13:00 backup, 13:37 learning run, all fine. Nothing changed. Next 6-hour summary due after 14:28.
