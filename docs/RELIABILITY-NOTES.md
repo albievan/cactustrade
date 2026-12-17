@@ -1696,3 +1696,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 21:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 9 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts; NYSE closed at 21:00); nothing waiting to deploy, so no deploy. Window 20:37–21:44: history syncs, 21:00 backup, 21:37 learning run and "learnt after the close" for 3 accounts, scanner every 5 min until 20:57, one public-sources read with 1 error (INFO, notes 0), mail sent. Nothing changed. Next 6-hour summary due after 02:45.
+
+### 2026-12-17 22:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 10 h), no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. One WARN: a TLS handshake error at 22:44 from a browser (candidate 2), then a login and UI reads. Window 21:37–22:45: history syncs, 22:00 backup, 22:02 research runs `failed:true` (watch, same as previous nights), statements mailed, learning run. Nothing changed. Next 6-hour summary due after 02:45.
