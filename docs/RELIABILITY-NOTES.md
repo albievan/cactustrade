@@ -67,6 +67,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-16 14:05 | 08:04–14:05: 0.32.0 healthy, live/demo/T212 agents in LSE, no ERRORs or orders, three 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-16 20:08 | 14:05–20:08: 0.32.0 healthy, live/demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle/search rate limits (candidate 12) handled; nothing fixed or deployed |
 | 2026-12-17 02:27 | 20:08–02:27: 0.32.0 healthy, app container restarted 21:24 (cause unknown, clean start), no ERRORs or orders, two 1 s demo stream drops, research `failed:true` at 22:04 (watch); nothing fixed or deployed |
+| 2026-12-17 08:28 | 02:27–08:28: 0.32.0 healthy, ASX demo agent until 05:00, LSE agents running at 08:00, no ERRORs or orders, four 1 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1648,3 +1649,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 07:2x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 10 h), no ERRORs, no orders. Trading check exit 0 (nothing trading, 3 accounts); nothing waiting to deploy. Window 06:26–07:27: two 1 s demo stream drops (06:56, 07:10), reconnected; history syncs, 06:34 learning run, 07:00 backup, all fine. Nothing changed. Next 6-hour summary due after 08:27.
+
+### 2026-12-17 08:2x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 11 h), no ERRORs, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy, so no deploy. Window 07:26–08:26: one 1 s demo stream drop (07:43), reconnected; history syncs, 07:34 learning run, 08:00 backup, scanner runs every 5 min (one real-account scan removed 4 entries at 08:04), all fine. Nothing changed.
+- Summary 02:27–08:28 (full text in `.watcher/summaries/20261217T082801Z.md`): 0.32.0 healthy, no ERRORs or orders, four 1 s demo stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the evening restarts.
