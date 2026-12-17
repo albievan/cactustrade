@@ -69,6 +69,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-17 02:27 | 20:08–02:27: 0.32.0 healthy, app container restarted 21:24 (cause unknown, clean start), no ERRORs or orders, two 1 s demo stream drops, research `failed:true` at 22:04 (watch); nothing fixed or deployed |
 | 2026-12-17 08:28 | 02:27–08:28: 0.32.0 healthy, ASX demo agent until 05:00, LSE agents running at 08:00, no ERRORs or orders, four 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-17 14:43 | 08:28–14:43: 0.32.0 healthy, LSE demo/T212 agents running, no ERRORs or orders; one blind pass (11:2x, watcher disk full); stack restarted 12:42 (cause unknown, clean); nothing fixed or deployed |
+| 2026-12-17 20:45 | 14:43–20:45: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, a few 1 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1688,3 +1689,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 19:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 7 h), no ERRORs, no orders, no stream drops. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. Window 18:36–19:44: demo candle rate limits every 5 min (candidate 12, retry 1 s, handled), history syncs, 19:00 backup, learning runs, scanner every 5 min, all fine. Nothing changed. Next 6-hour summary due after 20:43.
+
+### 2026-12-17 20:4x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up about 8 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy, so no deploy. Window 19:37–20:44: history syncs, 20:00 backup, learning runs, scanner every 5 min, all fine. Nothing changed.
+- Summary 14:43–20:45 (full text in `.watcher/summaries/20261217T204500Z.md`): 0.32.0 healthy, no ERRORs or orders, candle rate limits handled, a few 1 s stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
