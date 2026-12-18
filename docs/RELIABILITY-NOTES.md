@@ -1702,3 +1702,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-17 23:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 11 h), no ERRORs, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy, so no deploy needed. Three WARNs: a TLS handshake error at 22:44 (candidate 2) and two 1 s demo stream drops (22:53, 23:20), both reconnected. 23:00 app backup fine. Nothing changed. Next 6-hour summary due after 02:45.
+
+### 2026-12-18 00:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 12 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy, so no deploy. Window 23:37–00:44: history syncs, 00:00 backup, learning runs, scanner every 5 min, statements mailed, T212 list refreshed, all fine. Nothing changed. Next 6-hour summary due after 02:45.
