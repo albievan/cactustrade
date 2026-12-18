@@ -1716,3 +1716,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-18 03:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 15 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy, so no deploy. Window 02:42–03:47: history syncs, 03:00 backup, learning run, scanner every 5 min, mail sent, all fine. Nothing changed. Next 6-hour summary due after 08:47.
+
+### 2026-12-18 04:4x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up about 16 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy, so no deploy. Window 03:42–04:47: history syncs, 04:00 backup, learning run, scanner every 5 min, all fine. The watcher's own temp volume reported 0 MB free during the pass (watcher disk full, known; owner to free space). Nothing changed. Next 6-hour summary due after 08:47.
