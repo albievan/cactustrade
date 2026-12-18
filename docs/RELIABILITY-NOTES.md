@@ -71,6 +71,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-17 14:43 | 08:28–14:43: 0.32.0 healthy, LSE demo/T212 agents running, no ERRORs or orders; one blind pass (11:2x, watcher disk full); stack restarted 12:42 (cause unknown, clean); nothing fixed or deployed |
 | 2026-12-17 20:45 | 14:43–20:45: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, a few 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-18 02:47 | 20:45–02:47: 0.32.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, a few 1 s stream drops, research `failed:true` at 22:02 (watch); nothing fixed or deployed |
+| 2026-12-18 08:49 | 02:47–08:49: 0.32.0 healthy, demo agent in ASX until 05:00, LSE demo/T212 agents running from 08:00, no ERRORs or orders; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1728,3 +1729,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-18 07:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 19 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. Window 06:44–07:44: history syncs, 07:00 backup, learning run, all fine. Nothing changed. Next 6-hour summary due after 08:47.
+
+### 2026-12-18 08:4x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up about 20 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy, so no deploy. Window 07:44–08:47: history syncs, 08:00 backup, learning run, scanner every 5 min from 08:02, all fine. Nothing changed.
+- Summary 02:47–08:49 (full text in `.watcher/summaries/20261218T084900Z.md`): 0.32.0 healthy, demo agent in ASX then LSE agents from 08:00, no ERRORs or orders; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
