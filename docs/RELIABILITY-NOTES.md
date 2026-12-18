@@ -72,6 +72,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-17 20:45 | 14:43–20:45: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) handled, a few 1 s demo stream drops; nothing fixed or deployed |
 | 2026-12-18 02:47 | 20:45–02:47: 0.32.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, a few 1 s stream drops, research `failed:true` at 22:02 (watch); nothing fixed or deployed |
 | 2026-12-18 08:49 | 02:47–08:49: 0.32.0 healthy, demo agent in ASX until 05:00, LSE demo/T212 agents running from 08:00, no ERRORs or orders; nothing fixed or deployed |
+| 2026-12-18 14:50 | 08:49–14:50: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min from 14:30, handled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1748,3 +1749,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-18 13:4x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 25 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy, so no deploy. Window 12:42–13:47: history syncs, 13:00 backup, learning run, T212 list refresh, scanner every 5 min, all fine. Nothing changed. Next 6-hour summary due after 14:49.
+
+### 2026-12-18 14:5x UTC — hourly pass and 6-hour summary
+- 0.32.0 healthy (app up about 26 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy, so no deploy. Only WARNs: demo candle rate limits (candidate 12) every 5 min from 14:31, retry after 1 s, handled.
+- Summary 08:49–14:50 (full text in `.watcher/summaries/20261218T145000Z.md`): 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
