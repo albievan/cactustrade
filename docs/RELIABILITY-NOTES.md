@@ -73,6 +73,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-18 02:47 | 20:45–02:47: 0.32.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, a few 1 s stream drops, research `failed:true` at 22:02 (watch); nothing fixed or deployed |
 | 2026-12-18 08:49 | 02:47–08:49: 0.32.0 healthy, demo agent in ASX until 05:00, LSE demo/T212 agents running from 08:00, no ERRORs or orders; nothing fixed or deployed |
 | 2026-12-18 14:50 | 08:49–14:50: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min from 14:30, handled; nothing fixed or deployed |
+| 2026-12-18 20:54 | 14:50–20:54: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, occasional candle rate limits (candidate 12) handled; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1768,3 +1769,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-18 19:5x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 31 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy, so no deploy. Only WARNs: two demo candle rate limits (candidate 12, 18:56 and 19:41), retry after 1 s, handled. 19:00 backup, history syncs, learning run, scanner every 5 min fine. Next 6-hour summary due after 20:50.
+
+### 2026-12-18 20:5x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up about 32 h), no ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy, so no deploy. Only WARNs: two demo candle rate limits (candidate 12, 19:56 and 20:06), retry after 1 s, handled. 20:00 backup, history syncs, learning run, scanner every 5 min fine.
+- Summary 14:50–20:54 (full text in `.watcher/summaries/20261218T205417Z.md`): 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
