@@ -1787,3 +1787,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-19 18:5x UTC — hourly pass and 6-hour summary
 - Entries for 2026-12-19 00:5x to 17:5x are missing (those passes left no notes). Now: 0.32.0 healthy (app up 2 days), trading check exit 0 (not trading, 3 accounts), no ERROR lines, no orders; nothing waiting to deploy. WARNs: two 1 s demo stream drops (18:22, 18:30), reconnected. At 17:56–17:57 five failed sign-ins (401) from 172.21.0.1, then two 429s from the login limiter, then a successful sign-in at 17:57 (limiter worked; most likely a mistyped password). 18:00 app backup fine.
 - Summary 20:54–18:56 (full text in `.watcher/summaries/20261219T185622Z.md`): 0.32.0 healthy, nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-19 19:5x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 2 days), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 19:00 backup, history syncs, learning run fine. Next 6-hour summary due after 00:56.
