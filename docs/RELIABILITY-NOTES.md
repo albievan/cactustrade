@@ -74,6 +74,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-18 08:49 | 02:47–08:49: 0.32.0 healthy, demo agent in ASX until 05:00, LSE demo/T212 agents running from 08:00, no ERRORs or orders; nothing fixed or deployed |
 | 2026-12-18 14:50 | 08:49–14:50: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min from 14:30, handled; nothing fixed or deployed |
 | 2026-12-18 20:54 | 14:50–20:54: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, occasional candle rate limits (candidate 12) handled; nothing fixed or deployed |
+| 2026-12-19 18:56 | 20:54–18:56 (notes for 00:5x–17:5x are missing): 0.32.0 healthy (app up 2 days), last 70 min no ERRORs or orders, two 1 s stream drops, five failed sign-ins then the login limiter (429) then a success at 17:57; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1782,3 +1783,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-18 23:5x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up about 35 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 23:00 backup, history syncs, learning run fine. Next 6-hour summary due after 02:54.
+
+### 2026-12-19 18:5x UTC — hourly pass and 6-hour summary
+- Entries for 2026-12-19 00:5x to 17:5x are missing (those passes left no notes). Now: 0.32.0 healthy (app up 2 days), trading check exit 0 (not trading, 3 accounts), no ERROR lines, no orders; nothing waiting to deploy. WARNs: two 1 s demo stream drops (18:22, 18:30), reconnected. At 17:56–17:57 five failed sign-ins (401) from 172.21.0.1, then two 429s from the login limiter, then a successful sign-in at 17:57 (limiter worked; most likely a mistyped password). 18:00 app backup fine.
+- Summary 20:54–18:56 (full text in `.watcher/summaries/20261219T185622Z.md`): 0.32.0 healthy, nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
