@@ -75,6 +75,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-18 14:50 | 08:49–14:50: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min from 14:30, handled; nothing fixed or deployed |
 | 2026-12-18 20:54 | 14:50–20:54: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, occasional candle rate limits (candidate 12) handled; nothing fixed or deployed |
 | 2026-12-19 18:56 | 20:54–18:56 (notes for 00:5x–17:5x are missing): 0.32.0 healthy (app up 2 days), last 70 min no ERRORs or orders, two 1 s stream drops, five failed sign-ins then the login limiter (429) then a success at 17:57; nothing fixed or deployed |
+| 2026-12-20 00:57 | 18:56–00:57: 0.32.0 healthy, not trading, no ERRORs, no orders, quiet last 70 min; notes for 21:5x and 22:5x missing; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1796,3 +1797,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-19 23:5x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 2 days), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 23:00 app backup, history syncs, learning run fine. (Notes for 21:5x and 22:5x are missing.) Next 6-hour summary due after 00:56.
+
+### 2026-12-20 00:5x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (app up 2 days), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 00:00 app backup, history syncs, learning run, T212 list refresh fine.
+- Summary 18:56–00:57 (full text in `.watcher/summaries/20261220T005754Z.md`): 0.32.0 healthy, no ERRORs or orders, nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
