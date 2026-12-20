@@ -78,6 +78,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-20 00:57 | 18:56–00:57: 0.32.0 healthy, not trading, no ERRORs, no orders, quiet last 70 min; notes for 21:5x and 22:5x missing; nothing fixed or deployed |
 | 2026-12-20 08:05 | 00:57–08:05: 0.32.0 healthy, no ERRORs or orders, one 1 s stream drop; passes 05:5x–07:5x blind (watcher disk read-only); stack restarted ~08:04 (cause unknown); nothing fixed or deployed |
 | 2026-12-20 14:06 | 08:05–14:06: 0.32.0 healthy since the 08:04 restart, Sunday, not trading, no ERRORs or orders, two 1 s demo stream drops; nothing fixed or deployed |
+| 2026-12-20 20:07 | 14:06–20:07: 0.32.0 healthy, Sunday, not trading, no WARN or ERROR lines, no orders; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1862,3 +1863,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-20 19:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 11 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. History syncs, learning run (18:44) and 19:00 app backup fine. Next 6-hour summary due after 20:06.
+
+### 2026-12-20 20:0x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (up 12 h), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. History syncs, learning run (19:44), T212 instrument list refresh (20:04) and 20:00 app backup fine.
+- Summary 14:06–20:07 (full text in `.watcher/summaries/20261220T200758Z.md`): 0.32.0 healthy, Sunday, not trading, no WARN or ERROR lines, no orders; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
