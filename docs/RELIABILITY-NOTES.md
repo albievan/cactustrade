@@ -76,6 +76,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-18 20:54 | 14:50–20:54: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, occasional candle rate limits (candidate 12) handled; nothing fixed or deployed |
 | 2026-12-19 18:56 | 20:54–18:56 (notes for 00:5x–17:5x are missing): 0.32.0 healthy (app up 2 days), last 70 min no ERRORs or orders, two 1 s stream drops, five failed sign-ins then the login limiter (429) then a success at 17:57; nothing fixed or deployed |
 | 2026-12-20 00:57 | 18:56–00:57: 0.32.0 healthy, not trading, no ERRORs, no orders, quiet last 70 min; notes for 21:5x and 22:5x missing; nothing fixed or deployed |
+| 2026-12-20 08:05 | 00:57–08:05: 0.32.0 healthy, no ERRORs or orders, one 1 s stream drop; passes 05:5x–07:5x blind (watcher disk read-only); stack restarted ~08:04 (cause unknown); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1813,3 +1814,16 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-20 04:5x UTC — hourly pass
 - Quiet: 0.32.0 healthy (app up 2 days), no ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. One 1 s demo stream drop (04:06, reconnected). 04:00 app backup, history syncs, learning run fine. Next 6-hour summary due after 06:57.
+
+### 2026-12-20 05:5x UTC — hourly pass (blind)
+- Blind pass: every Bash call failed with `EROFS: read-only file system, mkdir /tmp/claude-0/...` (the watcher container's tool temp dir is not writable, likely the same full or read-only disk as before). `deploy.sh --status`, `--trading-check` and `docker logs` could not be run, so nothing was observed, fixed or deployed, and this note could not be committed (no git). Needs the owner: free disk space or restart the watcher container. Next 6-hour summary due after 06:57.
+
+### 2026-12-20 06:5x UTC — hourly pass (blind, second in a row)
+- Blind pass again: all Bash calls (`deploy.sh --status`, `--trading-check`, `docker logs`) failed with the same `EROFS: read-only file system, mkdir /tmp/claude-0/...`; a retry failed too. Nothing observed, fixed or deployed; no commit or push possible (this note and the 05:5x one are uncommitted in the working tree). No 6-hour summary written: no logs to base it on, and the clock could not be read. Needs the owner (already listed): free disk space or restart the watcher container so its tool temp dir is writable.
+
+### 2026-12-20 07:5x UTC — hourly pass (blind, third in a row)
+- Blind pass: every Bash call failed with `EROFS: read-only file system, mkdir /tmp/claude-0/...` (tried twice). Nothing observed, fixed, deployed or committed; the 05:5x, 06:5x and this note are uncommitted. No 6-hour summary (no logs to base it on; last row 2026-12-20 00:57). Waiting for the owner: restart the watcher container or free its disk so the tool temp dir is writable.
+
+### 2026-12-20 08:0x UTC — hourly pass and 6-hour summary
+- The watcher's tools work again. The whole stack (app, MariaDB, Mailpit) was restarted at about 08:04 (cause unknown, clean start; 0.32.0 build 370, demo stream connected, REAL_TRADING=on warning expected). Trading check exit 0 (not trading, 3 accounts). Nothing waiting to deploy, so no deploy. Log window holds only the start-up, so no orders or ERRORs; the app was only seconds old, health still "starting".
+- Summary 00:57–08:05 (full text in `.watcher/summaries/20261220T080500Z.md`): 0.32.0 healthy, no ERRORs or orders, passes 05:5x–07:5x blind (watcher disk read-only), nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
