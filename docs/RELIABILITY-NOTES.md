@@ -1870,3 +1870,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-20 21:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 13 h), no ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Only TLS handshake noise (candidate 2, 12 lines at 21:04–21:06). History syncs, learning run (20:44) and 21:00 app backup fine. Next 6-hour summary due after 02:07.
+
+### 2026-12-20 22:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 14 h), no ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Only TLS handshake noise (candidate 2, about 24 lines 21:04–21:26) and one unauthenticated page load at 21:26 (401 on auth/me, then public assets 200). Research runs `failed:true` at 22:04 (watch, same as other nights). History syncs, learning run (21:44), one public-sources read error (noted only) and 22:00 app backup fine. Next 6-hour summary due after 02:07.
