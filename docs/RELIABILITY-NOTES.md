@@ -1801,3 +1801,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-20 00:5x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (app up 2 days), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 00:00 app backup, history syncs, learning run, T212 list refresh fine.
 - Summary 18:56–00:57 (full text in `.watcher/summaries/20261220T005754Z.md`): 0.32.0 healthy, no ERRORs or orders, nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk space for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-20 01:5x UTC — hourly pass
+- Quiet: 0.32.0 healthy (app up 2 days), no WARN or ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. 01:00 app backup, history syncs, learning run fine; one public-sources read counted 1 error (01:19, not a trading path). Next 6-hour summary due after 06:57.
