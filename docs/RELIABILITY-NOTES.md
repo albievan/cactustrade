@@ -1827,3 +1827,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-20 08:0x UTC — hourly pass and 6-hour summary
 - The watcher's tools work again. The whole stack (app, MariaDB, Mailpit) was restarted at about 08:04 (cause unknown, clean start; 0.32.0 build 370, demo stream connected, REAL_TRADING=on warning expected). Trading check exit 0 (not trading, 3 accounts). Nothing waiting to deploy, so no deploy. Log window holds only the start-up, so no orders or ERRORs; the app was only seconds old, health still "starting".
 - Summary 00:57–08:05 (full text in `.watcher/summaries/20261220T080500Z.md`): 0.32.0 healthy, no ERRORs or orders, passes 05:5x–07:5x blind (watcher disk read-only), nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-20 09:0x UTC — hourly pass
+- Quiet: 0.32.0 (build 370) healthy since the 08:04 restart, no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy, so no deploy. One 1 s demo stream drop (08:27, reconnected). History syncs, learning run and 09:00 app backup fine. Next 6-hour summary due after 14:05.
