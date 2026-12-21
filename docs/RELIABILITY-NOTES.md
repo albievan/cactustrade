@@ -82,6 +82,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-21 02:09 | 20:07–02:09: 0.32.0 healthy, demo agent running in ASX from ~23:00, no ERRORs or orders, TLS noise, research `failed:true` at 22:04 (watch); nothing fixed or deployed |
 | 2026-12-21 08:11 | 02:09–08:11: 0.32.0 healthy, demo agent in ASX until 05:00, demo/T212 agents in LSE from 08:00, no WARN/ERROR lines or orders; nothing fixed or deployed |
 | 2026-12-21 14:14 | 08:11–14:14: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, one 1 s demo stream drop (11:24); nothing fixed or deployed |
+| 2026-12-21 20:16 | 14:14–20:16: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min handled, two 1 s stream drops (18:52, 20:08); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1942,3 +1943,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-21 19:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 35 h), no ERRORs, no orders. 30 WARNs: 29 eToro candle rate limits on the demo account (candidate 12), retry-after 1–4 s, handled, plus one 1 s eToro stream drop (18:52, reconnected). Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. 19:00 app backup fine. Next 6-hour summary due after 20:14.
+
+### 2026-12-21 20:1x UTC — hourly pass and 6-hour summary
+- Quiet: 0.32.0 healthy (up 36 h), no ERRORs, no orders. 31 WARNs: 30 eToro candle rate limits on the demo account (candidate 12), retry-after 1–4 s, handled, plus one 1 s eToro stream drop (20:08, ping timeout, reconnected). Trading check exit 3 (eToro Test demo and T212 Test agents running, NYSE open until 21:00 UTC); nothing waiting to deploy. 20:00 app backup fine.
+- Summary 14:14–20:16 (full text in `.watcher/summaries/20261221T201607Z.md`): 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits handled, two 1 s stream drops; nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
