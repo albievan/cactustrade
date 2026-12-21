@@ -1930,3 +1930,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-21 15:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 31 h), no ERRORs, no orders. 12 WARNs, all eToro candle rate limits on the demo account (candidate 12) every 5 min from 14:35, retry-after 1–4 s, handled. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. 15:00 app backup fine. Next 6-hour summary due after 20:14.
+
+### 2026-12-21 16:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 32 h), no ERRORs, no orders. 19 WARNs, all eToro candle rate limits on the demo account (candidate 12) every 5 min (plus a 1 s retry a minute later), retry-after 1–4 s, handled. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. 16:00 app backup fine. Next 6-hour summary due after 20:14.
