@@ -1953,3 +1953,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-21 22:1x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy for about an hour, no WARN or ERROR lines, no orders (only the 21:37 "learnt after the close" lines). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. 22:00 app backup fine. Next 6-hour summary due after 02:16.
+
+### 2026-12-21 23:1x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 h), no WARN or ERROR lines, no orders. A tab's session expired at 23:01 (two 401s, then the login page loaded; no repeat polling). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. 23:00 app backup fine. Next 6-hour summary due after 02:16.
