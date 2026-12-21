@@ -1876,3 +1876,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-20 23:0x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 15 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy. Research runs `failed:true` at 22:04 (watch, same as other nights). Scanner runs (23:04), history syncs and 23:00 app backup fine. Next 6-hour summary due after 02:07.
+
+### 2026-12-21 00:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 16 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy. Scanner runs every 5 min, history syncs and 00:00 app backup fine. Next 6-hour summary due after 02:07.
