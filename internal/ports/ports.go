@@ -359,6 +359,9 @@ type KnowledgeRepo interface {
 	Notes(ctx context.Context, f NoteFilter) ([]domain.KnowledgeNote, error)
 	// PurgeNotes deletes the notes published before before and returns how many.
 	PurgeNotes(ctx context.Context, before time.Time) (int64, error)
+	// DeleteNotesOfSource deletes every note of src and returns how many (R119: Finnhub's
+	// data goes when its key does).
+	DeleteNotesOfSource(ctx context.Context, src domain.NoteSource) (int64, error)
 	// SetNoteSummary stores a note's AI summary (85.12; domain.CleanSummary text, at most
 	// domain.MaxNoteSummary bytes) and the model that wrote it; ErrNotFound when there is no
 	// such note, ErrInvalid for a summary that is empty or too long.
@@ -425,6 +428,11 @@ type PublicSources interface {
 	BLSSchedule(ctx context.Context) ([]domain.SourceItem, error)
 	// Feed reads an IR feed (RSS or Atom; domain.ValidateFeedURL).
 	Feed(ctx context.Context, feedURL string) ([]domain.SourceItem, error)
+	// FinnhubMarketNews reads Finnhub's market news of one category (R119) with the owner's
+	// key, which the adapter sends only to finnhub.io in a header.
+	FinnhubMarketNews(ctx context.Context, key, category string) ([]domain.SourceItem, error)
+	// FinnhubCompanyNews reads Finnhub's news of one US ticker published from from to to.
+	FinnhubCompanyNews(ctx context.Context, key, symbol string, from, to time.Time) ([]domain.SourceItem, error)
 }
 
 // RiskStates stores each account's risk state (risk day, start-of-day equity, high-water

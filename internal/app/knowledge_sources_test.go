@@ -63,17 +63,18 @@ func TestKnowledgeSourcesAdmin(t *testing.T) {
 	f := newFetchEnv(t)
 	f.svc.termsVerified = domain.SourceTermsVerified // the real verification state
 	v, err := f.svc.KnowledgeSources(f.ctx, f.admin)
-	if err != nil || len(v.Sources) != 4 || v.UserAgent != "cactusTrade/0.1.0" {
+	if err != nil || len(v.Sources) != len(domain.NoteSources) || v.UserAgent != "cactusTrade/0.1.0" {
 		t.Fatalf("view %+v %v", v, err)
 	}
 	for _, s := range v.Sources {
 		_, ok := domain.SourceTermsVerified(s.Source)
+		ok = ok && s.Source != domain.SourceFinnhub // R119: not without its API key
 		if s.CanEnable != ok || s.On != domain.DefaultSourceOn(s.Source) || s.Label == "" || (s.Source != domain.SourceFeeds && len(s.Hosts) == 0) {
 			t.Fatalf("source %+v", s)
 		}
 	}
 	// An unverified source cannot be switched on (D80).
-	for _, src := range []domain.NoteSource{domain.SourceEDGAR, domain.SourceBLS} {
+	for _, src := range []domain.NoteSource{domain.SourceEDGAR, domain.SourceBLS, domain.SourceFinnhub} {
 		if _, err := f.svc.SetKnowledgeSources(f.ctx, f.admin, map[domain.NoteSource]bool{src: true}, "ops@example.com", nil); !errors.Is(err, domain.ErrInvalid) {
 			t.Fatalf("%s switched on: %v", src, err)
 		}

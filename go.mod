@@ -2,7 +2,7 @@ module github.com/albievan/cactustrade
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0

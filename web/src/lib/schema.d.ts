@@ -1161,6 +1161,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/knowledge/finnhub": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finnhub as a source - whether its API key is set, its categories and company news (admin)
+         * @description R119. The key is write-only: only whether it is set (and since when) is returned. Finnhub is
+         *     read from finnhub.io only, the key only in the X-Finnhub-Token header, at most one request
+         *     every 1.5 s, while no watched market is in session. Its items are feed notes (never an event
+         *     day); market news is market-wide. Finnhub's terms: personal use only, never redistributed.
+         */
+        get: operations["getFinnhubSetup"];
+        /**
+         * Set Finnhub's categories, company news and API key (admin, web session)
+         * @description `apiKey` absent = unchanged; a key = stored (encrypted, needs the secrets permission); "" =
+         *     removed, which switches the source off and deletes every Finnhub note (Finnhub's terms: the
+         *     data goes with the subscription). Audited, never with the key.
+         */
+        put: operations["setFinnhub"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/knowledge/feeds": {
         parameters: {
             query?: never;
@@ -5632,10 +5661,10 @@ export interface components {
             learnedAt: string;
         };
         /**
-         * @description edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+         * @description edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: news and IR feeds; finnhub: Finnhub market and company news (R119)
          * @enum {string}
          */
-        NoteSource: "edgar" | "fed" | "bls" | "feeds";
+        NoteSource: "edgar" | "fed" | "bls" | "feeds" | "finnhub";
         /** @description An item read from a public source. Untrusted text — show it as plain text, never as HTML; the link as text. */
         KnowledgeNote: {
             id: string;
@@ -5811,6 +5840,35 @@ export interface components {
             contact: string;
             /** @description switch the AI summaries of new notes on or off (absent = unchanged) */
             summaries?: boolean;
+        };
+        /** @enum {string} */
+        FinnhubCategory: "general" | "forex" | "crypto" | "merger";
+        FinnhubSetup: {
+            /** @description whether the API key is stored (never the key) */
+            keySet: boolean;
+            /**
+             * Format: date-time
+             * @description when the key was set (absent = not set)
+             */
+            keyUpdatedAt?: string;
+            /** @description the market news read (market-wide notes) */
+            categories: components["schemas"]["FinnhubCategory"][];
+            /** @description whether the watched US shares' company news is read (at most 150 shares a read) */
+            company: boolean;
+            /** @description the source's switch (Public sources) */
+            on: boolean;
+            /**
+             * Format: date-time
+             * @description absent = never read
+             */
+            lastFetch?: string;
+            lastError: string;
+        };
+        FinnhubRequest: {
+            categories: components["schemas"]["FinnhubCategory"][];
+            company: boolean;
+            /** @description absent = unchanged; "" = remove (switches Finnhub off and deletes its notes) */
+            apiKey?: string;
         };
         KnowledgeFeed: {
             id: string;
@@ -8718,6 +8776,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KnowledgeSources"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getFinnhubSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setup */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinnhubSetup"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    setFinnhub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinnhubRequest"];
+            };
+        };
+        responses: {
+            /** @description The setup afterwards */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinnhubSetup"];
                 };
             };
             400: components["responses"]["Problem"];

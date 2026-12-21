@@ -52,7 +52,16 @@ var (
 	ErrNoContact        = errors.New("sources: EDGAR is not fetched without the contact for its User-Agent")
 	ErrForbiddenAddress = errors.New("sources: the address is not on the public internet")
 	ErrNotFeed          = errors.New("sources: the answer is not an RSS or Atom feed")
+	ErrFinnhubKey       = errors.New("sources: Finnhub refused the API key (set a valid one)")
 )
+
+// finnhubHeader carries the owner's Finnhub key (R119): set only on a request to finnhub.io
+// under the Finnhub policy, never in a URL, log or error.
+const finnhubHeader = "X-Finnhub-Token"
+
+// FinnhubInterval is the least time between two requests to finnhub.io (40 a minute: inside
+// the free plan's limit, far inside the 30 a second of every plan).
+const FinnhubInterval = 1500 * time.Millisecond
 
 var _ ports.PublicSources = (*Client)(nil)
 
@@ -125,8 +134,11 @@ func New(version string) (*Client, error) {
 }
 
 // policy says which addresses one request (and its redirects) may reach: the fixed
-// allowlist, or a feed's own host.
-type policy struct{ feedHost string }
+// allowlist, a feed's own host, or Finnhub's two endpoints (allowedFinnhub; no redirect).
+type policy struct {
+	feedHost string
+	finnhub  bool
+}
 
 type policyKey struct{}
 
@@ -144,6 +156,9 @@ func policyOf(ctx context.Context) (policy, bool) {
 
 // allows reports whether the policy lets a request reach u.
 func (p policy) allows(u *url.URL) bool {
+	if p.finnhub {
+		return allowedFinnhub(u)
+	}
 	if p.feedHost == "" {
 		return allowedFixed(u)
 	}
@@ -162,6 +177,9 @@ func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
 	if !ok || !p.allows(req.URL) {
 		return fmt.Errorf("sources: a redirect to %s: %w", req.URL.Host, ErrNotAllowed)
 	}
+	if p.finnhub { // the key header would follow a redirect: Finnhub's are never followed
+		return fmt.Errorf("sources: a redirect from Finnhub: %w", ErrNotAllowed)
+	}
 	return nil
 }
 
@@ -175,6 +193,8 @@ func (c *Client) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("sources: %s: only GET: %w", req.Method, ErrNotAllowed)
 	case !ok || !p.allows(req.URL):
 		return nil, fmt.Errorf("sources: %s: %w", req.URL.Host, ErrNotAllowed)
+	case req.Header.Get(finnhubHeader) != "" && (!p.finnhub || req.URL.Host != HostFinnhub):
+		return nil, fmt.Errorf("sources: the Finnhub key goes to %s only: %w", HostFinnhub, ErrNotAllowed)
 	}
 	host := strings.ToLower(req.URL.Host)
 	// The owner's contact goes to EDGAR only (SEC requires it): every other request, a
@@ -236,12 +256,20 @@ func (c *Client) pace(ctx context.Context, host string) error {
 	if st.next.After(at) {
 		at = st.next
 	}
-	st.next = at.Add(HostInterval)
+	st.next = at.Add(hostInterval(host))
 	c.mu.Unlock()
 	if wait := at.Sub(now); wait > 0 {
 		return c.sleep(ctx, wait)
 	}
 	return nil
+}
+
+// hostInterval is the least time between two requests to host.
+func hostInterval(host string) time.Duration {
+	if host == HostFinnhub {
+		return FinnhubInterval
+	}
+	return HostInterval
 }
 
 // state returns host's state (c.mu held).
@@ -324,6 +352,12 @@ func (c *Client) addrOK(a netip.Addr) bool {
 // userAgent) and returns the body (at most
 // MaxBody) and its media type. Anything but 200 is an error (429 and 503 wrap ErrRetryLater).
 func (c *Client) get(ctx context.Context, rawURL, contact string, p policy, accept string) ([]byte, string, error) {
+	return c.getKey(ctx, rawURL, contact, p, accept, "")
+}
+
+// getKey is get with the owner's Finnhub key in its header (only under the Finnhub policy;
+// RoundTrip refuses it anywhere else). A 401 or 403 from Finnhub is ErrFinnhubKey.
+func (c *Client) getKey(ctx context.Context, rawURL, contact string, p policy, accept, finnhubKey string) ([]byte, string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || !p.allows(u) {
 		return nil, "", fmt.Errorf("sources: %w", ErrNotAllowed)
@@ -334,6 +368,12 @@ func (c *Client) get(ctx context.Context, rawURL, contact string, p policy, acce
 	}
 	req.Header.Set("User-Agent", c.userAgent(u.Hostname(), contact))
 	req.Header.Set("Accept", accept)
+	if finnhubKey != "" {
+		if !p.finnhub {
+			return nil, "", fmt.Errorf("sources: a key outside the Finnhub policy: %w", ErrNotAllowed)
+		}
+		req.Header.Set(finnhubHeader, finnhubKey)
+	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		return nil, "", fmt.Errorf("sources: GET %s%s: %w", u.Host, u.Path, err)
@@ -342,8 +382,11 @@ func (c *Client) get(ctx context.Context, rawURL, contact string, p policy, acce
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 		err := fmt.Errorf("sources: GET %s%s: HTTP %d", u.Host, u.Path, resp.StatusCode)
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable {
+		switch {
+		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
 			err = fmt.Errorf("%w: %w", err, ErrRetryLater)
+		case p.finnhub && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden):
+			err = fmt.Errorf("%w: %w", err, ErrFinnhubKey)
 		}
 		return nil, "", err
 	}

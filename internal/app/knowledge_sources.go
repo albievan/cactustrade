@@ -152,8 +152,15 @@ func (s *Service) sourcesView(ctx context.Context, set domain.SourceSettings) (S
 	default:
 		out.SummaryProfile = pr.Name
 	}
+	keySet, _, err := s.finnhubKeySet(ctx)
+	if err != nil {
+		return SourcesView{}, fmt.Errorf("app.KnowledgeSources: %w", err)
+	}
 	for _, src := range domain.NoteSources {
 		terms, ok := s.termsVerified(src)
+		if src == domain.SourceFinnhub && ok && !keySet {
+			terms, ok = terms+"; no API key yet: set it under News and IR feeds → Finnhub", false
+		}
 		out.Sources = append(out.Sources, SourceView{
 			Source: src, Label: domain.SourceLabel(src), Hosts: domain.SourceHosts(src), On: set.Enabled(src),
 			Terms: terms, CanEnable: ok, LastFetch: set.LastFetch[src], LastError: set.LastError[src],
@@ -186,6 +193,15 @@ func (s *Service) SetKnowledgeSources(ctx context.Context, p Principal, on map[d
 			return SourcesView{}, domain.Invalid("sources", fmt.Sprintf("%s cannot be switched on: %s", src, terms))
 		}
 		next.On[src] = true
+	}
+	if next.On[domain.SourceFinnhub] {
+		keySet, _, err := s.finnhubKeySet(ctx)
+		if err != nil {
+			return SourcesView{}, fmt.Errorf("app.SetKnowledgeSources: %w", err)
+		}
+		if !keySet {
+			return SourcesView{}, domain.Invalid("sources", "Finnhub needs its API key first (News and IR feeds → Finnhub)")
+		}
 	}
 	if next.On[domain.SourceEDGAR] && contact == "" {
 		return SourcesView{}, domain.Invalid("contact", "SEC EDGAR requires a contact (an e-mail address) in the User-Agent")

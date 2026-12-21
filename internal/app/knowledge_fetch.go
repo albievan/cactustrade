@@ -188,6 +188,8 @@ func (s *Service) FetchKnowledgeAll(ctx context.Context) (KnowledgeFetch, error)
 			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.FedReleases(ctx) })
 		case domain.SourceBLS:
 			errs, err = fetchOne(ctx, src, store, func() ([]domain.SourceItem, error) { return s.d.Sources.BLSSchedule(ctx) })
+		case domain.SourceFinnhub:
+			errs, err = s.fetchFinnhub(ctx, set, wl, now, stillClosed, store)
 		}
 		if err != nil {
 			return out, fmt.Errorf("app.FetchKnowledgeAll: %w", err)

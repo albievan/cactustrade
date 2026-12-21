@@ -94,7 +94,7 @@ func newHarness(t *testing.T) *harness {
 
 // testHosts are the names the test certificate is valid for.
 var testHosts = []string{
-	HostSEC, HostSECData, HostFed, HostBLS, "ir.example.com", "ir.example.org", "cdn.example.net", "evil.example.com",
+	HostSEC, HostSECData, HostFed, HostBLS, HostFinnhub, "ir.example.com", "ir.example.org", "cdn.example.net", "evil.example.com",
 }
 
 // testCert makes a self-signed certificate for testHosts and a pool that trusts it.

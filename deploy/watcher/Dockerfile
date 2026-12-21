@@ -5,7 +5,7 @@
 FROM node:20.18.0-bookworm-slim AS node
 FROM docker:27-cli AS docker
 
-FROM golang:1.26.11-bookworm
+FROM golang:1.26.12-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git make ca-certificates curl jq procps gzip \
     && rm -rf /var/lib/apt/lists/*

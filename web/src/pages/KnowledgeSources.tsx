@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  api, ApiError, type KnowledgeFeed, type KnowledgeNote, type KnowledgeSources, type NoteSource, type WatchItem,
+  api, ApiError, type FinnhubCategory, type FinnhubSetup, type KnowledgeFeed, type KnowledgeNote, type KnowledgeSources, type NoteSource,
+  type WatchItem,
 } from "../lib/api";
 import { InfoCard } from "../components/InfoCard";
 import { ProblemAlert } from "../components/ProblemAlert";
@@ -12,7 +13,7 @@ import { ProblemAlert } from "../components/ProblemAlert";
 
 const notesPage = 50;
 
-const sourceName: Record<string, string> = { edgar: "SEC EDGAR", fed: "Federal Reserve", bls: "BLS", feeds: "IR feed" };
+const sourceName: Record<string, string> = { edgar: "SEC EDGAR", fed: "Federal Reserve", bls: "BLS", feeds: "IR feed", finnhub: "Finnhub" };
 
 // when formats an optional time for people ("never" when absent).
 function when(at?: string): string {
@@ -189,7 +190,15 @@ export function SourcesAdmin() {
             </div>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => void save()}>Save sources</button>
           </fieldset>
-          <Feeds />
+          <Feeds onFinnhubChanged={(s) => {
+            // A key set or removed changes whether Finnhub may be switched on: keep the list in step.
+            setSrc(s);
+            setOn((cur) => {
+              const fin = s.sources.find((x) => x.source === "finnhub");
+              const rest = cur.filter((x) => x !== "finnhub");
+              return fin?.on ? [...rest, "finnhub"] : rest;
+            });
+          }} />
         </>
       )}
     </InfoCard>
@@ -201,7 +210,7 @@ function feedShare(f: KnowledgeFeed): string {
   return f.instrumentId === 0 ? "All shares" : f.symbol || String(f.instrumentId);
 }
 
-function Feeds() {
+function Feeds({ onFinnhubChanged }: { onFinnhubChanged: (s: KnowledgeSources) => void }) {
   const [feeds, setFeeds] = useState<KnowledgeFeed[] | null>(null);
   const [shares, setShares] = useState<WatchItem[]>([]);
   const [instrument, setInstrument] = useState("");
@@ -295,6 +304,99 @@ function Feeds() {
             onClick={() => void add()}>Add feed</button>
         </div>
       </div>
+      <Finnhub onChanged={onFinnhubChanged} />
+    </div>
+  );
+}
+
+const finnhubCategories: { id: FinnhubCategory; label: string }[] = [
+  { id: "general", label: "General market news" },
+  { id: "forex", label: "Forex" },
+  { id: "crypto", label: "Crypto" },
+  { id: "merger", label: "Mergers" },
+];
+
+// Finnhub (R119): market news for all shares and the watched US shares' company news, read with
+// the owner's API key. The key is write-only: typed here, never shown or returned.
+function Finnhub({ onChanged }: { onChanged: (s: KnowledgeSources) => void }) {
+  const [setup, setSetup] = useState<FinnhubSetup | null>(null);
+  const [categories, setCategories] = useState<FinnhubCategory[]>([]);
+  const [company, setCompany] = useState(true);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const show = (v: FinnhubSetup) => { setSetup(v); setCategories(v.categories); setCompany(v.company); };
+  useEffect(() => { api.finnhub().then(show).catch(setError); }, []);
+  async function save(apiKey?: string) {
+    setBusy(true); setError(null); setMsg("");
+    try {
+      show(await api.setFinnhub(categories, company, apiKey));
+      setKey("");
+      setMsg(apiKey === "" ? "API key removed: Finnhub is off and its notes are deleted (audited)." : "Saved (audited).");
+      onChanged(await api.knowledgeSources());
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-4" aria-label="Finnhub" role="group">
+      <h4 className="h6">Finnhub (with your API key)</h4>
+      <p className="small text-secondary">
+        Market news for <strong>all shares</strong> and the company news of the watched US shares (at most 150), read from
+        finnhub.io while no watched market is in session. Each item is a note: the reviewer sees at most 2 market news items per
+        trade, and news never makes an event day. The key is write-only: stored encrypted and sent only to finnhub.io, in a header.
+        Finnhub's terms allow personal use only, so its news is never shared (not even through the learning hub). Removing the key
+        switches Finnhub off and deletes its notes.
+      </p>
+      <ProblemAlert error={error} />
+      {msg && <div className="alert alert-success py-2 small" role="status">{msg}</div>}
+      {!setup && !error && <p className="text-secondary small">Loading…</p>}
+      {setup && (
+        <fieldset disabled={busy} aria-label="Finnhub settings" style={{ maxWidth: 720 }}>
+          <div className="small mb-2">
+            API key: {setup.keySet
+              ? <span className="text-success">set{setup.keyUpdatedAt ? " on " + new Date(setup.keyUpdatedAt).toLocaleDateString() : ""}</span>
+              : <span className="text-secondary">not set</span>}
+            {" · "}Switch (Public sources above): {setup.on ? "on" : "off"}
+            {" · "}Last read: {when(setup.lastFetch)}{setup.lastError && <span className="text-danger"> — {setup.lastError}</span>}
+          </div>
+          <div className="mb-2">
+            <label className="form-label small" htmlFor="finnhub-key">{setup.keySet ? "Replace the API key" : "API key"}</label>
+            <input id="finnhub-key" type="password" className="form-control form-control-sm" maxLength={128} autoComplete="off"
+              spellCheck={false} placeholder={setup.keySet ? "leave empty to keep the key" : "your finnhub.io API key"}
+              value={key} onChange={(e) => setKey(e.target.value)} />
+          </div>
+          <div className="mb-2 small">
+            <div className="mb-1">Market news (all shares):</div>
+            {finnhubCategories.map((c) => (
+              <div className="form-check form-check-inline" key={c.id}>
+                <input className="form-check-input" type="checkbox" id={"finnhub-" + c.id} checked={categories.includes(c.id)}
+                  onChange={(e) => setCategories((cur) => (e.target.checked ? [...cur, c.id] : cur.filter((x) => x !== c.id)))} />
+                <label className="form-check-label" htmlFor={"finnhub-" + c.id}>{c.label}</label>
+              </div>
+            ))}
+          </div>
+          <div className="form-check mb-2 small">
+            <input className="form-check-input" type="checkbox" id="finnhub-company" checked={company} onChange={(e) => setCompany(e.target.checked)} />
+            <label className="form-check-label" htmlFor="finnhub-company">Company news of the watched US shares</label>
+          </div>
+          <div className="d-flex gap-2 flex-wrap">
+            <button type="button" className="btn btn-sm btn-primary" disabled={!setup.keySet && !key.trim()}
+              onClick={() => void save(key.trim() ? key.trim() : undefined)}>Save Finnhub</button>
+            {setup.keySet && (
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void save("")}>
+                Remove the key and Finnhub's notes
+              </button>
+            )}
+          </div>
+          {!setup.on && setup.keySet && (
+            <div className="form-text">Then switch Finnhub on under Public sources above and save the sources.</div>
+          )}
+        </fieldset>
+      )}
     </div>
   );
 }

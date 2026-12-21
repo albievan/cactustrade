@@ -165,6 +165,46 @@ describe("SourcesAdmin", () => {
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ instrumentId: 0, url: "https://news.example.com/markets.xml" });
   });
 
+  it("sets the Finnhub key write-only, its categories and removes it (R119)", async () => {
+    const key = "testkey0000000000000"; // made up
+    let setup = { keySet: false, categories: ["general"], company: true, on: false, lastError: "" };
+    const calls = mock((method, url, body) => {
+      if (url.endsWith("/api/v1/knowledge/sources")) return json(sources);
+      if (url.endsWith("/api/v1/knowledge/feeds")) return json([]);
+      if (url.endsWith("/api/v1/watchlist")) return json(watch);
+      if (url.endsWith("/api/v1/knowledge/finnhub") && method === "PUT") {
+        const b = body as { categories: string[]; company: boolean; apiKey?: string };
+        setup = { ...setup, categories: b.categories, company: b.company, keySet: b.apiKey === undefined ? setup.keySet : b.apiKey !== "" };
+        return json({ ...setup, keyUpdatedAt: setup.keySet ? "2026-12-21T10:00:00Z" : undefined });
+      }
+      if (url.endsWith("/api/v1/knowledge/finnhub")) return json(setup);
+      return undefined;
+    });
+    render(<SourcesAdmin />);
+    const panel = await screen.findByRole("group", { name: "Finnhub" });
+    await within(panel).findByText("not set");
+    const save = within(panel).getByRole("button", { name: "Save Finnhub" });
+    expect(save).toBeDisabled(); // no key yet
+    const input = within(panel).getByLabelText("API key");
+    expect(input).toHaveAttribute("type", "password");
+    fireEvent.change(input, { target: { value: " " + key + " " } });
+    fireEvent.click(within(panel).getByLabelText("Crypto"));
+    fireEvent.click(within(panel).getByLabelText("Company news of the watched US shares"));
+    fireEvent.click(save);
+    await within(panel).findByText(/^set/);
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ categories: ["general", "crypto"], company: false, apiKey: key });
+    expect(within(panel).getByLabelText("Replace the API key")).toHaveValue(""); // never shown back
+    expect(document.body.textContent).not.toContain(key);
+    // Settings only: no apiKey sent, the key is kept.
+    fireEvent.click(within(panel).getByLabelText("Forex"));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save Finnhub" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2));
+    expect(calls.filter((c) => c.method === "PUT")[1].body).toEqual({ categories: ["general", "crypto", "forex"], company: false });
+    fireEvent.click(await within(panel).findByRole("button", { name: "Remove the key and Finnhub's notes" }));
+    await within(panel).findByText(/API key removed/);
+    expect(calls.filter((c) => c.method === "PUT")[2].body).toMatchObject({ apiKey: "" });
+  });
+
   it("shows a refusal from the server", async () => {
     mock((method, url) => {
       if (url.endsWith("/api/v1/knowledge/sources") && method === "PUT") {

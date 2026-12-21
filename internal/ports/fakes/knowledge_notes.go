@@ -258,3 +258,19 @@ func noteBefore(n domain.KnowledgeNote, before time.Time, beforeID string) bool 
 	}
 	return beforeID != "" && n.PublishedAt.Equal(before) && n.ID < beforeID
 }
+
+func (r knowledgeRepo) DeleteNotesOfSource(_ context.Context, src domain.NoteSource) (int64, error) {
+	unlock, err := r.lockNotes()
+	defer unlock()
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	for id, x := range r.s.notes.notes {
+		if x.Source == src {
+			delete(r.s.notes.notes, id)
+			n++
+		}
+	}
+	return n, nil
+}

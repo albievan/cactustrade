@@ -19,7 +19,8 @@ import (
 
 // allowedHosts are the fixed hosts (D80). Adding one needs the owner's decision and a live
 // verification recorded in docs/sources.md.
-var allowedHosts = []string{HostSEC, HostSECData, HostFed, HostBLS}
+// finnhub.io: the owner's decision R119 (2026-12-21), verified live (docs/sources.md).
+var allowedHosts = []string{HostSEC, HostSECData, HostFed, HostBLS, HostFinnhub}
 
 // xmlNamespaces are URL literals that only name an XML namespace; nothing is fetched there.
 var xmlNamespaces = []string{"http://purl.org/dc/elements/1.1/ date"}
@@ -39,7 +40,10 @@ func TestAllowlistHosts(t *testing.T) {
 		if err != nil || u.Scheme != "https" || u.Host != e.Host || !strings.HasPrefix(e.Path, "/") {
 			t.Errorf("endpoint URL %q", e.URL())
 		}
-		if !e.Prefix && !allowedFixed(u) {
+		switch {
+		case e.Source == domain.SourceFinnhub && allowedFixed(u):
+			t.Errorf("%s: Finnhub is reached only under its own policy", e.URL())
+		case e.Source != domain.SourceFinnhub && !e.Prefix && !allowedFixed(u):
 			t.Errorf("%s is not allowed by allowedFixed", e.URL())
 		}
 	}

@@ -151,6 +151,20 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 		if got, _ := k.Notes(ctx, ports.NoteFilter{Instrument: &inst, Limit: 10}); ids(got) != "kn-2,kn-1" {
 			t.Fatalf("after the purge: %s", ids(got))
 		}
+		// R119: every note of one source goes, the others stay.
+		fh, err := domain.NewNote("kn-fh", domain.SourceFinnhub, inst, domain.SourceItem{Kind: domain.NoteFeedItem, Title: "Finnhub item", URL: "https://news.example.com/x", PublishedAt: t0}, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if added, err := k.AddNote(ctx, fh); err != nil || !added {
+			t.Fatalf("finnhub note = %v %v", added, err)
+		}
+		if n, err := k.DeleteNotesOfSource(ctx, domain.SourceFinnhub); err != nil || n != 1 {
+			t.Fatalf("DeleteNotesOfSource = %d %v", n, err)
+		}
+		if got, _ := k.Notes(ctx, ports.NoteFilter{Instrument: &inst, Limit: 10}); ids(got) != "kn-2,kn-1" {
+			t.Fatalf("after deleting Finnhub's notes: %s", ids(got))
+		}
 	})
 
 	t.Run("knowledge_feeds", func(t *testing.T) {
@@ -222,7 +236,7 @@ func runKnowledgeNotes(t *testing.T, s ports.Store, t0 time.Time) {
 		if err != nil || st.Contact != "ops@example.com" || !st.Summaries || !st.UpdatedAt.Equal(t0) || st.UpdatedBy != "u1" {
 			t.Fatalf("settings = %+v %v", st, err)
 		}
-		want := map[domain.NoteSource]bool{domain.SourceEDGAR: false, domain.SourceFed: true, domain.SourceBLS: false, domain.SourceFeeds: true}
+		want := map[domain.NoteSource]bool{domain.SourceEDGAR: false, domain.SourceFed: true, domain.SourceBLS: false, domain.SourceFeeds: true, domain.SourceFinnhub: false}
 		if !reflect.DeepEqual(st.On, want) {
 			t.Fatalf("switches = %v", st.On)
 		}

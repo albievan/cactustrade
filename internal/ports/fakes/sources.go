@@ -21,6 +21,11 @@ type Sources struct {
 	Fed     []domain.SourceItem
 	BLS     []domain.SourceItem
 	Feeds   map[string][]domain.SourceItem
+	// FinnhubNews are the market news per category, FinnhubCompany the news per ticker
+	// (R119); FinnhubKeys records the key of every Finnhub call.
+	FinnhubNews    map[string][]domain.SourceItem
+	FinnhubCompany map[string][]domain.SourceItem
+	FinnhubKeys    []string
 	// Err fails every call of a source (domain.SourceEDGAR, …); FeedErr one feed's address.
 	Err     map[domain.NoteSource]error
 	FeedErr map[string]error
@@ -105,4 +110,34 @@ func (f *Sources) Feed(_ context.Context, feedURL string) ([]domain.SourceItem, 
 		return nil, err
 	}
 	return f.Feeds[feedURL], nil
+}
+
+// FinnhubMarketNews implements ports.PublicSources: refused without a key, as the adapter
+// does; the call is "finnhub news <category>".
+func (f *Sources) FinnhubMarketNews(_ context.Context, key, category string) ([]domain.SourceItem, error) {
+	if key == "" {
+		return nil, domain.ErrCredentialsMissing
+	}
+	f.mu.Lock()
+	f.FinnhubKeys = append(f.FinnhubKeys, key)
+	f.mu.Unlock()
+	if err := f.record("finnhub news "+category, domain.SourceFinnhub); err != nil {
+		return nil, err
+	}
+	return f.FinnhubNews[category], nil
+}
+
+// FinnhubCompanyNews implements ports.PublicSources: the call is "finnhub company <symbol>
+// <from> <to>" (dates).
+func (f *Sources) FinnhubCompanyNews(_ context.Context, key, symbol string, from, to time.Time) ([]domain.SourceItem, error) {
+	if key == "" {
+		return nil, domain.ErrCredentialsMissing
+	}
+	f.mu.Lock()
+	f.FinnhubKeys = append(f.FinnhubKeys, key)
+	f.mu.Unlock()
+	if err := f.record("finnhub company "+symbol+" "+from.Format(time.DateOnly)+" "+to.Format(time.DateOnly), domain.SourceFinnhub); err != nil {
+		return nil, err
+	}
+	return f.FinnhubCompany[symbol], nil
 }

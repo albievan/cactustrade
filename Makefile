@@ -10,7 +10,7 @@ BUILD     := $(shell scripts/build-number.sh)
 LDFLAGS   := -s -w -X main.version=$(VERSION) -X main.build=$(BUILD)
 
 DOCKER     ?= docker
-GO_IMAGE   ?= golang:1.26.11-bookworm@sha256:4ebd099cae89439fff17af404a9c724079d439b4d92178819318735312ee9eb3
+GO_IMAGE   ?= golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0
 LINT_IMAGE ?= golangci/golangci-lint:v2.14.0@sha256:ad862ba6b3798cbe0fd9fd7408d498fd74fbd2623a92406b2fd3898faf0bf98f
 IN_GO       = $(DOCKER) run --rm -v "$(CURDIR)":/src -w /src -v cactustrade-gomod:/go/pkg/mod -v cactustrade-gobuild:/root/.cache/go-build $(GO_IMAGE)
 CONTRACTS_TMP := .cache/contracts

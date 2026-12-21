@@ -657,6 +657,30 @@ func (e ExchangeUse) Valid() bool {
 	}
 }
 
+// Defines values for FinnhubCategory.
+const (
+	FinnhubCategoryCrypto  FinnhubCategory = "crypto"
+	FinnhubCategoryForex   FinnhubCategory = "forex"
+	FinnhubCategoryGeneral FinnhubCategory = "general"
+	FinnhubCategoryMerger  FinnhubCategory = "merger"
+)
+
+// Valid indicates whether the value is a known member of the FinnhubCategory enum.
+func (e FinnhubCategory) Valid() bool {
+	switch e {
+	case FinnhubCategoryCrypto:
+		return true
+	case FinnhubCategoryForex:
+		return true
+	case FinnhubCategoryGeneral:
+		return true
+	case FinnhubCategoryMerger:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GateCheckName.
 const (
 	ArmingUser       GateCheckName = "arming_user"
@@ -1007,10 +1031,11 @@ func (e Missing) Valid() bool {
 
 // Defines values for NoteSource.
 const (
-	Bls   NoteSource = "bls"
-	Edgar NoteSource = "edgar"
-	Fed   NoteSource = "fed"
-	Feeds NoteSource = "feeds"
+	Bls     NoteSource = "bls"
+	Edgar   NoteSource = "edgar"
+	Fed     NoteSource = "fed"
+	Feeds   NoteSource = "feeds"
+	Finnhub NoteSource = "finnhub"
 )
 
 // Valid indicates whether the value is a known member of the NoteSource enum.
@@ -1023,6 +1048,8 @@ func (e NoteSource) Valid() bool {
 	case Fed:
 		return true
 	case Feeds:
+		return true
+	case Finnhub:
 		return true
 	default:
 		return false
@@ -3258,6 +3285,39 @@ type ExchangesGuide struct {
 	Platforms []PlatformGuide   `json:"platforms"`
 }
 
+// FinnhubCategory defines model for FinnhubCategory.
+type FinnhubCategory string
+
+// FinnhubRequest defines model for FinnhubRequest.
+type FinnhubRequest struct {
+	// ApiKey absent = unchanged; "" = remove (switches Finnhub off and deletes its notes)
+	ApiKey     *string           `json:"apiKey,omitempty"`
+	Categories []FinnhubCategory `json:"categories"`
+	Company    bool              `json:"company"`
+}
+
+// FinnhubSetup defines model for FinnhubSetup.
+type FinnhubSetup struct {
+	// Categories the market news read (market-wide notes)
+	Categories []FinnhubCategory `json:"categories"`
+
+	// Company whether the watched US shares' company news is read (at most 150 shares a read)
+	Company bool `json:"company"`
+
+	// KeySet whether the API key is stored (never the key)
+	KeySet bool `json:"keySet"`
+
+	// KeyUpdatedAt when the key was set (absent = not set)
+	KeyUpdatedAt *time.Time `json:"keyUpdatedAt,omitempty"`
+	LastError    string     `json:"lastError"`
+
+	// LastFetch absent = never read
+	LastFetch *time.Time `json:"lastFetch,omitempty"`
+
+	// On the source's switch (Public sources)
+	On bool `json:"on"`
+}
+
 // FlattenTime defines model for FlattenTime.
 type FlattenTime struct {
 	Closes *time.Time `json:"closes,omitempty"`
@@ -3715,7 +3775,7 @@ type KnowledgeNote struct {
 	// PublishedAt published (a scheduled release: when it is due)
 	PublishedAt time.Time `json:"publishedAt"`
 
-	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: news and IR feeds; finnhub: Finnhub market and company news (R119)
 	Source NoteSource `json:"source"`
 
 	// Summary the AI summary (85.12, D81; absent = none). Untrusted plain text written by an LLM from the title, kind and codes: show it as text, labelled as an AI summary
@@ -3813,7 +3873,7 @@ type KnowledgeSource struct {
 	LastFetch *time.Time `json:"lastFetch,omitempty"`
 	On        bool       `json:"on"`
 
-	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+	// Source edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: news and IR feeds; finnhub: Finnhub market and company news (R119)
 	Source NoteSource `json:"source"`
 
 	// Terms when its robots.txt and terms were verified live, or why it cannot be switched on
@@ -4756,7 +4816,7 @@ type MissingItem struct {
 	What Missing `json:"what"`
 }
 
-// NoteSource edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds
+// NoteSource edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: news and IR feeds; finnhub: Finnhub market and company news (R119)
 type NoteSource string
 
 // NotifyPrefs defines model for NotifyPrefs.
@@ -6856,6 +6916,9 @@ type AskInstrumentsJSONRequestBody = AskRequest
 // AddKnowledgeFeedJSONRequestBody defines body for AddKnowledgeFeed for application/json ContentType.
 type AddKnowledgeFeedJSONRequestBody = KnowledgeFeedRequest
 
+// SetFinnhubJSONRequestBody defines body for SetFinnhub for application/json ContentType.
+type SetFinnhubJSONRequestBody = FinnhubRequest
+
 // SetLearningHubJSONRequestBody defines body for SetLearningHub for application/json ContentType.
 type SetLearningHubJSONRequestBody = LearningHubRequest
 
@@ -7257,6 +7320,12 @@ type ServerInterface interface {
 	// DeleteKnowledgeFeed Remove a company IR feed (admin, web session; its notes are kept until they expire)
 	// (DELETE /api/v1/knowledge/feeds/{feedId})
 	DeleteKnowledgeFeed(w http.ResponseWriter, r *http.Request, feedId string)
+	// GetFinnhubSetup Finnhub as a source - whether its API key is set, its categories and company news (admin)
+	// (GET /api/v1/knowledge/finnhub)
+	GetFinnhubSetup(w http.ResponseWriter, r *http.Request)
+	// SetFinnhub Set Finnhub's categories, company news and API key (admin, web session)
+	// (PUT /api/v1/knowledge/finnhub)
+	SetFinnhub(w http.ResponseWriter, r *http.Request)
 	// GetLearningHub The learning hub on GitHub, its uploads and imports, and other systems' learnings (viewer; R109)
 	// (GET /api/v1/knowledge/hub)
 	GetLearningHub(w http.ResponseWriter, r *http.Request)
@@ -10349,6 +10418,34 @@ func (siw *ServerInterfaceWrapper) DeleteKnowledgeFeed(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetFinnhubSetup operation middleware
+func (siw *ServerInterfaceWrapper) GetFinnhubSetup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFinnhubSetup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFinnhub operation middleware
+func (siw *ServerInterfaceWrapper) SetFinnhub(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFinnhub(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLearningHub operation middleware
 func (siw *ServerInterfaceWrapper) GetLearningHub(w http.ResponseWriter, r *http.Request) {
 
@@ -12565,6 +12662,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/accounts/{accountId}/knowledge/hub/sync", wrapper.SyncLearnings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.GetKnowledgeSources)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/sources", wrapper.SetKnowledgeSources)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/finnhub", wrapper.GetFinnhubSetup)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/knowledge/finnhub", wrapper.SetFinnhub)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/knowledge/feeds", wrapper.ListKnowledgeFeeds)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/knowledge/feeds", wrapper.AddKnowledgeFeed)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/knowledge/feeds/{feedId}", wrapper.DeleteKnowledgeFeed)

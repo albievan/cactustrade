@@ -1326,6 +1326,46 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/knowledge/finnhub:
+    get:
+      tags: [knowledge]
+      operationId: getFinnhubSetup
+      summary: Finnhub as a source - whether its API key is set, its categories and company news (admin)
+      description: |
+        R119. The key is write-only: only whether it is set (and since when) is returned. Finnhub is
+        read from finnhub.io only, the key only in the X-Finnhub-Token header, at most one request
+        every 1.5 s, while no watched market is in session. Its items are feed notes (never an event
+        day); market news is market-wide. Finnhub's terms: personal use only, never redistributed.
+      responses:
+        "200":
+          description: The setup
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinnhubSetup" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [knowledge]
+      operationId: setFinnhub
+      summary: Set Finnhub's categories, company news and API key (admin, web session)
+      description: |
+        `apiKey` absent = unchanged; a key = stored (encrypted, needs the secrets permission); "" =
+        removed, which switches the source off and deletes every Finnhub note (Finnhub's terms: the
+        data goes with the subscription). Audited, never with the key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinnhubRequest" }
+      responses:
+        "200":
+          description: The setup afterwards
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinnhubSetup" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/knowledge/feeds:
     get:
       tags: [knowledge]
@@ -6089,8 +6129,8 @@ components:
         learnedAt: { type: string, format: date-time }
     NoteSource:
       type: string
-      enum: [edgar, fed, bls, feeds]
-      description: "edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: company IR feeds"
+      enum: [edgar, fed, bls, feeds, finnhub]
+      description: "edgar: SEC EDGAR filings; fed: Federal Reserve monetary-policy releases; bls: BLS release schedule; feeds: news and IR feeds; finnhub: Finnhub market and company news (R119)"
     KnowledgeNote:
       type: object
       description: An item read from a public source. Untrusted text — show it as plain text, never as HTML; the link as text.
@@ -6223,9 +6263,30 @@ components:
       type: object
       required: [enabled, contact]
       properties:
-        enabled: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/NoteSource" }, description: "the sources to switch on; the rest are off" }
+        enabled: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/NoteSource" }, description: "the sources to switch on; the rest are off" }
         contact: { type: string, maxLength: 200, description: "an e-mail address or an https address (empty = none)" }
         summaries: { type: boolean, description: "switch the AI summaries of new notes on or off (absent = unchanged)" }
+    FinnhubCategory:
+      type: string
+      enum: [general, forex, crypto, merger]
+    FinnhubSetup:
+      type: object
+      required: [keySet, categories, company, "on", lastError]
+      properties:
+        keySet: { type: boolean, description: "whether the API key is stored (never the key)" }
+        keyUpdatedAt: { type: string, format: date-time, description: "when the key was set (absent = not set)" }
+        categories: { type: array, items: { $ref: "#/components/schemas/FinnhubCategory" }, description: "the market news read (market-wide notes)" }
+        company: { type: boolean, description: "whether the watched US shares' company news is read (at most 150 shares a read)" }
+        "on": { type: boolean, description: "the source's switch (Public sources)" }
+        lastFetch: { type: string, format: date-time, description: "absent = never read" }
+        lastError: { type: string }
+    FinnhubRequest:
+      type: object
+      required: [categories, company]
+      properties:
+        categories: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/FinnhubCategory" } }
+        company: { type: boolean }
+        apiKey: { type: string, maxLength: 128, description: "absent = unchanged; \"\" = remove (switches Finnhub off and deletes its notes)" }
     KnowledgeFeed:
       type: object
       required: [id, instrumentId, symbol, url, host, addedBy, addedAt, enabled, lastError]

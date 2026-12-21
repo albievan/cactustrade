@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -209,7 +210,7 @@ func TestKnowledgeNotesSourcesFeeds(t *testing.T) {
 		}
 		switch s.name {
 		case "sources":
-			if len(m["sources"].([]any)) != 4 || m["userAgent"] != "cactusTrade/9.9.9" || m["summaries"] != false ||
+			if len(m["sources"].([]any)) != len(domain.NoteSources) || m["userAgent"] != "cactusTrade/9.9.9" || m["summaries"] != false ||
 				m["summariesPerDay"] != float64(domain.KnowledgeSummariesPerDay) || m["summariesToday"] != 0.0 || m["summaryUnavailable"] == nil {
 				t.Fatalf("sources %v", m)
 			}
@@ -292,5 +293,41 @@ func TestKnowledgeWhatIfEndpoint(t *testing.T) {
 	}
 	if code, _, _ := x.do("GET", "/api/v1/accounts/nope/knowledge/whatif", ""); code != 404 {
 		t.Fatalf("what-if of another account: %d", code)
+	}
+}
+
+// TestFinnhubEndpoints (R119): the setup round trip; the key is write-only (never in an
+// answer), needs CSRF, and its switch is refused without it.
+func TestFinnhubEndpoints(t *testing.T) {
+	x := newAgentTC(t)
+	csrf := x.csrfHdr()
+	const key = "testkey0000000000000" // made up
+	code, m, _ := x.do("GET", "/api/v1/knowledge/finnhub", "")
+	if code != 200 || m["keySet"] != false || m["company"] != true || m["on"] != false {
+		t.Fatalf("get %d %v", code, m)
+	}
+	for _, s := range []agentStep{
+		{"switch without a key", "PUT", "/api/v1/knowledge/sources", `{"enabled":["finnhub"],"contact":""}`, csrf, 400, ""},
+		{"without CSRF", "PUT", "/api/v1/knowledge/finnhub", `{"categories":["general"],"company":true,"apiKey":"` + key + `"}`, nil, 403, ""},
+		{"bad category", "PUT", "/api/v1/knowledge/finnhub", `{"categories":["sports"],"company":true}`, csrf, 400, ""},
+		{"bad key", "PUT", "/api/v1/knowledge/finnhub", `{"categories":["general"],"company":true,"apiKey":"a b"}`, csrf, 400, ""},
+		{"set", "PUT", "/api/v1/knowledge/finnhub", `{"categories":["general","crypto"],"company":false,"apiKey":"` + key + `"}`, csrf, 200, ""},
+		{"switch on", "PUT", "/api/v1/knowledge/sources", `{"enabled":["fed","finnhub"],"contact":""}`, csrf, 200, ""},
+	} {
+		code, m, _ = x.do(s.method, s.path, s.body, s.hdr...)
+		if code != s.code {
+			t.Fatalf("%s: %d %v", s.name, code, m)
+		}
+		if strings.Contains(fmt.Sprint(m), key) {
+			t.Fatalf("%s: the key is in the answer", s.name)
+		}
+	}
+	code, m, _ = x.do("GET", "/api/v1/knowledge/finnhub", "")
+	if code != 200 || m["keySet"] != true || m["keyUpdatedAt"] == nil || m["on"] != true || m["company"] != false ||
+		len(m["categories"].([]any)) != 2 || strings.Contains(fmt.Sprint(m), key) {
+		t.Fatalf("after set %d %v", code, m)
+	}
+	if code, m, _ = x.do("PUT", "/api/v1/knowledge/finnhub", `{"categories":["general"],"company":true,"apiKey":""}`, csrf...); code != 200 || m["keySet"] != false || m["on"] != false {
+		t.Fatalf("remove %d %v", code, m)
 	}
 }

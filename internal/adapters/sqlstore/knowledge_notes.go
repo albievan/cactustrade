@@ -130,6 +130,18 @@ func (r knowledge) PurgeNotes(ctx context.Context, before time.Time) (int64, err
 	return n, nil
 }
 
+func (r knowledge) DeleteNotesOfSource(ctx context.Context, src domain.NoteSource) (int64, error) {
+	res, err := r.db.ExecContext(ctx, "DELETE FROM knowledge_notes WHERE source = ?", string(src))
+	if err != nil {
+		return 0, fmt.Errorf("knowledge.DeleteNotesOfSource: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("knowledge.DeleteNotesOfSource: %w", err)
+	}
+	return n, nil
+}
+
 func (r knowledge) SetNoteSummary(ctx context.Context, id, summary, model string) error {
 	if summary == "" || summary != domain.CleanSummary(summary) || len(model) > 128 {
 		return fmt.Errorf("knowledge.SetNoteSummary: %w", domain.Invalid("summary", "1 to 400 bytes of clean text, a model of at most 128 bytes"))

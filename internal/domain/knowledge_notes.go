@@ -30,10 +30,12 @@ const (
 	SourceFed   NoteSource = "fed"
 	SourceBLS   NoteSource = "bls"
 	SourceFeeds NoteSource = "feeds"
+	// SourceFinnhub is Finnhub's market and company news, read with the owner's API key (R119).
+	SourceFinnhub NoteSource = "finnhub"
 )
 
 // NoteSources lists every source in display order.
-var NoteSources = []NoteSource{SourceEDGAR, SourceFed, SourceBLS, SourceFeeds}
+var NoteSources = []NoteSource{SourceEDGAR, SourceFed, SourceBLS, SourceFeeds, SourceFinnhub}
 
 // Valid reports whether s is a known source.
 func (s NoteSource) Valid() bool { return slices.Contains(NoteSources, s) }
@@ -508,6 +510,12 @@ func SourceTermsVerified(src NoteSource) (string, bool) {
 		return "verified 2026-12-03", true
 	case SourceFeeds:
 		return "each feed is added by an admin (audited)", true
+	case SourceFinnhub:
+		// R119, 2026-12-21: finnhub.io/terms-of-service ("strictly for personal use"; data and
+		// derived results not redistributed without Finnhub's written approval; data deleted
+		// when the subscription ends), /robots.txt (allows /api/) and /static/swagger.json
+		// (endpoints, the X-Finnhub-Token header, 429 over the limit) were read.
+		return "verified 2026-12-21: personal use only, never redistributed (finnhub.io terms); needs the owner's API key", true
 	case SourceEDGAR:
 		return "not verified: www.sec.gov refuses a User-Agent without a contact (2026-12-03); verify with the contact set (docs/sources.md)", false
 	case SourceBLS:
@@ -526,6 +534,8 @@ func SourceHosts(src NoteSource) []string {
 		return []string{"www.federalreserve.gov"}
 	case SourceBLS:
 		return []string{"www.bls.gov"}
+	case SourceFinnhub:
+		return []string{FinnhubHost}
 	}
 	return nil
 }
@@ -541,12 +551,14 @@ func SourceLabel(src NoteSource) string {
 		return "BLS release schedule (CPI and the Employment Situation)"
 	case SourceFeeds:
 		return "News and IR feeds (RSS or Atom) added by an admin, for all shares or one share"
+	case SourceFinnhub:
+		return "Finnhub market and company news (with the owner's API key)"
 	}
 	return string(src)
 }
 
 // fixedSourceDomains are the registrable domains of the fixed sources (D80).
-var fixedSourceDomains = []string{"sec.gov", "federalreserve.gov", "bls.gov"}
+var fixedSourceDomains = []string{"sec.gov", "federalreserve.gov", "bls.gov", FinnhubHost}
 
 // FixedSourceDomain reports whether host is a fixed source's registrable domain or a name
 // under it (sec.gov, www.sec.gov, efts.sec.gov, …): an IR feed there is refused, since it

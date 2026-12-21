@@ -86,9 +86,12 @@ func (f *fetchEnv) notes(t *testing.T) []domain.KnowledgeNote {
 	return ns
 }
 
+// keylessSources are the sources that need no key (Finnhub, R119, has its own tests).
+var keylessSources = []domain.NoteSource{domain.SourceEDGAR, domain.SourceFed, domain.SourceBLS, domain.SourceFeeds}
+
 func TestFetchKnowledgeAll(t *testing.T) {
 	f := newFetchEnv(t)
-	f.sources(t, "ops@example.com", domain.NoteSources...)
+	f.sources(t, "ops@example.com", keylessSources...)
 	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, instNYSE, "https://ir.example.com/rss"); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +145,7 @@ func TestFetchKnowledgeAll(t *testing.T) {
 		t.Fatalf("no audit row: %+v", f.store.AuditEntries())
 	}
 	st, _ := f.store.Knowledge().SourceSettings(f.ctx)
-	for _, src := range domain.NoteSources {
+	for _, src := range keylessSources {
 		if !st.LastFetch[src].Equal(day(23, 22, 0)) || st.LastError[src] != "" {
 			t.Fatalf("%s last fetch %v %q", src, st.LastFetch[src], st.LastError[src])
 		}
@@ -274,7 +277,7 @@ func TestFetchKnowledgeErrors(t *testing.T) {
 // LLM or Trading 212 port at all.
 func TestFetchKnowledgeNoBroker(t *testing.T) {
 	f := newFetchEnv(t)
-	f.sources(t, "ops@example.com", domain.NoteSources...)
+	f.sources(t, "ops@example.com", keylessSources...)
 	if _, err := f.svc.AddKnowledgeFeed(f.ctx, f.admin, instNYSE, "https://ir.example.com/rss"); err != nil {
 		t.Fatal(err)
 	}

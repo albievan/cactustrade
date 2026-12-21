@@ -503,7 +503,9 @@ Decisions D76–D83. A track record describes past trades; it is not a forecast.
   an unreadable mode) = no entry (D78).
 - **Public sources** (`internal/adapters/sources`, `internal/app/knowledge_fetch.go`). A fixed
   host allowlist (EDGAR, Federal Reserve, BLS) plus admin-added feeds — a share's IR feeds (≤ 5)
-  and news feeds for all shares (instrument 0, market-wide notes, ≤ 20; R117); GET only, guarded dial,
+  and news feeds for all shares (instrument 0, market-wide notes, ≤ 20; R117), and Finnhub with
+  the owner's write-only API key (market and US company news as feed notes, key only in a header
+  to finnhub.io, no redirects; R119); GET only, guarded dial,
   robots.txt, size/time/rate limits; read while no watched market is in session; dated
   `KnowledgeNote`s kept 400 days, optionally AI-summarised (no tools, 50/day). Depguard keeps the
   package away from brokers, the LLM and secrets.

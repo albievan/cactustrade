@@ -124,3 +124,15 @@ records how cactusTrade learns within those limits.
 (instrument 0, at most 20), read under the same rules as an IR feed. Their items are market-wide
 feed notes: they never make an event day (only releases and filings do), and at most two of the
 five notes the reviewer sees per trade come from them.
+
+**Amendment (R119, owner 2026-12-21).** Finnhub (`finnhub.io`) is a fixed source read with the
+owner's API key: market news (the categories an admin picks) as market-wide feed notes, and the
+company news of the watched US shares as their notes. The key is a write-only secret, sent only to
+finnhub.io in the `X-Finnhub-Token` header, never in a URL, log, audit or answer; a Finnhub request
+follows no redirect. The source cannot be switched on without the key. Finnhub's terms (verified
+2026-12-21) allow personal use only and forbid redistributing data or derived results: Finnhub
+notes stay in this instance (the learning hub uploads no notes, pinned by
+`TestLearningHubNeverUploadsNotes`), and removing the key switches the source off and deletes its
+notes. Like every note, a Finnhub headline may reach the configured LLM provider inside a review
+or summary prompt; it is untrusted text and can only shrink or reject. Its items are feed notes:
+never an event day, and inside the reviewer's cap of two market-wide feed notes.

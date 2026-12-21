@@ -166,6 +166,8 @@ export type KnowledgeNote = components["schemas"]["KnowledgeNote"];
 export type KnowledgeSources = components["schemas"]["KnowledgeSources"];
 export type KnowledgeSource = components["schemas"]["KnowledgeSource"];
 export type KnowledgeFeed = components["schemas"]["KnowledgeFeed"];
+export type FinnhubSetup = components["schemas"]["FinnhubSetup"];
+export type FinnhubCategory = components["schemas"]["FinnhubCategory"];
 export type LearningHubView = components["schemas"]["LearningHubView"];
 export type LearningHubSetup = components["schemas"]["LearningHubSetup"];
 export type LearningUpload = components["schemas"]["LearningUpload"];
@@ -546,6 +548,10 @@ export const api = {
   setKnowledgeSources: (enabled: NoteSource[], contact: string, summaries?: boolean) =>
     request<KnowledgeSources>("PUT", "/api/v1/knowledge/sources", { enabled, contact, summaries }),
   knowledgeFeeds: () => request<KnowledgeFeed[]>("GET", "/api/v1/knowledge/feeds"),
+  finnhub: () => request<FinnhubSetup>("GET", "/api/v1/knowledge/finnhub"),
+  // apiKey: undefined = unchanged; "" = remove (switches Finnhub off and deletes its notes).
+  setFinnhub: (categories: FinnhubCategory[], company: boolean, apiKey?: string) =>
+    request<FinnhubSetup>("PUT", "/api/v1/knowledge/finnhub", apiKey === undefined ? { categories, company } : { categories, company, apiKey }),
   addKnowledgeFeed: (instrumentId: number, url: string) => request<KnowledgeFeed>("POST", "/api/v1/knowledge/feeds", { instrumentId, url }),
   deleteKnowledgeFeed: (id: string) => request<void>("DELETE", `/api/v1/knowledge/feeds/${encodeURIComponent(id)}`),
   // R109: the learning hub on GitHub.

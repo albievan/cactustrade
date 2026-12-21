@@ -360,3 +360,45 @@ func (s *Server) GetKnowledgeWhatIf(w http.ResponseWriter, r *http.Request, acco
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func toFinnhubSetup(v app.FinnhubSetup) FinnhubSetup {
+	out := FinnhubSetup{KeySet: v.KeySet, Company: v.Company, On: v.On, LastError: v.LastError, Categories: make([]FinnhubCategory, 0, len(v.Categories))}
+	for _, c := range v.Categories {
+		out.Categories = append(out.Categories, FinnhubCategory(c))
+	}
+	if !v.KeyUpdatedAt.IsZero() {
+		out.KeyUpdatedAt = ptr(v.KeyUpdatedAt)
+	}
+	if !v.LastFetch.IsZero() {
+		out.LastFetch = ptr(v.LastFetch)
+	}
+	return out
+}
+
+// GetFinnhubSetup returns Finnhub's setup (admin; R119). Never the key.
+func (s *Server) GetFinnhubSetup(w http.ResponseWriter, r *http.Request) {
+	v, err := s.svc.FinnhubSetupView(r.Context(), state(r).principal)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toFinnhubSetup(v))
+}
+
+// SetFinnhub stores Finnhub's settings and, when given, its API key (admin, web session).
+func (s *Server) SetFinnhub(w http.ResponseWriter, r *http.Request) {
+	var req FinnhubRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	set := domain.FinnhubSettings{Company: req.Company, Categories: make([]string, 0, len(req.Categories))}
+	for _, c := range req.Categories {
+		set.Categories = append(set.Categories, string(c))
+	}
+	v, err := s.svc.SetFinnhub(r.Context(), state(r).principal, set, req.ApiKey)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toFinnhubSetup(v))
+}
