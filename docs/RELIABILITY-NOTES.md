@@ -1919,3 +1919,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-21 12:1x UTC — hourly pass
 - Quiet: 0.32.0 healthy (up 28 h), one WARN (1 s demo eToro stream drop at 11:24, reconnected), no ERRORs, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. 12:00 app backup fine. Next 6-hour summary due after 14:11.
+
+### 2026-12-21 13:1x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 29 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo and T212 Test agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Scanner runs every 5 min and 13:00 app backup fine. Next 6-hour summary due after 14:11.
