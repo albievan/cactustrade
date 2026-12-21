@@ -1887,3 +1887,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-21 02:0x UTC — hourly pass and 6-hour summary
 - Quiet: 0.32.0 healthy (up 18 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy. Scanner runs every 5 min, history syncs and 02:00 app backup fine.
 - Summary 20:07–02:09 (full text in `.watcher/summaries/20261221T020951Z.md`): 0.32.0 healthy, demo agent running in ASX from about 23:00, no ERRORs or orders, TLS noise, research `failed:true` at 22:04 (watch); nothing fixed or deployed. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-21 03:0x UTC — hourly pass
+- Quiet: 0.32.0 healthy (up 19 h), no WARN or ERROR lines, no orders. Trading check exit 3 (eToro Test demo agent running, ASX open until 05:00 UTC); nothing waiting to deploy. Scanner runs every 5 min, history syncs, learning run (02:49) and 03:00 app backup fine. Next 6-hour summary due after 08:09.
