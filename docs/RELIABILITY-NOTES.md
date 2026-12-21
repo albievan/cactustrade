@@ -1950,3 +1950,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-21 21:1x UTC — hourly pass
 - Owner deployed 0.33.0 (build 605, R119 Finnhub) at 21:02; healthy, 3 accounts reconciled, demo and T212 agents resumed (running) after the restart, T212 list refreshed. No ERRORs, no orders. WARNs: the expected REAL_TRADING=on start-up warning and one T212 rate limit on account summary at start-up (candidate 1, handled). One unauthenticated GET /knowledge/finnhub (401) at 21:02, a tab loaded before sign-in. Trading check exit 0 (not trading, NYSE shut); nothing waiting to deploy. 21:00 app backup fine. Next 6-hour summary due after 02:16.
+
+### 2026-12-21 22:1x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy for about an hour, no WARN or ERROR lines, no orders (only the 21:37 "learnt after the close" lines). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. 22:00 app backup fine. Next 6-hour summary due after 02:16.
