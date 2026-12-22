@@ -1990,3 +1990,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-22 09:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 12 h), no WARN or ERROR lines, no orders, scanner, history sync, learning hub run, T212 instrument refresh and 09:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:20.
+
+### 2026-12-22 10:2x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 13 h), no ERRORs, no orders, scanner, history sync and 10:00 app backup fine. Two WARNs at 09:35 (T212 overview read: one `context canceled` from an abandoned browser request, then one handled T212 account_summary rate limit, 15 s). Trading check exit 3 (demo and T212 agents running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:20.
