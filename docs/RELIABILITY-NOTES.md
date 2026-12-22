@@ -1987,3 +1987,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-22 08:2x UTC — hourly pass and 6-hour summary
 - 0.33.0 (build 605) healthy (up 11 h), no ERRORs, no orders, scanner, history sync and 08:00 app backup fine. One 1 s demo stream drop at 07:33 (recovered). Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy.
 - Summary 02:20–08:20 (full text in `.watcher/summaries/20261222T082000Z.md`): quiet; one demo "unexpected EOF" (03:38) and one stream drop, both recovered; nothing fixed or deployed by the watcher. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
+
+### 2026-12-22 09:2x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 12 h), no WARN or ERROR lines, no orders, scanner, history sync, learning hub run, T212 instrument refresh and 09:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:20.
