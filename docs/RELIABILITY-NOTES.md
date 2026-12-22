@@ -84,6 +84,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-21 14:14 | 08:11–14:14: 0.32.0 healthy, demo/T212 agents in LSE, no ERRORs or orders, one 1 s demo stream drop (11:24); nothing fixed or deployed |
 | 2026-12-21 20:16 | 14:14–20:16: 0.32.0 healthy, demo/T212 agents in LSE then NYSE, no ERRORs or orders, candle rate limits (candidate 12) every 5 min handled, two 1 s stream drops (18:52, 20:08); nothing fixed or deployed |
 | 2026-12-22 02:20 | 20:16–02:20: owner deployed 0.33.0 (build 605) at 21:02, healthy since; no WARN/ERROR lines or orders after the restart, not trading; nothing fixed or deployed by the watcher |
+| 2026-12-22 08:20 | 02:20–08:20: 0.33.0 healthy, no orders or ERRORs, one demo "unexpected EOF" (03:38) and one 1 s stream drop (07:33), T212 agent running in LSE from 08:00; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -1982,3 +1983,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-22 07:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 10 h), no WARN or ERROR lines, no orders, history sync, learning hub run and 07:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 08:20.
+
+### 2026-12-22 08:2x UTC — hourly pass and 6-hour summary
+- 0.33.0 (build 605) healthy (up 11 h), no ERRORs, no orders, scanner, history sync and 08:00 app backup fine. One 1 s demo stream drop at 07:33 (recovered). Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy.
+- Summary 02:20–08:20 (full text in `.watcher/summaries/20261222T082000Z.md`): quiet; one demo "unexpected EOF" (03:38) and one stream drop, both recovered; nothing fixed or deployed by the watcher. Waiting for the owner: candidate 6, the T212 questions (candidate 8), the watcher tokens, free disk for the watcher container, the cause of the unexplained restarts.
