@@ -2030,3 +2030,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-22 21:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 24 h), no WARN or ERROR lines, no orders, scanner, history sync, learning hub run, T212 instrument refresh and 21:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 02:23.
+
+### 2026-12-22 22:2x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 25 h), no WARN or ERROR lines, no orders, history sync, post-close learning and 22:00 app backup fine; research run `failed:true` at 22:02 (watch, as on earlier nights). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 02:23.
