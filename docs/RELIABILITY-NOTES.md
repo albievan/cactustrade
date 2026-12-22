@@ -1970,3 +1970,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-22 03:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 6 h), no WARN or ERROR lines, no orders, scanner and history sync fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. 03:00 app backup fine. Next 6-hour summary due after 08:20.
+
+### 2026-12-22 04:2x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 7 h), no ERRORs, no orders, scanner and history sync fine. One WARN: a demo portfolio read failed "unexpected EOF" at 03:38 (one-off dropped connection, no repeat). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. 04:00 app backup fine. Next 6-hour summary due after 08:20.
