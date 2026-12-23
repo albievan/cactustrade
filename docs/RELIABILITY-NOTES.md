@@ -89,6 +89,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-22 20:23 | 14:21–20:23: 0.33.0 healthy, T212 agent in LSE then NYSE, no WARN/ERROR lines or orders; nothing fixed or deployed |
 | 2026-12-23 02:25 | 20:23–02:25: 0.33.0 healthy, not trading after NYSE, no ERRORs or orders, TLS noise (22:25), one 1 s demo stream drop (01:57) and one demo "unexpected EOF" (02:08), research `failed:true` at 22:02 (watch); nothing fixed or deployed |
 | 2026-12-23 08:27 | 02:25–08:27: 0.33.0 healthy, no ERRORs or orders, three recovered 1 s demo stream drops, T212 agent running in LSE from 08:00; nothing fixed or deployed |
+| 2026-12-23 14:29 | 08:27–14:29: 0.33.0 healthy, T212 agent in LSE, no ERRORs or orders, four recovered 1–2 s demo stream drops; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2082,3 +2083,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-23 13:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 40 h), no WARN or ERROR lines, no orders; scanner, history sync, learning hub run and 13:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:27.
+
+### 2026-12-23 14:2x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up 41 h), no WARN or ERROR lines in the last 70 min, no orders; 14:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy.
+- Summary 08:27–14:29 (full text in `.watcher/summaries/20261223T142930Z.md`): 0.33.0 healthy throughout, T212 agent in LSE, no orders or ERRORs, four recovered 1–2 s demo stream drops; nothing fixed or deployed, nothing waiting.
