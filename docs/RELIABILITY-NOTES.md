@@ -2073,3 +2073,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-23 10:2x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 37 h), no WARN or ERROR lines, no orders; scanner, history sync, learning hub run and 10:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:27.
+
+### 2026-12-23 11:2x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 38 h), no ERROR lines, no orders; two recovered demo stream drops (10:30, 10:31, EOF, reconnected in 1–2 s). Scanner, history sync, learning hub run and 11:00 app backup fine. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:27.
