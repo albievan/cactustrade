@@ -2176,3 +2176,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 17:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; handled candle rate limits (candidate 12) every 5 min on demo (16:31–17:26). Scanner runs, history sync, learning hub and 17:00 app backup fine. Trading check exit 3 (eToro Test and T212 Test agents running, NYSE open until 18:00 UTC); nothing waiting to deploy. Next 6-hour summary due after 20:38.
+
+### 2026-12-24 18:3x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; one handled T212 rate limit (17:47, account summary, reset in 5 s). Scanner runs, history sync, learning hub, learning after the close (18:37) and 18:00 app backup fine. Trading check exit 0 (not trading, 3 accounts) after the NYSE close; nothing waiting to deploy. Next 6-hour summary due after 20:38.
