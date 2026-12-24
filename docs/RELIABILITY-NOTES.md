@@ -2167,3 +2167,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-24 14:3x UTC — hourly pass and 6-hour summary
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; one TLS handshake WARN (14:14; candidate 2) and two handled candle rate limits (14:31, 14:36; candidate 12). Scanner runs, history sync, learning hub and 14:00 app backup fine. Trading check exit 3 (eToro Test and T212 Test agents running, NYSE open until 18:00 UTC); nothing waiting to deploy.
 - Summary 08:36–14:38 (full text in `.watcher/summaries/20261224T143829Z.md`): 0.33.0 healthy, demo/T212 agents in LSE then the NYSE open, no ERRORs or orders, TLS noise and handled candle rate limits; nothing fixed or deployed. Next 6-hour summary due after 20:38.
+
+### 2026-12-24 15:3x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; handled candle rate limits (candidate 12) about every 5 min on demo (14:31–15:31). Scanner runs, history sync, learning hub and 15:00 app backup fine. Trading check exit 3 (eToro Test and T212 Test agents running, NYSE open until 18:00 UTC); nothing waiting to deploy. Next 6-hour summary due after 20:38.
