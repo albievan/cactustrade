@@ -2190,3 +2190,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 21:4x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 3 days), no ERROR lines, no orders; one TLS handshake WARN pair (20:44, a browser; candidate 2) and a 401 on /auth/me before the login page loaded. History sync, learning hub (21:02), T212 instrument list refresh and 21:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 02:41.
+
+### 2026-12-24 22:4x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 3 days), no ERROR lines, no orders; a burst of TLS handshake WARNs at 22:39–22:40 (about 30, one browser at 192.168.65.1 not trusting the self-signed certificate; candidate 2). History sync, learning hub (22:02), 22:00 app backup and trading statement mail (2 sent) fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 02:41.
