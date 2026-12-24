@@ -91,6 +91,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-23 08:27 | 02:25–08:27: 0.33.0 healthy, no ERRORs or orders, three recovered 1 s demo stream drops, T212 agent running in LSE from 08:00; nothing fixed or deployed |
 | 2026-12-23 14:29 | 08:27–14:29: 0.33.0 healthy, T212 agent in LSE, no ERRORs or orders, four recovered 1–2 s demo stream drops; nothing fixed or deployed |
 | 2026-12-23 20:31 | 14:29–20:31: 0.33.0 healthy, T212 agent in LSE then NYSE, no ERRORs or orders, two recovered 1 s demo stream drops, TLS noise (20:20); nothing fixed or deployed |
+| 2026-12-24 02:33 | 20:31–02:33: 0.33.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, TLS noise, one 1 s demo stream drop (00:56), two demo "unexpected EOF" reads (02:07, 02:09); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2122,3 +2123,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 01:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; five WARNs in the window: four TLS handshake noise (00:37, 01:07, 01:19; candidate 2) and one recovered 1 s eToro stream drop (00:56, ping timeout). Trading check exit 3 (eToro Test agent running, ASX open until 03:10 UTC); nothing waiting to deploy. Next 6-hour summary due after 02:31.
+
+### 2026-12-24 02:3x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; six WARNs: four TLS handshake noise (01:37, 02:07; candidate 2) and two demo portfolio "unexpected EOF" reads (02:07, 02:09; one dropped connection, recovered on the next poll). Trading check exit 3 (eToro Test agent running, ASX open until 03:10 UTC); nothing waiting to deploy. App backup 02:00 fine.
+- Summary 20:31–02:33 (full text in `.watcher/summaries/20261224T023354Z.md`): 0.33.0 healthy, demo agent in ASX, no ERRORs or orders, only noise and short demo stream drops; nothing fixed or deployed. Next 6-hour summary due after 08:33.
