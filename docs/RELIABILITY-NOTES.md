@@ -94,6 +94,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-24 02:33 | 20:31–02:33: 0.33.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, TLS noise, one 1 s demo stream drop (00:56), two demo "unexpected EOF" reads (02:07, 02:09); nothing fixed or deployed |
 | 2026-12-24 08:36 | 02:33–08:36: 0.33.0 healthy, demo agent in ASX then demo/T212 agents in LSE, no ERRORs or orders, one 40 s DNS outage at 03:06 (reads only, recovered), TLS noise; nothing fixed or deployed |
 | 2026-12-24 14:38 | 08:36–14:38: 0.33.0 healthy, demo/T212 agents in LSE then the NYSE open, no ERRORs or orders, TLS noise, candle rate limits (candidate 12) from 14:30 handled; nothing fixed or deployed |
+| 2026-12-24 20:41 | 14:38–20:41: 0.33.0 healthy, demo/T212 agents in NYSE until 18:00, no ERRORs or orders, handled candle rate limits (candidate 12), one 1 s demo stream drop (19:59); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2182,3 +2183,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 19:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no WARN or ERROR lines, no orders. History sync, learning hub (19:02) and 19:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 20:38.
+
+### 2026-12-24 20:4x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up 3 days), no ERROR lines, no orders; two TLS handshake WARNs (19:56; candidate 2) and one recovered 1 s demo stream drop (19:59). History sync, learning hub (20:02) and 20:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy.
+- Summary 14:38–20:41 (full text in `.watcher/summaries/20261224T204103Z.md`): 0.33.0 healthy, demo/T212 agents in NYSE until 18:00, no ERRORs or orders, handled candle rate limits and TLS noise; nothing fixed or deployed. Next 6-hour summary due after 02:41.
