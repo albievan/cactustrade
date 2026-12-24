@@ -2127,3 +2127,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-24 02:3x UTC — hourly pass and 6-hour summary
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; six WARNs: four TLS handshake noise (01:37, 02:07; candidate 2) and two demo portfolio "unexpected EOF" reads (02:07, 02:09; one dropped connection, recovered on the next poll). Trading check exit 3 (eToro Test agent running, ASX open until 03:10 UTC); nothing waiting to deploy. App backup 02:00 fine.
 - Summary 20:31–02:33 (full text in `.watcher/summaries/20261224T023354Z.md`): 0.33.0 healthy, demo agent in ASX, no ERRORs or orders, only noise and short demo stream drops; nothing fixed or deployed. Next 6-hour summary due after 08:33.
+
+### 2026-12-24 03:3x UTC — hourly pass
+- 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders. One short network/DNS outage at 03:06:03–03:06:42 (Docker DNS 127.0.0.11 lookups timed out; eToro portfolio/trade-history reads, T212 account summary and the eToro stream failed, stream reconnected; supervisor passes logged errors and retried, reads only, recovered; fail-closed as designed). Plus two TLS handshake WARNs (02:37, 03:07; candidate 2). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. App backup 03:00 fine.
