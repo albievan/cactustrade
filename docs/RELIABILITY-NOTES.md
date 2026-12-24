@@ -92,6 +92,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-23 14:29 | 08:27–14:29: 0.33.0 healthy, T212 agent in LSE, no ERRORs or orders, four recovered 1–2 s demo stream drops; nothing fixed or deployed |
 | 2026-12-23 20:31 | 14:29–20:31: 0.33.0 healthy, T212 agent in LSE then NYSE, no ERRORs or orders, two recovered 1 s demo stream drops, TLS noise (20:20); nothing fixed or deployed |
 | 2026-12-24 02:33 | 20:31–02:33: 0.33.0 healthy, demo agent in ASX from ~23:00, no ERRORs or orders, TLS noise, one 1 s demo stream drop (00:56), two demo "unexpected EOF" reads (02:07, 02:09); nothing fixed or deployed |
+| 2026-12-24 08:36 | 02:33–08:36: 0.33.0 healthy, demo agent in ASX then demo/T212 agents in LSE, no ERRORs or orders, one 40 s DNS outage at 03:06 (reads only, recovered), TLS noise; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2142,3 +2143,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 07:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; three TLS handshake WARNs (06:37, 07:07 x2; candidate 2). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. App backup 07:00 fine. Next 6-hour summary due after 08:33.
+
+### 2026-12-24 08:3x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; two TLS handshake WARNs (07:37, 08:07; candidate 2). Scanner runs, history sync and 08:00 app backup fine; one expired session purged (08:22). Trading check exit 3 (eToro Test and T212 Test agents running, LSE open until 12:30 UTC); nothing waiting to deploy.
+- Summary 02:33–08:36 (full text in `.watcher/summaries/20261224T083600Z.md`): 0.33.0 healthy, demo agent in ASX then demo/T212 agents in LSE, no ERRORs or orders, one 40 s DNS outage at 03:06 (reads only, recovered), TLS noise; nothing fixed or deployed. Next 6-hour summary due after 14:36.
