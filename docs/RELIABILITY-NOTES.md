@@ -2150,3 +2150,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 09:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; four TLS handshake WARNs (09:20 ×2, 09:21 ×2, 09:24 ×2; candidate 2). Scanner runs, history sync and 09:00 app backup fine. Trading check exit 3 (eToro Test and T212 Test agents running, LSE open until 12:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:36.
+
+### 2026-12-24 10:3x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no WARN or ERROR lines, no orders. Scanner runs every 5 min, history sync and 10:00 app backup fine. Trading check exit 3 (eToro Test and T212 Test agents running, LSE open until 12:30 UTC); nothing waiting to deploy. Next 6-hour summary due after 14:36.
