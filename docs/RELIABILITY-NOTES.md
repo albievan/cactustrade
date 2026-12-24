@@ -2130,3 +2130,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 03:3x UTC — hourly pass
 - 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders. One short network/DNS outage at 03:06:03–03:06:42 (Docker DNS 127.0.0.11 lookups timed out; eToro portfolio/trade-history reads, T212 account summary and the eToro stream failed, stream reconnected; supervisor passes logged errors and retried, reads only, recovered; fail-closed as designed). Plus two TLS handshake WARNs (02:37, 03:07; candidate 2). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. App backup 03:00 fine.
+
+### 2026-12-24 04:3x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 days), no ERROR lines, no orders; only two TLS handshake WARNs at 03:37 and 04:07 (candidate 2). Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. App backup 04:00 fine. Next 6-hour summary due after 08:33.
