@@ -2225,3 +2225,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-25 11:0x UTC — hourly pass
 - The whole stack restarted again at 11:06 (app, MariaDB, Mailpit up 13 s at the check; second unexplained restart today after 08:27, cause unknown, start clean). App 0.33.0 (build 605) healthy, 3 accounts reconciled, demo and T212 agents back to running, only the expected REAL_TRADING=on warning, no ERRORs, no orders. Before the restart: quiet, TLS noise (10:02), history sync, learning hub (10:07) and 10:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 14:28.
+
+### 2026-12-25 12:0x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up about an hour since the 11:06 restart), demo and T212 agents running, no WARN after the start-up one, no ERRORs, no orders. History sync every 15 min and the 12:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 14:28.
