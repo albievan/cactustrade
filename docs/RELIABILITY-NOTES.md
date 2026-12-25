@@ -2228,3 +2228,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-25 12:0x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up about an hour since the 11:06 restart), demo and T212 agents running, no WARN after the start-up one, no ERRORs, no orders. History sync every 15 min and the 12:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 14:28.
+
+### 2026-12-25 13:0x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 2 h), no WARN or ERROR lines, no orders. History sync, learning hub (12:11) and the 13:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 14:28.
