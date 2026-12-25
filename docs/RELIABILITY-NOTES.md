@@ -2216,3 +2216,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-25 08:2x UTC — hourly pass and 6-hour summary
 - Bash works again. The whole stack restarted at 08:27 (app, MariaDB, Mailpit up 7 s at the check; cause unknown); app healthy, version 0.33.0 (build 605), demo stream connected, only the expected REAL_TRADING=on warning, no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Latest app backup 08:00 fine.
 - Summary 20:41–08:28 (full text in `.watcher/summaries/20261225T082800Z.md`): quiet to 23:4x, passes 00:4x–07:4x blind (watcher /tmp read-only, the fourth time), stack restart 08:27; nothing fixed or deployed. Next 6-hour summary due after 14:28.
+
+### 2026-12-25 09:1x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up about an hour since the 08:27 stack restart), demo and T212 agents running; no WARN after the start-up REAL_TRADING=on one, no ERRORs, no orders. History sync, learning hub (09:07) and 09:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 14:28.
