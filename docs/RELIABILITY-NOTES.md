@@ -95,6 +95,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-24 08:36 | 02:33–08:36: 0.33.0 healthy, demo agent in ASX then demo/T212 agents in LSE, no ERRORs or orders, one 40 s DNS outage at 03:06 (reads only, recovered), TLS noise; nothing fixed or deployed |
 | 2026-12-24 14:38 | 08:36–14:38: 0.33.0 healthy, demo/T212 agents in LSE then the NYSE open, no ERRORs or orders, TLS noise, candle rate limits (candidate 12) from 14:30 handled; nothing fixed or deployed |
 | 2026-12-24 20:41 | 14:38–20:41: 0.33.0 healthy, demo/T212 agents in NYSE until 18:00, no ERRORs or orders, handled candle rate limits (candidate 12), one 1 s demo stream drop (19:59); nothing fixed or deployed |
+| 2026-12-25 08:28 | 20:41–08:28: 0.33.0 healthy and quiet to 23:4x (no ERRORs or orders); passes 00:4x–07:4x blind (watcher /tmp read-only); stack restarted 08:27 (cause unknown, clean); nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2196,3 +2197,22 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-24 23:4x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 3 days), no ERROR lines, no orders; no WARN lines in the 22:34–23:37 part of the window apart from the 22:39–22:40 TLS burst already noted (candidate 2). History sync, learning hub (23:02) and 23:00 app backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 02:41.
+
+### 2026-12-25 00:4x UTC — hourly pass (blind)
+- Blind pass: every Bash call failed with `EROFS: read-only file system, mkdir '/tmp/claude-0/...'` (the watcher container's disk is read-only again, as on 12-12, 12-15 and 12-20). `deploy.sh --status`, the trading check and `docker logs` could not run, so nothing was observed. Nothing fixed, committed or deployed; this note is left uncommitted because git needs Bash. Needs the owner: free or restart the watcher container's /tmp. Next 6-hour summary due after 02:41.
+
+### 2026-12-25 UTC (later pass) — hourly pass (blind)
+- Blind again: every Bash call fails with `EROFS: read-only file system, mkdir '/tmp/claude-0/...'`, so the status, trading check and `docker logs` could not run and nothing was observed. Nothing fixed, committed or deployed; this note and the 00:4x one stay uncommitted because git needs Bash. Waiting for the owner: free or restart the watcher container's /tmp. The 6-hour summary is overdue and will be written when Bash works.
+
+### 2026-12-25 UTC (next pass) — hourly pass (blind)
+- Blind again: Bash still fails with `EROFS` on `/tmp/claude-0/...`; status, trading check and logs not run, nothing observed, nothing committed or deployed. Waiting for the owner: free or restart the watcher container's /tmp.
+
+### 2026-12-25 UTC (fourth blind pass) — hourly pass (blind)
+- Blind again: all four Bash calls (status, trading check, logs) failed with the same `EROFS` on `/tmp/claude-0/...`. Nothing observed, fixed, committed or deployed. The notes file edits since 00:4x are still uncommitted (git needs Bash). The 6-hour summary is overdue (last row 2026-12-24 20:41) and will be written when Bash works. Waiting for the owner: free or restart the watcher container's /tmp.
+
+### 2026-12-25 UTC (fifth blind pass) — hourly pass (blind)
+- Blind again: Bash fails with `EROFS` on `/tmp/claude-0/...` (tried the status command twice more); status, trading check and logs not run, nothing observed, nothing committed or deployed. Notes edits since 00:4x remain uncommitted. 6-hour summary still overdue. Waiting for the owner: free or restart the watcher container's /tmp.
+
+### 2026-12-25 08:2x UTC — hourly pass and 6-hour summary
+- Bash works again. The whole stack restarted at 08:27 (app, MariaDB, Mailpit up 7 s at the check; cause unknown); app healthy, version 0.33.0 (build 605), demo stream connected, only the expected REAL_TRADING=on warning, no ERRORs, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Latest app backup 08:00 fine.
+- Summary 20:41–08:28 (full text in `.watcher/summaries/20261225T082800Z.md`): quiet to 23:4x, passes 00:4x–07:4x blind (watcher /tmp read-only, the fourth time), stack restart 08:27; nothing fixed or deployed. Next 6-hour summary due after 14:28.
