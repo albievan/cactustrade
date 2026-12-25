@@ -97,6 +97,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-24 20:41 | 14:38–20:41: 0.33.0 healthy, demo/T212 agents in NYSE until 18:00, no ERRORs or orders, handled candle rate limits (candidate 12), one 1 s demo stream drop (19:59); nothing fixed or deployed |
 | 2026-12-25 08:28 | 20:41–08:28: 0.33.0 healthy and quiet to 23:4x (no ERRORs or orders); passes 00:4x–07:4x blind (watcher /tmp read-only); stack restarted 08:27 (cause unknown, clean); nothing fixed or deployed |
 | 2026-12-25 15:08 | 08:28–15:08: 0.33.0 healthy, second unexplained clean stack restart at 11:06, no ERRORs or orders, TLS noise only; nothing fixed or deployed |
+| 2026-12-25 21:10 | 15:08–21:10: 0.33.0 healthy (up ~10 h), not trading, no WARN/ERROR lines or orders after 15:08; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2254,3 +2255,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-25 20:0x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 9 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (19:11) and the 19:00 and 20:00 backups fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 21:08.
+
+### 2026-12-25 21:1x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up 10 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (20:11) and the 20:00 and 21:00 backups fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy.
+- Summary 15:08–21:10 (full text in `.watcher/summaries/20261225T211033Z.md`): 0.33.0 healthy, not trading, no ERRORs or orders, one TLS warning at 14:34; nothing fixed or deployed. Next 6-hour summary due after 03:10.
