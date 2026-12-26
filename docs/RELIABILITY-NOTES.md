@@ -2311,3 +2311,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-26 13:1x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 26 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (13:11) and the 13:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 15:14.
+
+### 2026-12-26 14:3x UTC — hourly pass
+- Stack restarted at 14:30 (third unexplained clean restart in two days: app, MariaDB and Mailpit all up ~10 s at the check; cause unknown, like 12-25 08:27 and 11:06). 0.33.0 (build 605) came back healthy, eToro demo stream connected, only the expected REAL_TRADING=on warning. No ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 15:14.
