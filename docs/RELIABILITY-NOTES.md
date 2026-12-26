@@ -100,6 +100,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-25 21:10 | 15:08–21:10: 0.33.0 healthy (up ~10 h), not trading, no WARN/ERROR lines or orders after 15:08; nothing fixed or deployed |
 | 2026-12-26 03:12 | 21:10–03:12: 0.33.0 healthy (up ~16 h), not trading, no ERRORs or orders, two TLS warnings (22:25); nothing fixed or deployed |
 | 2026-12-26 09:14 | 03:12–09:14: 0.33.0 healthy (up ~22 h), not trading, no ERRORs or orders, two handled T212 account_summary HTTP 500 WARNs (06:11, 06:12); nothing fixed or deployed |
+| 2026-12-26 15:31 | 09:14–15:31: 0.33.0 healthy, not trading, no ERRORs or orders, quiet to 13:1x; unexplained clean stack restart at 14:30 (third in two days), agents back running; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2314,3 +2315,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-26 14:3x UTC — hourly pass
 - Stack restarted at 14:30 (third unexplained clean restart in two days: app, MariaDB and Mailpit all up ~10 s at the check; cause unknown, like 12-25 08:27 and 11:06). 0.33.0 (build 605) came back healthy, eToro demo stream connected, only the expected REAL_TRADING=on warning. No ERROR lines, no orders. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 15:14.
+
+### 2026-12-26 15:3x UTC — hourly pass and 6-hour summary
+- Quiet since the 14:30 restart: 0.33.0 (build 605) healthy (up ~1 h), demo and T212 agents running after restart, no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (15:15), T212 list refresh and the 15:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy.
+- Summary 09:14–15:31 (full text in `.watcher/summaries/20261226T153107Z.md`): 0.33.0 healthy, not trading, no ERRORs or orders, one unexplained clean stack restart at 14:30; nothing fixed or deployed. Next 6-hour summary due after 21:31.
