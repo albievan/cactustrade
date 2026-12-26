@@ -2291,3 +2291,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-26 07:1x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up 20 h), no ERROR lines, no orders. The two T212 account_summary HTTP 500 WARNs (06:11, 06:12) are the only WARNs in the 70 min window (one-off, reads only). History sync every 15 min, learning hub (07:11) and the 07:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 09:12.
+
+### 2026-12-26 08:1x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up 21 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (08:11) and the 08:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 09:12.
