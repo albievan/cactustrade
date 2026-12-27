@@ -103,6 +103,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-26 15:31 | 09:14–15:31: 0.33.0 healthy, not trading, no ERRORs or orders, quiet to 13:1x; unexplained clean stack restart at 14:30 (third in two days), agents back running; nothing fixed or deployed |
 | 2026-12-26 21:33 | 15:31–21:33: 0.33.0 healthy (up ~7 h since the 14:30 restart), not trading, no ERRORs or orders, one TLS WARN pair (17:30); nothing fixed or deployed |
 | 2026-12-27 03:34 | 21:33–03:34: 0.33.0 healthy (up ~13 h), not trading, no WARN/ERROR lines or orders, history sync, backups and learning hub fine; nothing fixed or deployed |
+| 2026-12-27 09:37 | 03:34–09:37: 0.33.0 healthy (up ~19 h), Sunday, not trading, no WARN/ERROR lines or orders; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2374,3 +2375,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-27 08:3x UTC — hourly pass
 - Quiet: 0.33.0 (build 605) healthy (up ~18 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (08:15) and the 08:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 09:34.
+
+### 2026-12-27 09:3x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 (build 605) healthy (up ~19 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (09:15) and the 09:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy.
+- Summary 03:34–09:37 (full text in `.watcher/summaries/20261227T093700Z.md`): healthy, Sunday, not trading, no WARN/ERROR lines or orders; nothing fixed or deployed; nothing waiting for the owner.
