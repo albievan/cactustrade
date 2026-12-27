@@ -2379,3 +2379,6 @@ Rules for this work (CLAUDE.md applies in full):
 ### 2026-12-27 09:3x UTC — hourly pass and 6-hour summary
 - Quiet: 0.33.0 (build 605) healthy (up ~19 h), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (09:15) and the 09:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy.
 - Summary 03:34–09:37 (full text in `.watcher/summaries/20261227T093700Z.md`): healthy, Sunday, not trading, no WARN/ERROR lines or orders; nothing fixed or deployed; nothing waiting for the owner.
+
+### 2026-12-27 10:3x UTC — hourly pass
+- Quiet: 0.33.0 (build 605) healthy (up ~20 h), Sunday, not trading, no ERRORs or orders. One burst of five TLS handshake WARNs (10:03, candidate 2), history sync every 15 min, learning hub (10:15) and the 10:00 backup fine. Trading check exit 0 (not trading, 3 accounts); nothing waiting to deploy. Next 6-hour summary due after 15:37.
