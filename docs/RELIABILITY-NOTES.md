@@ -2497,3 +2497,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-28 21:4x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~54 h), no WARN/ERROR lines, no orders. Trading check exit 0 (nothing trading after the 21:00 close); nothing waiting to deploy. Scanner, sync, learning hub (21:15), 21:00 app backup and after-close learning (21:35) fine. Summary written to `.watcher/summaries/20261228T214900Z.md`; next due after 03:50.
+
+### 2026-12-28 22:4x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines, no orders. Trading check exit 0; nothing waiting to deploy. Sync, learning hub (22:15), 22:00 app backup and 22:32 statements mail (2) fine. Next 6-hour summary due after 03:50.
