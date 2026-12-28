@@ -2470,3 +2470,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-28 13:4x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~47 h), not trading (check exit 0, 3 accounts), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (13:15) and the 13:00 app backup fine. Research run `failed:true` at 13:30 on live and demo (same as earlier passes; watch). Nothing waiting to deploy. Next 6-hour summary due after 15:44.
+
+### 2026-12-28 14:4x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~48 h), no orders, no ERRORs. Trading check exit 3: the T212 Test agent is running with NYSE open until 21:00 UTC, so a deploy would be refused (nothing is waiting anyway). Only WARNs: demo candle rate limits (candidate 12) at 14:30, 14:35 and 14:40 (retry 16–18 s), handled; scanner runs completed on live and demo. History sync every 15 min, learning hub (14:15), 14:00 app backup and mail purge fine. Next 6-hour summary due after 15:44.
