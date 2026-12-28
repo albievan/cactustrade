@@ -107,6 +107,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-27 15:38 | 09:37–15:38: 0.33.0 healthy (up ~25 h), Sunday, not trading, no ERRORs or orders, one TLS WARN burst (10:03); nothing fixed or deployed |
 | 2026-12-27 21:40 | 15:38–21:40: 0.33.0 healthy (up ~32 h), Sunday, not trading, no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-28 03:41 | 21:40–03:41: 0.33.0 healthy (up ~37 h), not trading, no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
+| 2026-12-28 09:44 | 03:41–09:44: 0.33.0 healthy (up ~43 h), not trading, no ERRORs or orders, one harmless TLS WARN pair (07:50), sync, learning hub and backups fine; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2453,3 +2454,7 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-28 08:4x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~42 h), not trading (check exit 0, 3 accounts), no orders. Only WARN: two TLS handshake errors at 07:50 from the Docker gateway (browser distrusting the self-signed certificate, harmless). History sync every 15 min, learning hub (08:15), 08:00 app backup and mail purge fine. Nothing waiting to deploy. Next 6-hour summary due after 09:40.
+
+### 2026-12-28 09:4x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 healthy (up ~43 h), not trading (check exit 0, 3 accounts), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (09:15) and the 09:00 app backup fine. Nothing waiting to deploy.
+- 6-hour summary written to `.watcher/summaries/20261228T094400Z.md`: 03:41–09:44, 0.33.0 healthy, not trading, no orders or ERRORs, one harmless TLS WARN pair (07:50), nothing fixed or deployed, nothing waiting.
