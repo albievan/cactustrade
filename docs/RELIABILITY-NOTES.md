@@ -2428,3 +2428,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-28 00:4x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~34 h), Sunday, not trading (check exit 0, 3 accounts), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (00:15) and the 00:00 app backup fine. Nothing waiting to deploy. Next 6-hour summary due after 03:40.
+
+### 2026-12-28 01:4x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~35 h), Monday early (UTC), not trading (check exit 0, 3 accounts), no WARN or ERROR lines, no orders. History sync every 15 min, learning hub (01:15) and the 01:00 app backup fine. Nothing waiting to deploy. Next 6-hour summary due after 03:40.
