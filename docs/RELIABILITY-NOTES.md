@@ -109,6 +109,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-28 03:41 | 21:40–03:41: 0.33.0 healthy (up ~37 h), not trading, no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-28 09:44 | 03:41–09:44: 0.33.0 healthy (up ~43 h), not trading, no ERRORs or orders, one harmless TLS WARN pair (07:50), sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-28 15:45 | 09:44–15:45: 0.33.0 healthy (up ~48 h), no orders or ERRORs, only handled demo candle rate-limit WARNs, sync, learning hub and backups fine; T212 Test agent running (trading check 3) in the afternoon; nothing fixed or deployed |
+| 2026-12-28 21:49 | 15:45–21:49: 0.33.0 healthy (up ~54 h), no orders or ERRORs, T212 Test agent ran to the 21:00 close (trading check 0 since), only handled demo candle rate-limit WARNs and one 1 s stream reconnect (19:52), sync, learning hub and backups fine; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2493,3 +2494,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-28 20:4x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~53 h), no orders, no ERRORs. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Only WARNs: handled demo candle rate limits (candidate 12) every 5 min until 20:25, retry 15-25 s (none 20:30-20:45), plus one eToro stream ping timeout at 19:52 that reconnected within 1 s. Sync, learning hub (20:15) and 20:00 app backup fine. Next 6-hour summary due after 21:45.
+
+### 2026-12-28 21:4x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~54 h), no WARN/ERROR lines, no orders. Trading check exit 0 (nothing trading after the 21:00 close); nothing waiting to deploy. Scanner, sync, learning hub (21:15), 21:00 app backup and after-close learning (21:35) fine. Summary written to `.watcher/summaries/20261228T214900Z.md`; next due after 03:50.
