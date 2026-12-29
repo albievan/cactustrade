@@ -2557,3 +2557,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 16:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (12–23 s Retry-After) every 5 min, each handled; one eToro stream disconnect at 16:14 reconnected within 1 s. Sync, learning hub (16:15) and 16:00 app backup fine. Next 6-hour summary due after 21:50.
+
+### 2026-12-29 17:5x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (15–16 s Retry-After) every 5 min, each handled; one eToro stream ping timeout at 16:57 reconnected within 2 s. Sync, learning hub (17:15) and 17:01 app backup fine. Next 6-hour summary due after 21:50.
