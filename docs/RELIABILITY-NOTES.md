@@ -111,6 +111,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-28 15:45 | 09:44–15:45: 0.33.0 healthy (up ~48 h), no orders or ERRORs, only handled demo candle rate-limit WARNs, sync, learning hub and backups fine; T212 Test agent running (trading check 3) in the afternoon; nothing fixed or deployed |
 | 2026-12-28 21:49 | 15:45–21:49: 0.33.0 healthy (up ~54 h), no orders or ERRORs, T212 Test agent ran to the 21:00 close (trading check 0 since), only handled demo candle rate-limit WARNs and one 1 s stream reconnect (19:52), sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-29 03:50 | 21:49–03:50: 0.33.0 healthy (up ~2 d), not trading (check 0), no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
+| 2026-12-29 09:51 | 03:50–09:51: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines or orders, T212 Test agent running from the LSE open (check 3), sync, learning hub and backups fine; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2531,3 +2532,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 08:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Scanner, sync, learning hub (08:15) and 08:00 app backup fine. Next 6-hour summary due after 09:50.
+
+### 2026-12-29 09:5x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines, no orders. Trading check exit 3 (T212 Test agent running); nothing waiting to deploy. Scanner, sync, learning hub (09:15) and 09:00 app backup fine. Summary written to `.watcher/summaries/20261229T095000Z.md`: 03:50–09:51, healthy, nothing fixed, deployed or waiting; next due after 15:50.
