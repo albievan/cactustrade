@@ -112,6 +112,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-28 21:49 | 15:45–21:49: 0.33.0 healthy (up ~54 h), no orders or ERRORs, T212 Test agent ran to the 21:00 close (trading check 0 since), only handled demo candle rate-limit WARNs and one 1 s stream reconnect (19:52), sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-29 03:50 | 21:49–03:50: 0.33.0 healthy (up ~2 d), not trading (check 0), no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-29 09:51 | 03:50–09:51: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines or orders, T212 Test agent running from the LSE open (check 3), sync, learning hub and backups fine; nothing fixed or deployed |
+| 2026-12-29 15:54 | 09:51–15:54: 0.33.0 healthy (up ~3 d), no orders or ERRORs, T212 Test agent running all day (check 3), handled demo candle rate-limit WARNs every 5 min from the 14:30 US open, sync, learning hub and backups fine; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2550,3 +2551,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 14:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. From the 14:30 US open the demo scanner hit the eToro candle rate limit (candidate 12) every 5 min (19–20 s Retry-After), handled each time. Trade sync, learning hub (14:15) and 14:00 app backup fine. Next 6-hour summary due after 15:50.
+
+### 2026-12-29 15:5x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (19–26 s Retry-After) continued every 5 min, each handled. Sync, learning hub (15:15) and 15:00 app backup fine. Summary written to `.watcher/summaries/20261229T155356Z.md`: 09:51–15:54, healthy, nothing fixed, deployed or waiting; next due after 21:50.
