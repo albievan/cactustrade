@@ -2547,3 +2547,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 13:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. Scanner, sync, learning hub (13:15) and 13:00 app backup fine; the 13:30 research run reported `failed:true` on both accounts (INFO, no WARN/ERROR; seen before, nothing opened). Next 6-hour summary due after 15:50.
+
+### 2026-12-29 14:5x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, LSE open until 16:30 UTC); nothing waiting to deploy. From the 14:30 US open the demo scanner hit the eToro candle rate limit (candidate 12) every 5 min (19–20 s Retry-After), handled each time. Trade sync, learning hub (14:15) and 14:00 app backup fine. Next 6-hour summary due after 15:50.
