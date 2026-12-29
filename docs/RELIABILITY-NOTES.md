@@ -2566,3 +2566,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 19:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (16–18 s Retry-After) every 5 min, each handled. Sync, learning hub (19:15) and 19:00 app backup fine. Next 6-hour summary due after 21:50.
+
+### 2026-12-29 20:5x UTC — hourly pass
+- Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (17–22 s Retry-After) every 5 min until 20:25, none after; each handled. Sync, learning hub (20:15) and 20:00 app backup fine. Next 6-hour summary due after 21:50.
