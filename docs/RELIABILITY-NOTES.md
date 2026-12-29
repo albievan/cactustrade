@@ -113,6 +113,7 @@ Rules for this work (CLAUDE.md applies in full):
 | 2026-12-29 03:50 | 21:49–03:50: 0.33.0 healthy (up ~2 d), not trading (check 0), no WARN/ERROR lines or orders, sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-29 09:51 | 03:50–09:51: 0.33.0 healthy (up ~2 d), no WARN/ERROR lines or orders, T212 Test agent running from the LSE open (check 3), sync, learning hub and backups fine; nothing fixed or deployed |
 | 2026-12-29 15:54 | 09:51–15:54: 0.33.0 healthy (up ~3 d), no orders or ERRORs, T212 Test agent running all day (check 3), handled demo candle rate-limit WARNs every 5 min from the 14:30 US open, sync, learning hub and backups fine; nothing fixed or deployed |
+| 2026-12-29 21:55 | 15:54–21:55: 0.33.0 healthy (up ~3 d), no orders or ERRORs, T212 Test agent ran until the NYSE close (check 0 at 21:55), handled demo candle rate-limit WARNs every 5 min until 20:25 and brief stream reconnects, sync, learning hub and backups fine; nothing fixed or deployed |
 
 ## Log of observations
 
@@ -2569,3 +2570,6 @@ Rules for this work (CLAUDE.md applies in full):
 
 ### 2026-12-29 20:5x UTC — hourly pass
 - Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 3 (T212 Test agent running, NYSE open until 21:00 UTC); nothing waiting to deploy. Demo scanner candle rate-limit WARNs (17–22 s Retry-After) every 5 min until 20:25, none after; each handled. Sync, learning hub (20:15) and 20:00 app backup fine. Next 6-hour summary due after 21:50.
+
+### 2026-12-29 21:5x UTC — hourly pass and 6-hour summary
+- Quiet: 0.33.0 healthy (up ~3 d), no ERROR lines, no orders. Trading check exit 0 (nothing trading after the NYSE close); nothing waiting to deploy. One eToro stream ping timeout at 21:16 reconnected within 2 s. No candle rate-limit WARNs this hour. Sync, learning hub (21:15), after-close learning (21:35) and 21:00 app backup fine. Summary written to `.watcher/summaries/20261229T215556Z.md`: 15:54–21:55, healthy, nothing fixed, deployed or waiting; next due after 03:55.
